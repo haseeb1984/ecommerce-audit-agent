@@ -1853,10 +1853,16 @@ async def run_bounded_site_crawl(
             except (ValueError, UnicodeError):
                 link_resolution_base = None
 
-        discovery_hrefs = [
-            *link_parser.links[:MAX_LINKS_FROM_HOME],
-            *sitemap_urls,
-        ]
+        # Interleave homepage links and sitemap entries so a navigation-heavy
+        # homepage cannot consume the entire page budget before sitemap-listed
+        # product/category URLs receive any page-level inspection.
+        homepage_discovery_links = link_parser.links[:MAX_LINKS_FROM_HOME]
+        discovery_hrefs: list[str] = []
+        for index in range(max(len(homepage_discovery_links), len(sitemap_urls))):
+            if index < len(homepage_discovery_links):
+                discovery_hrefs.append(homepage_discovery_links[index])
+            if index < len(sitemap_urls):
+                discovery_hrefs.append(sitemap_urls[index])
         for href in discovery_hrefs:
             # Reserve one slot for the homepage; a one-page budget must not
             # accidentally admit one additional discovered URL.
