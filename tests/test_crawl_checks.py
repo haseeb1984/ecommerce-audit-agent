@@ -479,6 +479,42 @@ async def test_bounded_crawl_uses_same_origin_sitemap_urls(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_crawl_interleaves_homepage_links_and_sitemap_urls_within_page_budget(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    homepage_pages = [f"https://shop.example/collections/{i}" for i in range(20)]
+    sitemap_pages = [f"https://shop.example/products/{i}" for i in range(20)]
+    anchors = "".join(
+        f'<a href="{url}">Collection</a>' for url in homepage_pages
+    )
+    sitemap = (
+        "<urlset>" + "".join(
+            f"<url><loc>{url}</loc></url>" for url in sitemap_pages
+        ) + "</urlset>"
+    )
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        if url == homepage:
+            return 200, f"<html><head><title>Store</title></head><body>{anchors}</body></html>", {"content-type": "text/html"}, homepage
+        if url == "https://shop.example/sitemap.xml":
+            return 200, sitemap, {"content-type": "application/xml"}, url
+        if url == "https://shop.example/robots.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        return 200, "<html><head><title>Page</title></head><body></body></html>", {"content-type": "text/html"}, url
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl(homepage)
+
+    checked_products = [url for url in checked if "/products/" in url]
+    checked_collections = [url for url in checked if "/collections/" in url]
+    assert len(checked) <= crawl_checks.MAX_CRAWL_PAGES
+    assert checked_products
+    assert checked_collections
+
+
+@pytest.mark.asyncio
 async def test_product_jsonld_reports_missing_common_properties_for_review(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
 
