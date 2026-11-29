@@ -6,6 +6,21 @@ import pytest
 import audit_checks
 
 
+def test_normalize_target_accepts_one_dns_terminal_dot():
+    assert audit_checks.normalize_target("https://Example.COM./products") == (
+        "https://example.com/products"
+    )
+
+
+@pytest.mark.parametrize("target", [
+    "https://example.com../products",
+    "https://example.com.../products",
+])
+def test_normalize_target_rejects_multiple_dns_terminal_dots(target):
+    with pytest.raises(ValueError, match="malformed hostname"):
+        audit_checks.normalize_target(target)
+
+
 def test_normalize_target_adds_https_and_drops_fragment():
     assert audit_checks.normalize_target("Example.COM/path#section") == "https://example.com/path"
 
@@ -684,6 +699,18 @@ async def test_public_resolver_rejects_dns_resolution_failure(monkeypatch):
     monkeypatch.setattr(audit_checks.asyncio, "get_running_loop", lambda: FakeLoop())
     with pytest.raises(OSError, match="Could not resolve target host"):
         await audit_checks.PublicOnlyResolver().resolve("dns-failure.example", 443)
+
+
+@pytest.mark.asyncio
+async def test_safe_get_rejects_redirect_with_multiple_trailing_host_dots():
+    client = FakeSession(lambda url: FakeResponse(
+        302, {"Location": "https://shop.example../admin"}
+    ))
+    with pytest.raises(ValueError, match="malformed hostname"):
+        await audit_checks._safe_get(
+            client, "https://shop.example/", allowed_origin="https://shop.example/"
+        )
+    assert len(client.urls) == 1
 
 
 @pytest.mark.asyncio
