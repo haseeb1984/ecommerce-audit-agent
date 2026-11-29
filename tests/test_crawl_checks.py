@@ -1491,6 +1491,25 @@ def test_meta_refresh_redacts_userinfo_query_and_fragment_from_external_destinat
     assert "account" not in evidence
 
 
+def test_same_origin_rejects_malformed_authorities_without_raising():
+    assert not crawl_checks._same_origin(
+        "https://[2001:db8::1/path", "https://[2001:db8::1]/"
+    )
+    assert not crawl_checks._same_origin(
+        "https://shop.example:invalid/", "https://shop.example/"
+    )
+    assert not crawl_checks._same_origin(
+        "https://user@shop.example/", "https://shop.example/"
+    )
+
+
+def test_same_origin_accepts_valid_bracketed_ipv6_and_default_port():
+    assert crawl_checks._same_origin(
+        "https://[2001:db8::1]:443/products",
+        "https://[2001:db8::1]/",
+    )
+
+
 def test_same_origin_normalizes_one_dns_trailing_dot_and_rejects_multiple():
     assert crawl_checks._same_origin(
         "https://shop.example./products", "https://shop.example/"
