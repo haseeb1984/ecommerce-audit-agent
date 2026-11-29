@@ -1731,6 +1731,17 @@ def test_discovered_sitemap_accepts_valid_absolute_http_locations():
     assert findings == []
 
 
+def test_discovered_sitemap_reports_off_origin_page_locations():
+    findings = crawl_checks.inspect_crawl_sitemap(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url><loc>https://outside.example/products/one</loc></url></urlset>",
+        "https://shop.example/catalog.xml",
+    )
+    assert len(findings) == 1
+    assert findings[0].title == "Discovered sitemap contains invalid location entries"
+    assert "off-origin locations: 1" in findings[0].evidence
+
+
 @pytest.mark.asyncio
 async def test_crawl_reports_unavailable_robots_declared_sitemap(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
