@@ -507,6 +507,20 @@ async def test_safe_get_rejects_cross_origin_redirect_when_origin_is_pinned():
 
 
 @pytest.mark.asyncio
+async def test_safe_get_rejects_off_origin_initial_url_when_origin_is_pinned():
+    client = FakeSession(lambda url: (_ for _ in ()).throw(
+        AssertionError(f"Unexpected request: {url}")
+    ))
+    with pytest.raises(ValueError, match="Initial request left the permitted same-origin crawl boundary"):
+        await audit_checks._safe_get(
+            client,
+            "https://other.example/robots.txt",
+            allowed_origin="https://shop.example/",
+        )
+    assert client.urls == []
+
+
+@pytest.mark.asyncio
 async def test_safe_get_follows_relative_redirect():
     def handler(url):
         if urlsplit(url).path == "/":
