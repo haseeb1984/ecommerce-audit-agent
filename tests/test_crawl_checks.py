@@ -1742,6 +1742,18 @@ def test_discovered_sitemap_reports_off_origin_page_locations():
     assert "off-origin locations: 1" in findings[0].evidence
 
 
+def test_discovered_sitemap_ignores_off_origin_extension_media_locations():
+    findings = crawl_checks.inspect_crawl_sitemap(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
+        '<url><loc>https://shop.example/products/widget</loc>'
+        '<image:image><image:loc>https://cdn.example/images/widget.jpg</image:loc>'
+        '</image:image></url></urlset>',
+        "https://shop.example/sitemap.xml",
+    )
+    assert findings == []
+
+
 @pytest.mark.asyncio
 async def test_crawl_reports_unavailable_robots_declared_sitemap(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
