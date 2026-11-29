@@ -1754,6 +1754,30 @@ def test_discovered_sitemap_ignores_off_origin_extension_media_locations():
     assert findings == []
 
 
+def test_sitemap_protocol_loc_is_not_confused_with_extension_loc():
+    findings = crawl_checks.inspect_crawl_sitemap(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:custom="https://example.com/custom">'
+        '<url><custom:loc>https://cdn.example/not-a-page</custom:loc>'
+        '<loc>https://shop.example/products/widget</loc></url></urlset>',
+        "https://shop.example/sitemap.xml",
+    )
+    assert findings == []
+    root = crawl_checks.ET.fromstring(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:custom="https://example.com/custom">'
+        '<url><custom:loc>https://cdn.example/not-a-page</custom:loc>'
+        '<loc>https://shop.example/products/widget</loc></url></urlset>'
+    )
+    namespace = crawl_checks._sitemap_namespace(root.tag)
+    entry = next(iter(root))
+    loc = next(
+        item.text for item in entry
+        if crawl_checks._is_sitemap_element(item.tag, "loc", namespace)
+    )
+    assert loc == "https://shop.example/products/widget"
+
+
 @pytest.mark.asyncio
 async def test_crawl_reports_unavailable_robots_declared_sitemap(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
