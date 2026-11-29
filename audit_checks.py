@@ -281,6 +281,12 @@ async def _safe_get(
     If allowed_origin is supplied, redirect targets must remain on that origin.
     """
     current = normalize_target(url)
+    # Enforce the crawl boundary for the first request as well as redirects.
+    # Callers normally validate discovered URLs before calling us, but keeping
+    # the invariant here prevents a future caller from fetching an off-origin
+    # initial URL with an otherwise pinned redirect policy.
+    if allowed_origin and not _same_origin(current, allowed_origin):
+        raise ValueError("Initial request left the permitted same-origin crawl boundary.")
     for redirect_count in range(MAX_REDIRECTS + 1):
         async with client.get(current, allow_redirects=False) as response:
             headers = {key.lower(): value for key, value in response.headers.items()}
