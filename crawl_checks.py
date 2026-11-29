@@ -942,10 +942,10 @@ def _canonical_page_url(url: str) -> str:
 
 
 def _same_origin(left_url: str, right_url: str) -> bool:
-    """Compare origins while treating explicit default ports as their defaults."""
-    left = urlsplit(left_url)
-    right = urlsplit(right_url)
+    """Compare valid HTTP(S) origins, failing closed for malformed authorities."""
     try:
+        left = urlsplit(left_url)
+        right = urlsplit(right_url)
         left_explicit_port = left.port
         right_explicit_port = right.port
         left_port = left_explicit_port if left_explicit_port is not None else (443 if left.scheme.lower() == "https" else 80)
