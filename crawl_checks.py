@@ -53,6 +53,21 @@ MAX_SITEMAP_DOCUMENTS = 8
 
 PRODUCT_DETAIL_PATH = re.compile(r"(?:^|/)(?:products?|items?)(?:/|$)", re.I)
 
+SITEMAP_XML_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
+
+
+def _sitemap_namespace(tag: str) -> str:
+    """Return an XML element's namespace URI, or an empty string."""
+    return tag[1:].split("}", 1)[0] if tag.startswith("{") and "}" in tag else ""
+
+
+def _is_sitemap_element(tag: str, local_name: str, namespace: str) -> bool:
+    """Match sitemap protocol elements without mistaking extension tags for them."""
+    return (
+        tag.rsplit("}", 1)[-1].lower() == local_name
+        and _sitemap_namespace(tag) == namespace
+    )
+
 def _parse_robots_rules(body: str, user_agent: str) -> list[tuple[str, str]]:
     """Return the applicable Allow/Disallow rules for this crawler's product token."""
     groups: list[tuple[list[str], list[tuple[str, str]]]] = []
@@ -965,13 +980,14 @@ def inspect_crawl_sitemap(body: str, sitemap_url: str) -> list[AuditFinding]:
     # <sitemap><loc> fields identify pages or child sitemap documents.
     # Extension locations (for example image:loc/video:content_loc) may
     # legitimately point to a CDN or another host and are not page URLs.
+    namespace = _sitemap_namespace(root.tag)
     entry_type = "url" if root_type == "urlset" else "sitemap"
     loc_elements = []
     for entry in root:
-        if entry.tag.rsplit("}", 1)[-1].lower() != entry_type:
+        if not _is_sitemap_element(entry.tag, entry_type, namespace):
             continue
         for element in entry:
-            if element.tag.rsplit("}", 1)[-1].lower() == "loc":
+            if _is_sitemap_element(element.tag, "loc", namespace):
                 loc_elements.append(element)
                 break
     invalid = 0
@@ -1561,15 +1577,16 @@ async def run_bounded_site_crawl(
             # Extension elements such as image:loc and video:content_loc
             # describe media assets, not crawlable page URLs.
             root_type = root.tag.rsplit("}", 1)[-1].lower()
+            namespace = _sitemap_namespace(root.tag)
             entry_type = "url" if root_type == "urlset" else "sitemap" if root_type == "sitemapindex" else ""
             if not entry_type:
                 return []
             values: list[str] = []
             for entry in root:
-                if entry.tag.rsplit("}", 1)[-1].lower() != entry_type:
+                if not _is_sitemap_element(entry.tag, entry_type, namespace):
                     continue
                 for element in entry:
-                    if element.tag.rsplit("}", 1)[-1].lower() == "loc" and element.text and element.text.strip():
+                    if _is_sitemap_element(element.tag, "loc", namespace) and element.text and element.text.strip():
                         values.append(element.text.strip())
                         break
             return values
@@ -1590,16 +1607,17 @@ async def run_bounded_site_crawl(
                 if root_type == "urlset":
                     sitemap_urls.extend(_loc_values(root)[:MAX_URLS_FROM_SITEMAP])
                 elif root_type == "sitemapindex":
+                    sitemap_namespace = _sitemap_namespace(root.tag)
                     child_sitemaps = []
                     seen_child_sitemaps: set[str] = set()
                     rejected_child_sitemaps: list[str] = []
                     for child in root:
-                        if child.tag.rsplit("}", 1)[-1].lower() != "sitemap":
+                        if not _is_sitemap_element(child.tag, "sitemap", sitemap_namespace):
                             continue
                         child_loc = next((
                             (loc.text or "").strip()
                             for loc in child
-                            if loc.tag.rsplit("}", 1)[-1].lower() == "loc"
+                            if _is_sitemap_element(loc.tag, "loc", sitemap_namespace)
                         ), "")
                         if not child_loc:
                             rejected_child_sitemaps.append("(missing or empty loc)")
@@ -1796,15 +1814,16 @@ async def run_bounded_site_crawl(
                 elif extra_type == "sitemapindex":
                     # Expand a bounded number of children from secondary sitemap
                     # indexes too; every candidate is validated before any request.
+                    extra_namespace = _sitemap_namespace(extra_root.tag)
                     nested_children: list[str] = []
                     seen_nested: set[str] = set()
                     for nested_node in extra_root:
-                        if nested_node.tag.rsplit("}", 1)[-1].lower() != "sitemap":
+                        if not _is_sitemap_element(nested_node.tag, "sitemap", extra_namespace):
                             continue
                         nested_loc = next((
                             (loc.text or "").strip()
                             for loc in nested_node
-                            if loc.tag.rsplit("}", 1)[-1].lower() == "loc"
+                            if _is_sitemap_element(loc.tag, "loc", extra_namespace)
                         ), "")
                         if not nested_loc:
                             continue
