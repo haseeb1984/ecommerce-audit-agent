@@ -3028,3 +3028,39 @@ async def test_bounded_crawl_passes_query_inventory_only_after_sampling_catalog_
     outcome = next(item for item in outcomes if item.check_id == "ecommerce_catalog.parameterized_internal_urls")
     assert outcome.outcome == "pass"
     assert "No recognized variant, filter, pagination, sorting or search query patterns" in outcome.evidence
+
+@pytest.mark.asyncio
+async def test_sitemap_duplicate_page_urls_do_not_consume_discovery_budget(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    duplicate = "https://shop.example/products/repeated"
+    unique = "https://shop.example/products/unique"
+    sitemap_entries = (
+        "<url><loc>" + duplicate + "</loc></url>" * 100
+        + f"<url><loc>{unique}</loc></url>"
+    )
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == "https://shop.example/":
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/sitemap.xml":
+            return 200, (
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                + sitemap_entries + '</urlset>'
+            ), {"content-type": "application/xml"}, url
+        if url in {duplicate, unique}:
+            return 200, '<html><head><title>Product</title></head><body><h1>Product</h1></body></html>', {"content-type": "text/html"}, url
+        if url in {"https://shop.example/robots.txt", "https://shop.example/llms.txt"}:
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl("https://shop.example/")
+
+    assert duplicate in checked
+    assert unique in checked
+    assert requested.count(duplicate) == 1
+    assert requested.count(unique) == 1
