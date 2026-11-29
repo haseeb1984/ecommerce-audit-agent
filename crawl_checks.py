@@ -961,10 +961,19 @@ def inspect_crawl_sitemap(body: str, sitemap_url: str) -> list[AuditFinding]:
             sitemap_url,
         )]
 
-    loc_elements = [
-        element for element in root.iter()
-        if element.tag.rsplit("}", 1)[-1].lower() == "loc"
-    ]
+    # Only the sitemap protocol's direct <url><loc> and
+    # <sitemap><loc> fields identify pages or child sitemap documents.
+    # Extension locations (for example image:loc/video:content_loc) may
+    # legitimately point to a CDN or another host and are not page URLs.
+    entry_type = "url" if root_type == "urlset" else "sitemap"
+    loc_elements = []
+    for entry in root:
+        if entry.tag.rsplit("}", 1)[-1].lower() != entry_type:
+            continue
+        for element in entry:
+            if element.tag.rsplit("}", 1)[-1].lower() == "loc":
+                loc_elements.append(element)
+                break
     invalid = 0
     empty = 0
     for element in loc_elements:
