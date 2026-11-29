@@ -3037,7 +3037,7 @@ async def test_sitemap_duplicate_page_urls_do_not_consume_discovery_budget(monke
     duplicate = "https://shop.example/products/repeated"
     unique = "https://shop.example/products/unique"
     sitemap_entries = (
-        "<url><loc>" + duplicate + "</loc></url>" * 100
+        ("<url><loc>" + duplicate + "</loc></url>") * 100
         + f"<url><loc>{unique}</loc></url>"
     )
     requested = []
