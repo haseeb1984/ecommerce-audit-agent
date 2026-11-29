@@ -1508,7 +1508,24 @@ async def run_bounded_site_crawl(
         # index is expanded only one level, with a strict child-sitemap and URL cap.
         # Every child sitemap must remain on the audited origin before it is fetched.
         sitemap_urls: list[str] = []
+        seen_sitemap_page_urls: set[str] = set()
         sitemap_documents_fetched = 0
+
+        def add_sitemap_page_urls(values: list[str]) -> None:
+            """Keep a bounded, canonical, same-origin set of page URLs from sitemaps."""
+            for value in values:
+                if len(sitemap_urls) >= MAX_URLS_FROM_SITEMAP:
+                    break
+                if not _same_origin_http_url(value, final_home):
+                    continue
+                try:
+                    key = _canonical_page_url(value)
+                except (ValueError, UnicodeError):
+                    continue
+                if key in seen_sitemap_page_urls:
+                    continue
+                seen_sitemap_page_urls.add(key)
+                sitemap_urls.append(value)
         conventional_sitemap_url = urljoin(f"{final_origin.scheme}://{final_origin.netloc}/", "sitemap.xml")
 
         def _same_origin_http_url(value: str, base: str) -> bool:
@@ -1606,7 +1623,7 @@ async def run_bounded_site_crawl(
                 root = ET.fromstring(sitemap_body)
                 root_type = root.tag.rsplit("}", 1)[-1].lower()
                 if root_type == "urlset":
-                    sitemap_urls.extend(_loc_values(root)[:MAX_URLS_FROM_SITEMAP])
+                    add_sitemap_page_urls(_loc_values(root))
                 elif root_type == "sitemapindex":
                     sitemap_namespace = _sitemap_namespace(root.tag)
                     child_sitemaps = []
@@ -1704,8 +1721,7 @@ async def run_bounded_site_crawl(
                             child_root = ET.fromstring(child_body)
                             if child_root.tag.rsplit("}", 1)[-1].lower() != "urlset":
                                 continue
-                            remaining = MAX_URLS_FROM_SITEMAP - len(sitemap_urls)
-                            sitemap_urls.extend(_loc_values(child_root)[:remaining])
+                            add_sitemap_page_urls(_loc_values(child_root))
                         except Exception as child_exc:
                             findings.append(_finding(
                                 "indexing", "Child sitemap could not be inspected",
@@ -1810,8 +1826,7 @@ async def run_bounded_site_crawl(
                 extra_root = ET.fromstring(extra_body)
                 extra_type = extra_root.tag.rsplit("}", 1)[-1].lower()
                 if extra_type == "urlset":
-                    remaining = MAX_URLS_FROM_SITEMAP - len(sitemap_urls)
-                    sitemap_urls.extend(_loc_values(extra_root)[:remaining])
+                    add_sitemap_page_urls(_loc_values(extra_root))
                 elif extra_type == "sitemapindex":
                     # Expand a bounded number of children from secondary sitemap
                     # indexes too; every candidate is validated before any request.
@@ -1869,8 +1884,7 @@ async def run_bounded_site_crawl(
                             findings.extend(inspect_crawl_sitemap(nested_body, nested_url))
                             nested_root = ET.fromstring(nested_body)
                             if nested_root.tag.rsplit("}", 1)[-1].lower() == "urlset":
-                                remaining = MAX_URLS_FROM_SITEMAP - len(sitemap_urls)
-                                sitemap_urls.extend(_loc_values(nested_root)[:remaining])
+                                add_sitemap_page_urls(_loc_values(nested_root))
                             elif nested_root.tag.rsplit("}", 1)[-1].lower() == "sitemapindex":
                                 limitations.append(
                                     f"Nested sitemap index {nested_url} was not expanded beyond the configured depth."
