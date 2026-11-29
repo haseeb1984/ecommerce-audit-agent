@@ -915,12 +915,18 @@ def _canonical_page_url(url: str) -> str:
     """Normalize crawl keys so equivalent default-port URLs do not consume extra page slots."""
     parts = urlsplit(urldefrag(url)[0])
     scheme = parts.scheme.lower()
-    host = (parts.hostname or "").rstrip(".").lower()
+    host = (parts.hostname or "").lower()
+    # Normalize exactly one DNS absolute-name dot. Do not collapse malformed
+    # multi-dot suffixes into a valid hostname.
+    if host.endswith("."):
+        host = host[:-1]
     try:
         port = parts.port
     except ValueError:
-        # Keep malformed values distinct and query-free; URL validation happens before fetch.
-        return urlunsplit((scheme, parts.netloc.lower(), parts.path or "/", "", ""))
+        # Invalid ports are never fetched; keep their key distinct without
+        # retaining potentially sensitive URL userinfo.
+        safe_netloc = parts.netloc.rsplit("@", 1)[-1].lower()
+        return urlunsplit((scheme, safe_netloc, parts.path or "/", "", ""))
     if not host or scheme not in {"http", "https"}:
         return urlunsplit((scheme, parts.netloc.lower(), parts.path or "/", "", ""))
     default_port = 443 if scheme == "https" else 80
