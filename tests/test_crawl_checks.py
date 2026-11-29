@@ -1593,6 +1593,27 @@ def test_canonical_page_url_preserves_non_default_ports_and_ipv6_authorities():
     ) == "https://[2001:db8::1]/products/one"
 
 
+def test_canonical_page_url_redacts_userinfo_for_invalid_port_fallback():
+    canonical = crawl_checks._canonical_page_url(
+        "https://alice:secret@shop.example:invalid/private?token=hidden"
+    )
+    assert canonical == "https://shop.example:invalid/private"
+    assert "alice" not in canonical
+    assert "secret" not in canonical
+    assert "hidden" not in canonical
+
+
+def test_canonical_page_url_does_not_collapse_multiple_trailing_host_dots():
+    assert crawl_checks._canonical_page_url(
+        "https://shop.example../products"
+    ) == "https://shop.example./products"
+
+
+def test_canonical_page_url_rejects_malformed_bracketed_authority():
+    with pytest.raises(ValueError):
+        crawl_checks._canonical_page_url("https://[2001:db8::1/products")
+
+
 def test_canonical_page_url_does_not_preserve_userinfo_in_normalized_authority():
     assert crawl_checks._canonical_page_url(
         "https://user:secret@shop.example/products/one?token=private"
