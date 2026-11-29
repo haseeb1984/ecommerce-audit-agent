@@ -2496,6 +2496,8 @@ async def test_sitemap_discovered_url_status_records_fetch_exception_as_error(mo
         ("User-agent: OtherBot\\nDisallow: /\\nUser-agent: *\\nDisallow: /private", "https://shop.example/products/1", True),
         ("User-agent: EcommerceAuditBot\\nDisallow: /special", "https://shop.example/special", False),
         ("User-agent: EcommerceAuditBot\\nCrawl-delay: 5\\nUser-agent: *\\nDisallow: /", "https://shop.example/products/1", True),
+        ("User-agent: *\\nDisallow: /~customer", "https://shop.example/%7ecustomer/orders", False),
+        ("User-agent: *\\nDisallow: /private/item", "https://shop.example/private%2Fitem", True),
     ],
 )
 def test_robots_rules_are_respected_with_longest_match_and_agent_groups(robots, url, expected):
