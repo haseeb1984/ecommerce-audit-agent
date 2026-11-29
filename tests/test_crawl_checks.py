@@ -479,6 +479,45 @@ async def test_bounded_crawl_uses_same_origin_sitemap_urls(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_sitemap_image_extension_locations_are_not_crawled_as_pages(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    product = "https://shop.example/products/widget"
+    media = "https://shop.example/media/image-without-file-extension"
+    requested = []
+    sitemap = (
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
+        f'<url><loc>{product}</loc><image:image><image:loc>{media}</image:loc>'
+        '</image:image></url></urlset>'
+    )
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        if url == "https://shop.example/sitemap.xml":
+            return 200, sitemap, {"content-type": "application/xml"}, url
+        if url == product:
+            return 200, '<html><head><title>Widget</title></head><body><h1>Widget</h1></body></html>', {"content-type": "text/html"}, url
+        if url == media:
+            raise AssertionError("Image extension location must not be fetched as a page")
+        if url in {"https://shop.example/llms.txt"}:
+            return 404, "", {"content-type": "text/plain"}, url
+        return 404, "", {"content-type": "text/plain"}, url
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert product in checked
+    assert media not in requested
+
+
+@pytest.mark.asyncio
 async def test_crawl_interleaves_homepage_links_and_sitemap_urls_within_page_budget(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
     monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
