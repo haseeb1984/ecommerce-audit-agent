@@ -64,7 +64,8 @@ def _sitemap_namespace(tag: str) -> str:
 def _is_sitemap_element(tag: str, local_name: str, namespace: str) -> bool:
     """Match sitemap protocol elements without mistaking extension tags for them."""
     return (
-        tag.rsplit("}", 1)[-1].lower() == local_name
+        namespace in {"", SITEMAP_XML_NAMESPACE}
+        and tag.rsplit("}", 1)[-1].lower() == local_name
         and _sitemap_namespace(tag) == namespace
     )
 
