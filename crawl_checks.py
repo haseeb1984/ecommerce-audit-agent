@@ -952,9 +952,23 @@ def _same_origin(left_url: str, right_url: str) -> bool:
         right_port = right_explicit_port if right_explicit_port is not None else (443 if right.scheme.lower() == "https" else 80)
     except ValueError:
         return False
+    def normalized_host(parts) -> str | None:
+        host = (parts.hostname or "").lower()
+        # A single terminal dot is the DNS absolute-name form of the same
+        # hostname. More than one terminal dot is malformed; fail closed.
+        if host.endswith("."):
+            host = host[:-1]
+        if not host or host.endswith("."):
+            return None
+        return host
+
+    left_host = normalized_host(left)
+    right_host = normalized_host(right)
     return (
-        left.scheme.lower() == right.scheme.lower()
-        and (left.hostname or "").lower() == (right.hostname or "").lower()
+        left.scheme.lower() in {"http", "https"}
+        and left.scheme.lower() == right.scheme.lower()
+        and left_host is not None
+        and left_host == right_host
         and left_port == right_port
         and left.username is None and left.password is None
         and right.username is None and right.password is None
