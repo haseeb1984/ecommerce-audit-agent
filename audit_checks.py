@@ -181,7 +181,13 @@ def normalize_target(value: str) -> str:
     allowed_port = 443 if parsed.scheme.lower() == "https" else 80
     if parsed.port not in (None, allowed_port):
         raise ValueError("Non-standard ports are not supported by this public audit.")
-    host = parsed.hostname.rstrip(".").lower()
+    host = parsed.hostname.lower()
+    # A single terminal dot is a valid DNS absolute-name spelling. Reject
+    # multiple terminal dots instead of silently collapsing malformed labels.
+    if host.endswith("."):
+        host = host[:-1]
+    if not host or host.endswith("."):
+        raise ValueError("The website URL contains a malformed hostname.")
     if host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
         raise ValueError("Local and private network hosts cannot be audited.")
     try:
