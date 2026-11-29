@@ -971,14 +971,17 @@ def inspect_crawl_sitemap(body: str, sitemap_url: str) -> list[AuditFinding]:
             )
         except (ValueError, UnicodeError):
             valid = False
-        if not valid:
+        # Sitemap protocol locations are expected to belong to the sitemap's
+        # origin. The crawler independently refuses off-origin fetches; report
+        # those entries here instead of silently losing them during discovery.
+        if not valid or not _same_origin(value, sitemap_url):
             invalid += 1
 
     if not loc_elements or invalid:
         return [_finding(
             "sitemap_xml", "Discovered sitemap contains invalid location entries",
             "manual_review_required", "medium",
-            f"Root element: {root_type}; loc entries: {len(loc_elements)}; empty or invalid absolute HTTP(S) locations: {invalid}; empty locations: {empty}. Source: {sitemap_url}",
+            f"Root element: {root_type}; loc entries: {len(loc_elements)}; empty, malformed, or off-origin locations: {invalid}; empty locations: {empty}. Source: {sitemap_url}",
             "Sitemap entries should contain absolute HTTP(S) locations. Empty or malformed entries can reduce reliable discovery. Valid syntax alone does not prove that URLs are canonical or indexable.",
             "Remove empty or malformed loc entries, then verify listed URLs resolve to the intended canonical pages.",
             ["Inspect each loc element.", "Validate representative listed URLs and the sitemap with search-engine tools."],
