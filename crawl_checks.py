@@ -80,11 +80,16 @@ def _parse_robots_rules(body: str, user_agent: str) -> list[tuple[str, str]]:
             if saw_rule:
                 finish_group()
             agents.append(value.lower())
-        elif key in {"allow", "disallow"} and agents:
+        elif agents:
+            # Any directive ends the consecutive User-agent header block, even
+            # when this crawler does not implement that directive (for example,
+            # Crawl-delay). Otherwise the next User-agent group can be merged
+            # into this one and inherit its Allow/Disallow rules.
             saw_rule = True
-            # Empty Disallow means no restriction; empty Allow is ignored.
-            if value or key == "disallow":
-                rules.append((key, value))
+            if key in {"allow", "disallow"}:
+                # Empty Disallow means no restriction; empty Allow is ignored.
+                if value or key == "disallow":
+                    rules.append((key, value))
 
     finish_group()
     exact_groups = [
