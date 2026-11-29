@@ -1491,6 +1491,21 @@ def test_meta_refresh_redacts_userinfo_query_and_fragment_from_external_destinat
     assert "account" not in evidence
 
 
+def test_same_origin_normalizes_one_dns_trailing_dot_and_rejects_multiple():
+    assert crawl_checks._same_origin(
+        "https://shop.example./products", "https://shop.example/"
+    )
+    assert crawl_checks._same_origin(
+        "https://shop.example/products", "https://shop.example./"
+    )
+    assert not crawl_checks._same_origin(
+        "https://shop.example../products", "https://shop.example/"
+    )
+    assert not crawl_checks._same_origin(
+        "https://other.example./products", "https://shop.example/"
+    )
+
+
 def test_meta_refresh_default_ports_are_same_origin():
     findings = crawl_checks.inspect_meta_refresh(
         '<meta http-equiv="refresh" content="0; url=https://shop.example:443/next">',
