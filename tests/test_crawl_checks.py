@@ -1538,6 +1538,18 @@ def test_canonical_page_url_normalizes_default_ports_and_tracking_queries():
     ) == "http://shop.example/products/one"
 
 
+def test_canonical_page_url_normalizes_unreserved_escapes_but_preserves_reserved_escapes():
+    assert crawl_checks._canonical_page_url(
+        "https://shop.example/products/%7euser"
+    ) == "https://shop.example/products/~user"
+    assert crawl_checks._canonical_page_url(
+        "https://shop.example/private%2fitem"
+    ) == "https://shop.example/private%2Fitem"
+    assert crawl_checks._canonical_page_url(
+        "https://shop.example/path%3fvalue"
+    ) == "https://shop.example/path%3Fvalue"
+
+
 def test_canonical_page_url_preserves_non_default_ports_and_ipv6_authorities():
     assert crawl_checks._canonical_page_url(
         "https://shop.example:8443/products/one"
