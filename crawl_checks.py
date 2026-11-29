@@ -1531,11 +1531,23 @@ async def run_bounded_site_crawl(
             return "(malformed or unsupported sitemap URL omitted)"
 
         def _loc_values(root):
-            return [
-                element.text.strip()
-                for element in root.iter()
-                if element.tag.rsplit("}", 1)[-1].lower() == "loc" and element.text and element.text.strip()
-            ]
+            # Only the sitemap protocol's direct <url><loc> and
+            # <sitemap><loc> fields are page/child-sitemap locations.
+            # Extension elements such as image:loc and video:content_loc
+            # describe media assets, not crawlable page URLs.
+            root_type = root.tag.rsplit("}", 1)[-1].lower()
+            entry_type = "url" if root_type == "urlset" else "sitemap" if root_type == "sitemapindex" else ""
+            if not entry_type:
+                return []
+            values: list[str] = []
+            for entry in root:
+                if entry.tag.rsplit("}", 1)[-1].lower() != entry_type:
+                    continue
+                for element in entry:
+                    if element.tag.rsplit("}", 1)[-1].lower() == "loc" and element.text and element.text.strip():
+                        values.append(element.text.strip())
+                        break
+            return values
 
         try:
             sitemap_documents_fetched += 1
