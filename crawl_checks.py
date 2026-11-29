@@ -112,10 +112,23 @@ def _robots_path_allowed(url: str, rules: list[tuple[str, str]]) -> bool:
     path = parts.path or "/"
     if parts.query:
         path += "?" + parts.query
+
+    def normalize_percent_encoding(value: str) -> str:
+        # RFC 9309 requires decoding percent-encoded unreserved ASCII octets
+        # before comparison, while reserved octets (notably %2F) stay encoded.
+        unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+        def replace(match):
+            octet = int(match.group(1), 16)
+            character = chr(octet)
+            return character if character in unreserved else f"%{octet:02X}"
+        return re.sub(r"%([0-9a-fA-F]{2})", replace, value)
+
+    path = normalize_percent_encoding(path)
     matched: list[tuple[int, bool]] = []
     for directive, pattern in rules:
         if not pattern:
             continue
+        pattern = normalize_percent_encoding(pattern)
         anchored = pattern.endswith("$")
         pattern_body = pattern[:-1] if anchored else pattern
         expression = re.escape(pattern_body).replace(r"\*", ".*")
