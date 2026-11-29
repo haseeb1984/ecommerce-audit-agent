@@ -926,8 +926,19 @@ def _canonical_page_url(url: str) -> str:
     default_port = 443 if scheme == "https" else 80
     display_host = f"[{host}]" if ":" in host else host
     authority = display_host if port is None or port == default_port else f"{display_host}:{port}"
+    # RFC 3986 treats percent-encoded unreserved octets as equivalent to
+    # their literal characters. Normalize them in crawl keys, while keeping
+    # reserved octets encoded so path separators and delimiters retain meaning.
+    unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+
+    def normalize_path_escape(match: re.Match[str]) -> str:
+        octet = int(match.group(1), 16)
+        character = chr(octet)
+        return character if character in unreserved else f"%{octet:02X}"
+
+    normalized_path = re.sub(r"%([0-9a-fA-F]{2})", normalize_path_escape, parts.path or "/")
     # Avoid multiplying the crawl through tracking and filter query parameters.
-    return urlunsplit((scheme, authority, parts.path or "/", "", ""))
+    return urlunsplit((scheme, authority, normalized_path, "", ""))
 
 
 def _same_origin(left_url: str, right_url: str) -> bool:
