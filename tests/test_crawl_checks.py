@@ -2754,6 +2754,50 @@ async def test_crawl_expands_bounded_children_of_secondary_sitemap_indexes(monke
 
 
 @pytest.mark.asyncio
+async def test_secondary_sitemap_relative_children_use_redirected_final_url(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    homepage = "https://shop.example/"
+    primary = "https://shop.example/sitemap.xml"
+    secondary = "https://shop.example/legacy/index.xml"
+    secondary_final = "https://shop.example/redirected/catalog/index.xml"
+    expected_child = "https://shop.example/redirected/catalog/products.xml"
+    stale_child = "https://shop.example/legacy/products.xml"
+    product = "https://shop.example/products/from-redirected-sitemap.xml"
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, homepage
+        if url == "https://shop.example/robots.txt":
+            return 200, f"User-agent: *\\nSitemap: {primary}\\nSitemap: {secondary}\\n", {"content-type": "text/plain"}, url
+        if url == primary:
+            return 404, "", {"content-type": "text/plain"}, url
+        if url == secondary:
+            return 200, (
+                '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                '<sitemap><loc>products.xml</loc></sitemap></sitemapindex>'
+            ), {"content-type": "application/xml"}, secondary_final
+        if url == expected_child:
+            return 200, (
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                f'<url><loc>{product}</loc></url></urlset>'
+            ), {"content-type": "application/xml"}, expected_child
+        if url == product:
+            return 200, '<html><head><title>Product</title></head><body><h1>Product</h1></body></html>', {"content-type": "text/html"}, product
+        if url in {"https://shop.example/llms.txt"}:
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert expected_child in requested
+    assert stale_child not in requested
+    assert product in checked
+
+
+@pytest.mark.asyncio
 async def test_discovery_fetches_enforce_same_origin_redirect_boundary(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
     observed = {}
