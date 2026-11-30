@@ -1875,8 +1875,11 @@ async def run_bounded_site_crawl(
                         if not nested_loc:
                             continue
                         try:
-                            resolved_nested = urljoin(extra_sitemap_url, nested_loc)
-                            if not _same_origin_http_url(resolved_nested, extra_sitemap_url):
+                            # A robots-declared sitemap may redirect within the
+                            # audited origin. Resolve relative child locations against
+                            # the final response URL, not the pre-redirect request URL.
+                            resolved_nested = urljoin(extra_final_url, nested_loc)
+                            if not _same_origin_http_url(resolved_nested, extra_final_url):
                                 continue
                             normalized_nested = _canonical_page_url(resolved_nested)
                         except (ValueError, UnicodeError):
