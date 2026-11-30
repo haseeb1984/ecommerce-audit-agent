@@ -2770,7 +2770,7 @@ async def test_secondary_sitemap_relative_children_use_redirected_final_url(monk
         if url == homepage:
             return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, homepage
         if url == "https://shop.example/robots.txt":
-            return 200, f"User-agent: *\\nSitemap: {primary}\\nSitemap: {secondary}\\n", {"content-type": "text/plain"}, url
+            return 200, f"User-agent: *\nSitemap: {primary}\nSitemap: {secondary}\n", {"content-type": "text/plain"}, url
         if url == primary:
             return 404, "", {"content-type": "text/plain"}, url
         if url == secondary:
