@@ -3156,7 +3156,7 @@ async def test_sitemap_redirect_final_url_is_deduplicated_across_robots_seeds(mo
         if url == homepage:
             return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
         if url == "https://shop.example/robots.txt":
-            return 200, f"User-agent: *\\nSitemap: {requested_seed}\\nSitemap: {redirected_final}\\n", {"content-type": "text/plain"}, url
+            return 200, f"User-agent: *\nSitemap: {requested_seed}\nSitemap: {redirected_final}\n", {"content-type": "text/plain"}, url
         if url == requested_seed:
             return 200, (
                 '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
