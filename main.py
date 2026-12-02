@@ -44,6 +44,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import Base, get_async_db
@@ -52,7 +53,7 @@ from admin_scan_api import router as admin_scan_router
 from scan_worker_api import router as scan_worker_router
 from wordpress_identity_api import router as wordpress_identity_router
 from ecommerce_agent import UniversalEcommerceAgent, LeadDossier
-from models import SoftwareLicense, APIKey, AuditLead, AuditQuotaReservation, AuditReport, PaymentWebhookEvent, SaaSOperationEvent, CustomerLifecycleSyncOutbox, BillingMirrorSyncOutbox
+from models import SoftwareLicense, APIKey, AuditLead, AuditQuotaReservation, AuditReport, PaymentWebhookEvent, PublicContactRequestNonce, SaaSOperationEvent, CustomerLifecycleSyncOutbox, BillingMirrorSyncOutbox
 from outbox_retry import outbox_retry_delay_seconds, next_outbox_attempt_count
 from auth import verify_license_or_api_key, verify_customer_account, verify_account_credentials_for_key_revocation, verify_customer_account_for_management, verify_customer_account_for_usage, get_customer_session_credentials
 from quota import reserve_audit_slot, release_audit_reservation
@@ -4986,7 +4987,11 @@ async def account_billing_history(
     }
 
 @app.post("/api/v1/public/contact")
-async def submit_public_contact(payload: PublicContactRequest, request: Request):
+async def submit_public_contact(
+    payload: PublicContactRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_async_db),
+):
     """Accept a signed marketing-site contact request and deliver it through platform SMTP."""
     shared_secret = os.getenv("EAA_CONTACT_FORM_SECRET", "").strip()
     recipient = os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()
@@ -4994,18 +4999,38 @@ async def submit_public_contact(payload: PublicContactRequest, request: Request)
         raise HTTPException(status_code=503, detail="Contact form delivery is not configured.")
 
     timestamp = request.headers.get("x-eaa-timestamp", "")
+    nonce = request.headers.get("x-eaa-nonce", "")
     signature = request.headers.get("x-eaa-signature", "")
-    if not timestamp.isdigit() or len(timestamp) > 12 or not re.fullmatch(r"[0-9a-f]{64}", signature):
+    if (not timestamp.isdigit() or len(timestamp) > 12
+            or not re.fullmatch(r"[a-f0-9]{48,128}", nonce)
+            or not re.fullmatch(r"[0-9a-f]{64}", signature)):
         raise HTTPException(status_code=401, detail="Contact request authentication failed.")
     request_time = int(timestamp)
     if abs(int(time.time()) - request_time) > 300:
         raise HTTPException(status_code=401, detail="Contact request has expired.")
 
     raw_body = await request.body()
-    signed_value = timestamp.encode("ascii") + b"\n" + raw_body
+    signed_value = timestamp.encode("ascii") + b"\n" + nonce.encode("ascii") + b"\n" + raw_body
     expected_signature = hmac.new(shared_secret.encode("utf-8"), signed_value, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_signature, signature):
         raise HTTPException(status_code=401, detail="Contact request authentication failed.")
+
+    # Store only a digest of the random nonce. The unique primary key makes
+    # replay rejection atomic across serverless instances and concurrent calls.
+    now = datetime.now(timezone.utc)
+    await db.execute(delete(PublicContactRequestNonce).where(
+        PublicContactRequestNonce.expires_at < now
+    ))
+    db.add(PublicContactRequestNonce(
+        nonce_hash=hashlib.sha256(nonce.encode("ascii")).hexdigest(),
+        expires_at=datetime.fromtimestamp(request_time + 300, tz=timezone.utc),
+        created_at=now,
+    ))
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Contact request has already been used.") from None
 
     email = payload.email.strip()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
