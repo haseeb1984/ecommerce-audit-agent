@@ -374,3 +374,19 @@ def test_storage_response_limits_reserve_large_bodies_for_downloads_only():
     assert storage._response_limit("download", logo_key) == 5 * 1024 * 1024
     assert storage._response_limit("upload", report_key) == 64 * 1024
     assert storage._response_limit("delete", report_key) == 64 * 1024
+
+
+def test_storage_bridge_nonce_cache_rejects_malformed_persisted_entries():
+    from pathlib import Path
+
+    bridge = (
+        Path(__file__).resolve().parents[1]
+        / "hostinger-storage"
+        / "eaa-storage"
+        / "api"
+        / "index.php"
+    ).read_text()
+    assert "Validate the complete persisted schema before pruning anything." in bridge
+    assert "preg_match('/^[a-f0-9]{64}$/D', $key)" in bridge
+    assert "|| !is_int($seenAt) || $seenAt < 1" in bridge
+    assert "if ($seenAt < $cutoff) unset($entries[$key]);" in bridge
