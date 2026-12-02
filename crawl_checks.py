@@ -1603,6 +1603,15 @@ async def run_bounded_site_crawl(
                 ))
         sitemap_url = same_origin_sitemaps[0] if same_origin_sitemaps else conventional_sitemap_url
         seen_sitemap_documents = {_canonical_page_url(sitemap_url)}
+        def _remember_sitemap_document(value: str) -> None:
+            # A same-origin redirect target is the same fetched document for
+            # discovery purposes. Remember it so a later seed/index reference
+            # does not spend the global fetch budget on the final URL again.
+            try:
+                if _same_origin(value, final_home):
+                    seen_sitemap_documents.add(_canonical_page_url(value))
+            except (ValueError, UnicodeError):
+                return
 
         def _safe_sitemap_label(value: str) -> str:
             try:
@@ -1643,6 +1652,7 @@ async def run_bounded_site_crawl(
         try:
             sitemap_documents_fetched += 1
             sitemap_status, sitemap_body, sitemap_headers, sitemap_final_url = await _safe_get(client, sitemap_url, allowed_origin=final_home)
+            _remember_sitemap_document(sitemap_final_url)
             if 200 <= sitemap_status < 300 and _same_origin(sitemap_final_url, final_home) and (
                 "xml" in sitemap_headers.get("content-type", "").lower()
                 or sitemap_body.lstrip().startswith("<")
@@ -1712,6 +1722,7 @@ async def run_bounded_site_crawl(
                         try:
                             sitemap_documents_fetched += 1
                             child_status, child_body, child_headers, child_final_url = await _safe_get(client, child_sitemap_url, allowed_origin=final_home)
+                            _remember_sitemap_document(child_final_url)
                             if not _same_origin(child_final_url, final_home):
                                 findings.append(_finding(
                                     "indexing", "Child sitemap redirect left the audited origin",
@@ -1825,6 +1836,7 @@ async def run_bounded_site_crawl(
                 extra_status, extra_body, extra_headers, extra_final_url = await _safe_get(
                     client, extra_sitemap_url, allowed_origin=final_home
                 )
+                _remember_sitemap_document(extra_final_url)
                 if not _same_origin(extra_final_url, final_home):
                     findings.append(_finding(
                         "indexing", "Additional robots-declared sitemap redirected off-origin",
@@ -1906,6 +1918,7 @@ async def run_bounded_site_crawl(
                             nested_status, nested_body, nested_headers, nested_final = await _safe_get(
                                 client, nested_url, allowed_origin=final_home
                             )
+                            _remember_sitemap_document(nested_final)
                             if not _same_origin(nested_final, final_home):
                                 continue
                             if nested_status < 200 or nested_status >= 300:
