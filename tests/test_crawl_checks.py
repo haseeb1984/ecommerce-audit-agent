@@ -3141,6 +3141,40 @@ async def test_bounded_crawl_passes_query_inventory_only_after_sampling_catalog_
     assert "No recognized variant, filter, pagination, sorting or search query patterns" in outcome.evidence
 
 @pytest.mark.asyncio
+async def test_sitemap_index_global_duplicates_do_not_consume_child_candidate_limit(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    sitemap = "https://shop.example/sitemap.xml"
+    children = [
+        "https://shop.example/sitemaps/a.xml",
+        "https://shop.example/sitemaps/b.xml",
+        "https://shop.example/sitemaps/c.xml",
+    ]
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        if url == sitemap:
+            entries = f'<sitemap><loc>{sitemap}</loc></sitemap>' + ''.join(f'<sitemap><loc>{child}</loc></sitemap>' for child in children)
+            return 200, '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</sitemapindex>', {"content-type": "application/xml"}, url
+        if url in children:
+            return 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', {"content-type": "application/xml"}, url
+        if url == "https://shop.example/llms.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert all(requested.count(child) == 1 for child in children)
+
+@pytest.mark.asyncio
 async def test_sitemap_redirect_final_url_is_deduplicated_across_robots_seeds(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
     monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
