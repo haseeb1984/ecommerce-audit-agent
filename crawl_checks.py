@@ -1690,7 +1690,7 @@ async def run_bounded_site_crawl(
                         except (ValueError, UnicodeError):
                             rejected_child_sitemaps.append(_safe_sitemap_label(child_loc))
                             continue
-                        if normalized_child in seen_child_sitemaps:
+                        if normalized_child in seen_child_sitemaps or normalized_child in seen_sitemap_documents:
                             continue
                         seen_child_sitemaps.add(normalized_child)
                         child_sitemaps.append(resolved_child)
@@ -1896,7 +1896,7 @@ async def run_bounded_site_crawl(
                             normalized_nested = _canonical_page_url(resolved_nested)
                         except (ValueError, UnicodeError):
                             continue
-                        if normalized_nested in seen_nested:
+                        if normalized_nested in seen_nested or normalized_nested in seen_sitemap_documents:
                             continue
                         seen_nested.add(normalized_nested)
                         nested_children.append(resolved_nested)
