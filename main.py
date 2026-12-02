@@ -5015,6 +5015,15 @@ async def submit_public_contact(
     if not hmac.compare_digest(expected_signature, signature):
         raise HTTPException(status_code=401, detail="Contact request authentication failed.")
 
+    email = payload.email.strip()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=422, detail="A valid reply email is required.")
+    name = payload.name.strip()
+    subject = payload.subject.strip()
+    message_text = payload.message.strip()
+    if not name or not subject or len(message_text) < 15:
+        raise HTTPException(status_code=422, detail="Please complete all contact form fields.")
+
     # Store only a digest of the random nonce. The unique primary key makes
     # replay rejection atomic across serverless instances and concurrent calls.
     now = datetime.now(timezone.utc)
@@ -5031,15 +5040,6 @@ async def submit_public_contact(
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status_code=409, detail="Contact request has already been used.") from None
-
-    email = payload.email.strip()
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        raise HTTPException(status_code=422, detail="A valid reply email is required.")
-    name = payload.name.strip()
-    subject = payload.subject.strip()
-    message_text = payload.message.strip()
-    if not name or not subject or len(message_text) < 15:
-        raise HTTPException(status_code=422, detail="Please complete all contact form fields.")
 
     mail = EmailMessage()
     mail["Subject"] = f"[Ecommerce Audit Agent] {subject}"
