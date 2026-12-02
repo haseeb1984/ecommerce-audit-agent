@@ -36,10 +36,11 @@ function eaa_claim_nonce(string $privateRoot, string $nonce, int $timestamp): bo
         if (is_file($cachePath)) {
             $rawCache = @file_get_contents($cachePath);
             if ($rawCache === false) return false;
-            $decoded = json_decode($rawCache, true);
-            // Fail closed if replay state is corrupt; never silently reset the nonce cache.
-            if (!is_array($decoded)) return false;
-            $entries = $decoded;
+            $decoded = json_decode($rawCache);
+            // The persisted cache must be a JSON object, not a list or scalar.
+            // In particular, [] must not be accepted as an empty replay cache.
+            if (!is_object($decoded)) return false;
+            $entries = get_object_vars($decoded);
         }
         // Validate the complete persisted schema before pruning anything.
         // A syntactically valid but malformed cache must not reset replay state.
