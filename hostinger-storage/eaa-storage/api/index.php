@@ -54,7 +54,11 @@ function eaa_claim_nonce(string $privateRoot, string $nonce, int $timestamp): bo
         $json = json_encode($entries, JSON_UNESCAPED_SLASHES);
         if ($json === false) return false;
         $temp = $cachePath . '.tmp-' . bin2hex(random_bytes(8));
-        if (@file_put_contents($temp, $json, LOCK_EX) === false) return false;
+        $writtenBytes = @file_put_contents($temp, $json, LOCK_EX);
+        if ($writtenBytes === false || $writtenBytes !== strlen($json)) {
+            @unlink($temp);
+            return false;
+        }
         @chmod($temp, 0600);
         if (!@rename($temp, $cachePath)) {
             @unlink($temp);
