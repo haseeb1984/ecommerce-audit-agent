@@ -3305,9 +3305,9 @@ async def test_redirected_secondary_sitemap_aliases_do_not_consume_unique_seed_l
             return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
         if url == "https://shop.example/robots.txt":
             return 200, (
-                f"User-agent: *\\nSitemap: {primary}\\nSitemap: {redirected_final}\\n"
-                f"Sitemap: {alias_a}\\nSitemap: {alias_b}\\n"
-                f"Sitemap: {extra_a}\\nSitemap: {extra_b}\\n"
+                f"User-agent: *\nSitemap: {primary}\nSitemap: {redirected_final}\n"
+                f"Sitemap: {alias_a}\nSitemap: {alias_b}\n"
+                f"Sitemap: {extra_a}\nSitemap: {extra_b}\n"
             ), {"content-type": "text/plain"}, url
         empty_sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
         if url == primary:
