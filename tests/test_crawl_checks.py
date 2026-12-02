@@ -3141,6 +3141,41 @@ async def test_bounded_crawl_passes_query_inventory_only_after_sampling_catalog_
     assert "No recognized variant, filter, pagination, sorting or search query patterns" in outcome.evidence
 
 @pytest.mark.asyncio
+async def test_sitemap_redirect_final_url_is_deduplicated_across_robots_seeds(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    requested_seed = "https://shop.example/legacy/sitemap.xml"
+    redirected_final = "https://shop.example/catalog/sitemap.xml"
+    product = "https://shop.example/products/from-sitemap"
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 200, f"User-agent: *\\nSitemap: {requested_seed}\\nSitemap: {redirected_final}\\n", {"content-type": "text/plain"}, url
+        if url == requested_seed:
+            return 200, (
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                f'<url><loc>{product}</loc></url></urlset>'
+            ), {"content-type": "application/xml"}, redirected_final
+        if url == product:
+            return 200, '<html><head><title>Product</title></head><body><h1>Product</h1></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/llms.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert requested.count(requested_seed) == 1
+    assert redirected_final not in requested
+    assert product in checked
+
+@pytest.mark.asyncio
 async def test_sitemap_duplicate_page_urls_do_not_consume_discovery_budget(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
     monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
