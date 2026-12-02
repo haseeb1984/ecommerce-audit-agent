@@ -211,7 +211,8 @@ function eaa_theme_contact_handler() {
     $payload = array('name' => $name, 'email' => $email, 'subject' => $subject, 'message' => $message);
     $body = wp_json_encode($payload);
     $timestamp = (string) time();
-    $signature = hash_hmac('sha256', $timestamp . "\n" . $body, $secret);
+    $nonce = bin2hex(random_bytes(24));
+    $signature = hash_hmac('sha256', $timestamp . "\n" . $nonce . "\n" . $body, $secret);
     $response = wp_remote_post(eaa_theme_api_base() . '/api/v1/public/contact', array(
         'timeout' => 20,
         'redirection' => 0,
@@ -219,6 +220,7 @@ function eaa_theme_contact_handler() {
         'headers' => array(
             'Content-Type' => 'application/json',
             'X-EAA-Timestamp' => $timestamp,
+            'X-EAA-Nonce' => $nonce,
             'X-EAA-Signature' => $signature,
         ),
         'body' => $body,
