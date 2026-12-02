@@ -17,6 +17,9 @@ def test_public_marketing_contact_uses_signed_backend_delivery_not_wp_mail():
     assert "wp_remote_post(eaa_theme_api_base() . '/api/v1/public/contact'" in functions
     assert "hash_hmac('sha256'" in functions
     assert "X-EAA-Timestamp" in functions
+    assert "X-EAA-Nonce" in functions
+    assert "random_bytes(24)" in functions
+    assert '$timestamp . "\\n" . $nonce . "\\n" . $body' in functions
     assert "X-EAA-Signature" in functions
     assert "eaa_theme_whatsapp_number" in functions
     assert "eaa_theme_whatsapp_cta" in functions
