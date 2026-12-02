@@ -2,7 +2,7 @@
 -- Nonces are stored as SHA-256 digests and expire after the request's full
 -- five-minute acceptance window (including allowed future clock skew).
 CREATE TABLE IF NOT EXISTS public_contact_request_nonces (
-    nonce_hash CHAR(64) PRIMARY KEY,
+    nonce_hash VARCHAR(64) PRIMARY KEY,
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
