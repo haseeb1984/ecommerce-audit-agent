@@ -53,3 +53,30 @@ def test_audit_report_model_has_persisted_cleanup_retry_state():
     from models import AuditReport
     assert AuditReport.__table__.c.pdf_cleanup_attempts.default.arg == 0
     assert AuditReport.__table__.c.pdf_cleanup_last_attempt_at.nullable is True
+
+
+def test_report_retention_cleanup_claims_rows_before_external_io_and_bounds_lock_window():
+    source = inspect.getsource(main.cleanup_expired_report_pdfs)
+    assert "retry_after = now - timedelta(minutes=10)" in source
+    assert "cleanup_batch_size = 5" in source
+    hostinger_claim = source.index("await operational_db.commit()")
+    hostinger_delete = source.index("await asyncio.to_thread(delete_file, report_file.storage_key)")
+    assert hostinger_claim < hostinger_delete
+    logo_query = source[source.index("select(CustomerBrandingLogoCleanup)"):source.index("logo_deleted = 0")]
+    assert "CustomerBrandingLogoCleanup.last_attempt_at <= retry_after" in logo_query
+    legacy_claim = source.index("await db.commit()")
+    legacy_delete = source.index("await asyncio.to_thread(delete_file, report.storage_key)")
+    assert legacy_claim < legacy_delete
+
+
+def test_report_retention_cleanup_claims_expire_and_retry_after_crash_window():
+    source = inspect.getsource(main.cleanup_expired_report_pdfs)
+    assert "CustomerReportFile.cleanup_last_attempt_at <= retry_after" in source
+    assert "CustomerBrandingLogoCleanup.last_attempt_at <= retry_after" in source
+    assert "AuditReport.pdf_cleanup_last_attempt_at <= retry_after" in source
+    # Hostinger's delete endpoint confirms success when the object is already absent,
+    # so a worker crash after remote deletion remains safe to retry.
+    from pathlib import Path
+    bridge = Path("hostinger-storage/eaa-storage/api/index.php").read_text()
+    assert "if (!is_file($targetPath))" in bridge
+    assert "'deleted' => true" in bridge
