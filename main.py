@@ -8972,6 +8972,10 @@ async def cleanup_expired_report_pdfs(
     retention_days = await _get_report_retention_days(operational_db)
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=retention_days)
+    # A persisted ten-minute claim window prevents overlapping workers after
+    # releasing row locks. Five sequential 30-second storage calls fit inside it.
+    retry_after = now - timedelta(minutes=10)
+    cleanup_batch_size = 5
     from sqlalchemy import case, or_, select
 
     # Hostinger owns all new customer-facing PDF pointers. Keep failures
@@ -8982,6 +8986,10 @@ async def cleanup_expired_report_pdfs(
             CustomerReportFile.expires_at.is_not(None),
             CustomerReportFile.expires_at <= now,
             CustomerReportFile.deleted_at.is_(None),
+            or_(
+                CustomerReportFile.cleanup_last_attempt_at.is_(None),
+                CustomerReportFile.cleanup_last_attempt_at <= retry_after,
+            ),
         )
         .order_by(
             case((CustomerReportFile.cleanup_last_attempt_at.is_(None), 0), else_=1),
@@ -8989,14 +8997,18 @@ async def cleanup_expired_report_pdfs(
             CustomerReportFile.expires_at.asc(),
             CustomerReportFile.id.asc(),
         )
-        .limit(100)
+        .limit(cleanup_batch_size)
         .with_for_update(skip_locked=True)
     )).scalars().all()
-    hostinger_deleted = 0
-    hostinger_failed = 0
     for report_file in hostinger_rows:
         report_file.cleanup_attempts = int(report_file.cleanup_attempts or 0) + 1
         report_file.cleanup_last_attempt_at = now
+    # Commit the durable claim before network I/O so row locks are not held
+    # while waiting on Hostinger. Failed/crashed claims become eligible later.
+    await operational_db.commit()
+    hostinger_deleted = 0
+    hostinger_failed = 0
+    for report_file in hostinger_rows:
         try:
             await asyncio.to_thread(delete_file, report_file.storage_key)
         except HostingerStorageError as exc:
@@ -9010,20 +9022,28 @@ async def cleanup_expired_report_pdfs(
     # Retry detached customer logo objects from the durable Hostinger queue.
     logo_cleanup_rows = (await operational_db.execute(
         select(CustomerBrandingLogoCleanup)
+        .where(
+            or_(
+                CustomerBrandingLogoCleanup.last_attempt_at.is_(None),
+                CustomerBrandingLogoCleanup.last_attempt_at <= retry_after,
+            )
+        )
         .order_by(
             case((CustomerBrandingLogoCleanup.last_attempt_at.is_(None), 0), else_=1),
             CustomerBrandingLogoCleanup.last_attempt_at.asc(),
             CustomerBrandingLogoCleanup.created_at.asc(),
             CustomerBrandingLogoCleanup.id.asc(),
         )
-        .limit(100)
+        .limit(cleanup_batch_size)
         .with_for_update(skip_locked=True)
     )).scalars().all()
-    logo_deleted = 0
-    logo_failed = 0
     for cleanup in logo_cleanup_rows:
         cleanup.attempts = int(cleanup.attempts or 0) + 1
         cleanup.last_attempt_at = now
+    await operational_db.commit()
+    logo_deleted = 0
+    logo_failed = 0
+    for cleanup in logo_cleanup_rows:
         try:
             await asyncio.to_thread(delete_file, cleanup.storage_key)
         except HostingerStorageError as exc:
@@ -9042,6 +9062,10 @@ async def cleanup_expired_report_pdfs(
             AuditReport.created_at <= cutoff,
             AuditReport.pdf_deleted_at.is_(None),
             or_(
+                AuditReport.pdf_cleanup_last_attempt_at.is_(None),
+                AuditReport.pdf_cleanup_last_attempt_at <= retry_after,
+            ),
+            or_(
                 AuditReport.storage_key.is_not(None),
                 AuditReport.pdf_bytes.is_not(None),
             ),
@@ -9052,15 +9076,17 @@ async def cleanup_expired_report_pdfs(
             AuditReport.created_at.asc(),
             AuditReport.id.asc(),
         )
-        .limit(100)
+        .limit(cleanup_batch_size)
         .with_for_update(skip_locked=True)
     )).scalars().all()
+    for report in rows:
+        report.pdf_cleanup_attempts = int(report.pdf_cleanup_attempts or 0) + 1
+        report.pdf_cleanup_last_attempt_at = now
+    await db.commit()
 
     deleted = 0
     failed = 0
     for report in rows:
-        report.pdf_cleanup_attempts = int(report.pdf_cleanup_attempts or 0) + 1
-        report.pdf_cleanup_last_attempt_at = now
         if report.storage_key:
             try:
                 await asyncio.to_thread(delete_file, report.storage_key)
@@ -9084,7 +9110,7 @@ async def cleanup_expired_report_pdfs(
         "deleted": hostinger_deleted + logo_deleted + deleted,
         "failed": hostinger_failed + logo_failed + failed,
         "logo_cleanup": {"processed": len(logo_cleanup_rows), "deleted": logo_deleted, "failed": logo_failed},
-        "has_more": len(hostinger_rows) == 100 or len(logo_cleanup_rows) == 100 or len(rows) == 100,
+        "has_more": len(hostinger_rows) == cleanup_batch_size or len(logo_cleanup_rows) == cleanup_batch_size or len(rows) == cleanup_batch_size,
     }
 
 
