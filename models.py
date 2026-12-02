@@ -176,6 +176,19 @@ class BillingMirrorSyncOutbox(Base):
     processed_at = Column(DateTime(timezone=True), nullable=True)
 
 
+
+class PublicContactRequestNonce(Base):
+    """One-time replay protection for signed public marketing contact requests."""
+    __tablename__ = "public_contact_request_nonces"
+    __table_args__ = (
+        Index("ix_public_contact_request_nonces_expires", "expires_at"),
+    )
+
+    nonce_hash = Column(String(64), primary_key=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class SaaSAdminActionLog(Base):
     """Persistent operator activity log. Secret values must never be written here."""
     __tablename__ = "saas_admin_action_logs"
