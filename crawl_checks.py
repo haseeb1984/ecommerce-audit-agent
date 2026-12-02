@@ -1715,10 +1715,10 @@ async def run_bounded_site_crawl(
                         child_key = _canonical_page_url(child_sitemap_url)
                         if child_key in seen_sitemap_documents:
                             continue
-                        seen_sitemap_documents.add(child_key)
                         if sitemap_documents_fetched >= MAX_SITEMAP_DOCUMENTS:
                             limitations.append(f"Sitemap document inspection stopped at the global limit of {MAX_SITEMAP_DOCUMENTS} documents.")
                             break
+                        seen_sitemap_documents.add(child_key)
                         try:
                             sitemap_documents_fetched += 1
                             child_status, child_body, child_headers, child_final_url = await _safe_get(client, child_sitemap_url, allowed_origin=final_home)
@@ -1831,10 +1831,10 @@ async def run_bounded_site_crawl(
             extra_key = _canonical_page_url(extra_sitemap_url)
             if extra_key in seen_sitemap_documents:
                 continue
-            seen_sitemap_documents.add(extra_key)
             if sitemap_documents_fetched >= MAX_SITEMAP_DOCUMENTS:
                 limitations.append(f"Sitemap document inspection stopped at the global limit of {MAX_SITEMAP_DOCUMENTS} documents.")
                 break
+            seen_sitemap_documents.add(extra_key)
             try:
                 sitemap_documents_fetched += 1
                 extra_status, extra_body, extra_headers, extra_final_url = await _safe_get(
@@ -1913,10 +1913,10 @@ async def run_bounded_site_crawl(
                         nested_key = _canonical_page_url(nested_url)
                         if nested_key in seen_sitemap_documents:
                             continue
-                        seen_sitemap_documents.add(nested_key)
                         if sitemap_documents_fetched >= MAX_SITEMAP_DOCUMENTS:
                             limitations.append(f"Sitemap document inspection stopped at the global limit of {MAX_SITEMAP_DOCUMENTS} documents.")
                             break
+                        seen_sitemap_documents.add(nested_key)
                         try:
                             sitemap_documents_fetched += 1
                             nested_status, nested_body, nested_headers, nested_final = await _safe_get(
