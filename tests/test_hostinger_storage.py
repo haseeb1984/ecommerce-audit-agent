@@ -419,4 +419,4 @@ def test_report_generation_generic_failure_uses_durable_storage_compensation():
         "            # failed object delete leaves an immediately-expiring retry pointer.\n"
         "            await _compensate_customer_report_upload(operational_db, uploaded_report_file_data)"
     ) in source
-\n
+
