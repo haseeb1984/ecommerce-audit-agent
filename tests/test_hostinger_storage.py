@@ -390,3 +390,18 @@ def test_storage_bridge_nonce_cache_rejects_malformed_persisted_entries():
     assert "preg_match('/^[a-f0-9]{64}$/D', $key)" in bridge
     assert "|| !is_int($seenAt) || $seenAt < 1" in bridge
     assert "if ($seenAt < $cutoff) unset($entries[$key]);" in bridge
+
+def test_storage_bridge_nonce_cache_rejects_non_object_json_roots():
+    from pathlib import Path
+
+    bridge = (
+        Path(__file__).resolve().parents[1]
+        / "hostinger-storage"
+        / "eaa-storage"
+        / "api"
+        / "index.php"
+    ).read_text()
+    assert "$decoded = json_decode($rawCache);" in bridge
+    assert "if (!is_object($decoded)) return false;" in bridge
+    assert "$entries = get_object_vars($decoded);" in bridge
+
