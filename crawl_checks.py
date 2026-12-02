@@ -1427,7 +1427,7 @@ async def run_bounded_site_crawl(
                         continue
                     # Keep parsing bounded, but retain off-origin declarations for
                     # reporting instead of silently discarding them.
-                    if len(robots_declared_sitemap_urls) >= MAX_CHILD_SITEMAPS:
+                    if len(robots_declared_sitemap_urls) >= MAX_CHILD_SITEMAPS * 2:
                         break
             elif robots_status == 404:
                 # A missing robots.txt is an unavailable file, not a server failure.
@@ -1588,7 +1588,7 @@ async def run_bounded_site_crawl(
                 continue
             seen_declared_sitemaps.add(normalized_sitemap)
             same_origin_sitemaps.append(value)
-            if len(same_origin_sitemaps) >= MAX_CHILD_SITEMAPS:
+            if len(same_origin_sitemaps) >= MAX_CHILD_SITEMAPS * 2:
                 break
         for declared_sitemap in robots_declared_sitemap_urls:
             if not _same_origin_http_url(declared_sitemap, final_home):
@@ -1817,10 +1817,14 @@ async def run_bounded_site_crawl(
         # Inspect additional same-origin Sitemap directives rather than silently
         # ignoring every directive after the first. Keep the total number of
         # sitemap documents small and the URL discovery budget bounded.
-        additional_sitemaps = [
-            value for value in same_origin_sitemaps
-            if _canonical_page_url(value) != _canonical_page_url(sitemap_url)
-        ][:max(0, MAX_CHILD_SITEMAPS - 1)]
+        additional_sitemaps = []
+        for value in same_origin_sitemaps:
+            value_key = _canonical_page_url(value)
+            if value_key in seen_sitemap_documents:
+                continue
+            additional_sitemaps.append(value)
+            if len(additional_sitemaps) >= max(0, MAX_CHILD_SITEMAPS - 1):
+                break
         for extra_sitemap_url in additional_sitemaps:
             if len(sitemap_urls) >= MAX_URLS_FROM_SITEMAP:
                 break
