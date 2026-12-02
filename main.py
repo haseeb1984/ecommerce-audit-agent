@@ -1566,14 +1566,15 @@ async def comprehensive_audit_pdf(
     except Exception as exc:
         await db.rollback()
         await operational_db.rollback()
-        if uploaded_report_file_id:
-            try:
-                await operational_db.execute(delete(CustomerReportFile).where(CustomerReportFile.id == uploaded_report_file_id))
-                await operational_db.commit()
-            except Exception as cleanup_exc:
-                await operational_db.rollback()
-                logger.error("Report metadata compensation failed (error_type=%s)", type(cleanup_exc).__name__)
-        if uploaded_storage_key:
+        if uploaded_report_file_data is not None:
+            # The operational metadata may already be committed while the
+            # PostgreSQL transaction fails. Reuse durable compensation so a
+            # failed object delete leaves an immediately-expiring retry pointer.
+            await _compensate_customer_report_upload(operational_db, uploaded_report_file_data)
+            uploaded_storage_key = None
+            uploaded_report_file_id = None
+            uploaded_report_file_data = None
+        elif uploaded_storage_key:
             try:
                 await asyncio.to_thread(delete_file, uploaded_storage_key)
             except HostingerStorageError as cleanup_exc:
