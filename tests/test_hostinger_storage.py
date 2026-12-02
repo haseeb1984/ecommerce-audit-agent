@@ -405,3 +405,18 @@ def test_storage_bridge_nonce_cache_rejects_non_object_json_roots():
     assert "if (!is_object($decoded)) return false;" in bridge
     assert "$entries = get_object_vars($decoded);" in bridge
 
+def test_report_generation_generic_failure_uses_durable_storage_compensation():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1] / "main.py"
+    ).read_text()
+    generic_handler = source.split(
+        "    except Exception as exc:", 1
+    )[1].split(
+        "    raise HTTPException(", 1
+    )[0]
+    assert "if uploaded_report_file_data is not None:" in generic_handler
+    assert "_compensate_customer_report_upload(operational_db, uploaded_report_file_data)" in generic_handler
+    assert "Report metadata compensation failed" not in generic_handler
+\n
