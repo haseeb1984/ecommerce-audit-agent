@@ -1588,8 +1588,9 @@ async def run_bounded_site_crawl(
                 continue
             seen_declared_sitemaps.add(normalized_sitemap)
             same_origin_sitemaps.append(value)
-            if len(same_origin_sitemaps) >= MAX_CHILD_SITEMAPS * 2:
-                break
+            # robots.txt parsing is already bounded to 5,000 lines. Keep all
+            # distinct same-origin seeds here so redirect aliases cannot hide
+            # later unique sitemap documents from the additional-seed scan.
         for declared_sitemap in robots_declared_sitemap_urls:
             if not _same_origin_http_url(declared_sitemap, final_home):
                 findings.append(_finding(
@@ -1817,15 +1818,11 @@ async def run_bounded_site_crawl(
         # Inspect additional same-origin Sitemap directives rather than silently
         # ignoring every directive after the first. Keep the total number of
         # sitemap documents small and the URL discovery budget bounded.
-        additional_sitemaps = []
-        for value in same_origin_sitemaps:
-            value_key = _canonical_page_url(value)
-            if value_key in seen_sitemap_documents:
-                continue
-            additional_sitemaps.append(value)
-            if len(additional_sitemaps) >= max(0, MAX_CHILD_SITEMAPS - 1):
+        additional_sitemaps_inspected = 0
+        additional_sitemap_limit = max(0, MAX_CHILD_SITEMAPS - 1)
+        for extra_sitemap_url in same_origin_sitemaps:
+            if additional_sitemaps_inspected >= additional_sitemap_limit:
                 break
-        for extra_sitemap_url in additional_sitemaps:
             if len(sitemap_urls) >= MAX_URLS_FROM_SITEMAP:
                 break
             extra_key = _canonical_page_url(extra_sitemap_url)
@@ -1840,7 +1837,19 @@ async def run_bounded_site_crawl(
                 extra_status, extra_body, extra_headers, extra_final_url = await _safe_get(
                     client, extra_sitemap_url, allowed_origin=final_home
                 )
+                duplicate_final_document = False
+                if _same_origin(extra_final_url, final_home):
+                    final_key = _canonical_page_url(extra_final_url)
+                    duplicate_final_document = (
+                        final_key in seen_sitemap_documents and final_key != extra_key
+                    )
                 _remember_sitemap_document(extra_final_url)
+                if duplicate_final_document:
+                    # This request was only an alias for a sitemap document
+                    # already inspected. It must not consume an additional
+                    # unique-document slot; continue looking for a new seed.
+                    continue
+                additional_sitemaps_inspected += 1
                 if not _same_origin(extra_final_url, final_home):
                     findings.append(_finding(
                         "indexing", "Additional robots-declared sitemap redirected off-origin",
@@ -1945,6 +1954,9 @@ async def run_bounded_site_crawl(
                             # fail the whole audit when one nested file is unusable.
                             continue
             except Exception as extra_exc:
+                # A failed unique request still consumes one bounded inspection
+                # slot; there is no redirect destination to deduplicate.
+                additional_sitemaps_inspected += 1
                 findings.append(_finding(
                     "indexing", "Additional robots-declared sitemap could not be inspected",
                     "not_tested", "info",
