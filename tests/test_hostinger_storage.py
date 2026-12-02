@@ -338,6 +338,21 @@ def test_pdf_migration_cli_requires_explicit_apply(monkeypatch, argv, expected_a
 
 
 
+def test_storage_bridge_nonce_cache_rejects_partial_state_writes():
+    from pathlib import Path
+
+    bridge = (
+        Path(__file__).resolve().parents[1]
+        / "hostinger-storage"
+        / "eaa-storage"
+        / "api"
+        / "index.php"
+    ).read_text()
+    assert "$writtenBytes = @file_put_contents($temp, $json, LOCK_EX);" in bridge
+    assert "$writtenBytes !== strlen($json)" in bridge
+    assert "@unlink($temp);" in bridge
+
+
 def test_storage_bridge_readme_declares_php_8_runtime_requirement():
     from pathlib import Path
 
