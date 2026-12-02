@@ -3244,3 +3244,41 @@ async def test_sitemap_duplicate_page_urls_do_not_consume_discovery_budget(monke
     assert unique in checked
     assert requested.count(duplicate) == 1
     assert requested.count(unique) == 1
+
+
+@pytest.mark.asyncio
+async def test_redirected_primary_sitemap_alias_does_not_consume_additional_seed_limit(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    primary = "https://shop.example/legacy/sitemap.xml"
+    redirected_final = "https://shop.example/catalog/sitemap.xml"
+    extra_a = "https://shop.example/sitemaps/a.xml"
+    extra_b = "https://shop.example/sitemaps/b.xml"
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 200, (
+                f"User-agent: *\\nSitemap: {primary}\\nSitemap: {redirected_final}\\n"
+                f"Sitemap: {extra_a}\\nSitemap: {extra_b}\\n"
+            ), {"content-type": "text/plain"}, url
+        if url == primary:
+            return 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', {"content-type": "application/xml"}, redirected_final
+        if url in {extra_a, extra_b}:
+            return 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', {"content-type": "application/xml"}, url
+        if url == "https://shop.example/llms.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert requested.count(primary) == 1
+    assert redirected_final not in requested
+    assert requested.count(extra_a) == 1
+    assert requested.count(extra_b) == 1
