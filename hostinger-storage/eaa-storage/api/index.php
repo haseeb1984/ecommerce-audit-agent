@@ -41,9 +41,17 @@ function eaa_claim_nonce(string $privateRoot, string $nonce, int $timestamp): bo
             if (!is_array($decoded)) return false;
             $entries = $decoded;
         }
+        // Validate the complete persisted schema before pruning anything.
+        // A syntactically valid but malformed cache must not reset replay state.
+        foreach ($entries as $key => $seenAt) {
+            if (!is_string($key) || !preg_match('/^[a-f0-9]{64}$/D', $key)
+                || !is_int($seenAt) || $seenAt < 1) {
+                return false;
+            }
+        }
         $cutoff = time() - 600;
         foreach ($entries as $key => $seenAt) {
-            if (!is_int($seenAt) || $seenAt < $cutoff) unset($entries[$key]);
+            if ($seenAt < $cutoff) unset($entries[$key]);
         }
         $nonceHash = hash('sha256', $nonce);
         if (isset($entries[$nonceHash])) return false;
