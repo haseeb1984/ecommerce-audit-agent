@@ -29,7 +29,7 @@ The SaaS deployment exposes a public customer-facing setup guide at `/wordpress-
 1. Complete a SaaS checkout and receive the provisioned license key.
 2. Download the plugin ZIP from `/wordpress-plugin.zip` or use the download link in the customer portal.
 3. In WordPress, open Plugins → Add New → Upload Plugin, upload the ZIP, install it, and activate it.
-4. Plugin activation creates or upgrades its own custom tables in the existing WordPress database automatically. No separate database or manual plugin SQL migration is needed.
+4. Activate the plugin. Activation stores plugin settings through the WordPress Options API; the current plugin does not create custom database tables. SaaS operational tables are provisioned separately by the reviewed backend migration procedure described above, not by plugin activation.
 5. Open **Ecommerce Audit** in the WordPress administrator menu.
 6. Enter the license key and keep the API base URL on HTTPS. The hosted service URL is prefilled.
 7. Save and connect. The plugin registers the WordPress installation against the authenticated license.
