@@ -22,7 +22,7 @@ The SaaS operational schema is defined by `migrations/hostinger_operational_sche
 
 The customer plugin uses WordPress APIs and its existing `$wpdb` connection for WordPress integration. It must not connect directly to SaaS operational tables or Supabase. Any plugin-owned tables are distinct from SaaS operational tables and require an explicitly defined plugin schema before implementation.
 
-The current plugin does not own custom tables. No separate database is created for plugin data, and no manual SQL migration is needed for plugin activation. If plugin-owned tables are introduced in a future release, define their schema explicitly and use WordPress's `dbDelta()` upgrade procedure; never use that mechanism to create or upgrade the SaaS operational schema. The backend migration `migrations/20261031_wordpress_sites.sql` creates the SaaS-side WordPress installation registry in Supabase PostgreSQL; it is not a migration for the customer's WordPress database.
+The current plugin does not own custom tables. No separate database is created for plugin data. No manual SQL migration is needed for the current plugin activation. If plugin-owned tables are introduced in a future release, define their schema explicitly and use WordPress's `dbDelta()` upgrade procedure; never use that mechanism to create or upgrade the SaaS operational schema. The backend migration `migrations/20261031_wordpress_sites.sql` creates the SaaS-side WordPress installation registry in Supabase PostgreSQL; it is not a migration for the customer's WordPress database.
 
 ## Customer setup
 
