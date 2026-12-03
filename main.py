@@ -9074,7 +9074,7 @@ async def cleanup_expired_report_pdfs(
     logo_deleted = logo_failed = 0
     deleted = failed = 0
     for (kind, row, _), result in zip(cleanup_items, delete_results):
-        if isinstance(result, Exception):
+        if isinstance(result, BaseException):
             if kind == "report":
                 hostinger_failed += 1
             elif kind == "logo":
