@@ -8972,14 +8972,12 @@ async def cleanup_expired_report_pdfs(
     retention_days = await _get_report_retention_days(operational_db)
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=retention_days)
-    # A persisted ten-minute claim window prevents overlapping workers after
-    # releasing row locks. Five sequential 30-second storage calls fit inside it.
+    # Claims expire after ten minutes. At most three rows per queue are claimed,
+    # then all storage deletes run concurrently (nine bounded requests maximum).
     retry_after = now - timedelta(minutes=10)
-    cleanup_batch_size = 5
+    cleanup_batch_size = 3
     from sqlalchemy import case, or_, select
 
-    # Hostinger owns all new customer-facing PDF pointers. Keep failures
-    # retryable and mark deletion only after the private bridge confirms it.
     hostinger_rows = (await operational_db.execute(
         select(CustomerReportFile)
         .where(
@@ -9003,23 +9001,9 @@ async def cleanup_expired_report_pdfs(
     for report_file in hostinger_rows:
         report_file.cleanup_attempts = int(report_file.cleanup_attempts or 0) + 1
         report_file.cleanup_last_attempt_at = now
-    # Commit the durable claim before network I/O so row locks are not held
-    # while waiting on Hostinger. Failed/crashed claims become eligible later.
-    await operational_db.commit()
-    hostinger_deleted = 0
-    hostinger_failed = 0
-    for report_file in hostinger_rows:
-        try:
-            await asyncio.to_thread(delete_file, report_file.storage_key)
-        except HostingerStorageError as exc:
-            hostinger_failed += 1
-            logger.error("Expired Hostinger report deletion failed (error_type=%s)", type(exc).__name__)
-            continue
-        report_file.deleted_at = now
-        hostinger_deleted += 1
+    # Persist the claim before network I/O; never hold row locks across HTTP.
     await operational_db.commit()
 
-    # Retry detached customer logo objects from the durable Hostinger queue.
     logo_cleanup_rows = (await operational_db.execute(
         select(CustomerBrandingLogoCleanup)
         .where(
@@ -9041,22 +9025,8 @@ async def cleanup_expired_report_pdfs(
         cleanup.attempts = int(cleanup.attempts or 0) + 1
         cleanup.last_attempt_at = now
     await operational_db.commit()
-    logo_deleted = 0
-    logo_failed = 0
-    for cleanup in logo_cleanup_rows:
-        try:
-            await asyncio.to_thread(delete_file, cleanup.storage_key)
-        except HostingerStorageError as exc:
-            logo_failed += 1
-            cleanup.last_error = type(exc).__name__[:120]
-            logger.error("Queued brand logo cleanup failed (error_type=%s)", type(exc).__name__)
-            continue
-        await operational_db.delete(cleanup)
-        logo_deleted += 1
-    await operational_db.commit()
 
-    # Preserve legacy cleanup for PDFs whose pointers/bytes still live in PostgreSQL.
-    rows = (await db.execute(
+    legacy_rows = (await db.execute(
         select(AuditReport)
         .where(
             AuditReport.created_at <= cutoff,
@@ -9079,38 +9049,78 @@ async def cleanup_expired_report_pdfs(
         .limit(cleanup_batch_size)
         .with_for_update(skip_locked=True)
     )).scalars().all()
-    for report in rows:
+    for report in legacy_rows:
         report.pdf_cleanup_attempts = int(report.pdf_cleanup_attempts or 0) + 1
         report.pdf_cleanup_last_attempt_at = now
     await db.commit()
 
-    deleted = 0
-    failed = 0
-    for report in rows:
-        if report.storage_key:
-            try:
-                await asyncio.to_thread(delete_file, report.storage_key)
-            except HostingerStorageError as exc:
-                failed += 1
-                logger.error("Expired report deletion failed (error_type=%s)", type(exc).__name__)
-                continue
-        # Legacy PostgreSQL-only PDFs are also purged once their retention
-        # deadline has passed; unexpired binaries are handled by the verified
-        # migration script before they are cleared.
-        report.storage_key = None
-        report.pdf_bytes = None
-        report.pdf_deleted_at = now
-        deleted += 1
+    # The remote delete is idempotent (already-absent objects return success).
+    # Concurrent bounded calls keep the cron request below a long serial timeout
+    # while durable claims prevent ordinary overlapping workers from duplicating work.
+    cleanup_items = (
+        [("report", row, row.storage_key) for row in hostinger_rows]
+        + [("logo", row, row.storage_key) for row in logo_cleanup_rows]
+        + [("legacy", row, row.storage_key) for row in legacy_rows]
+    )
+    delete_results = await asyncio.gather(
+        *(
+            asyncio.to_thread(delete_file, storage_key) if storage_key else asyncio.sleep(0)
+            for _, _, storage_key in cleanup_items
+        ),
+        return_exceptions=True,
+    )
 
+    hostinger_deleted = hostinger_failed = 0
+    logo_deleted = logo_failed = 0
+    deleted = failed = 0
+    for (kind, row, _), result in zip(cleanup_items, delete_results):
+        if isinstance(result, Exception):
+            if kind == "report":
+                hostinger_failed += 1
+            elif kind == "logo":
+                logo_failed += 1
+                row.last_error = type(result).__name__[:120]
+            else:
+                failed += 1
+            logger.error(
+                "Expired %s storage deletion failed (error_type=%s)",
+                kind,
+                type(result).__name__,
+            )
+            continue
+
+        if kind == "report":
+            row.deleted_at = now
+            hostinger_deleted += 1
+        elif kind == "logo":
+            await operational_db.delete(row)
+            logo_deleted += 1
+        else:
+            # Legacy PostgreSQL-only PDFs are purged after retention; unexpired
+            # binaries are handled by the separately verified backfill.
+            row.storage_key = None
+            row.pdf_bytes = None
+            row.pdf_deleted_at = now
+            deleted += 1
+
+    await operational_db.commit()
     await db.commit()
     return {
         "status": "completed",
         "retention_days": retention_days,
-        "processed": len(hostinger_rows) + len(logo_cleanup_rows) + len(rows),
+        "processed": len(hostinger_rows) + len(logo_cleanup_rows) + len(legacy_rows),
         "deleted": hostinger_deleted + logo_deleted + deleted,
         "failed": hostinger_failed + logo_failed + failed,
-        "logo_cleanup": {"processed": len(logo_cleanup_rows), "deleted": logo_deleted, "failed": logo_failed},
-        "has_more": len(hostinger_rows) == cleanup_batch_size or len(logo_cleanup_rows) == cleanup_batch_size or len(rows) == cleanup_batch_size,
+        "logo_cleanup": {
+            "processed": len(logo_cleanup_rows),
+            "deleted": logo_deleted,
+            "failed": logo_failed,
+        },
+        "has_more": (
+            len(hostinger_rows) == cleanup_batch_size
+            or len(logo_cleanup_rows) == cleanup_batch_size
+            or len(legacy_rows) == cleanup_batch_size
+        ),
     }
 
 
