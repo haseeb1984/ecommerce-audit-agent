@@ -9309,8 +9309,12 @@ async def admin_reconcile_subscription(
             detail="Paddle subscription state could not be verified; local entitlement was not changed.",
         ) from None
 
+    # Serialize reconciliation with admin entitlement edits and the lifecycle
+    # worker, both of which lock this canonical row before changing its state.
     license_obj = (await db.execute(
-        select(SoftwareLicense).where(SoftwareLicense.id == linked_event.license_id)
+        select(SoftwareLicense)
+        .where(SoftwareLicense.id == linked_event.license_id)
+        .with_for_update()
     )).scalar_one_or_none()
     if license_obj is None:
         await db.rollback()
