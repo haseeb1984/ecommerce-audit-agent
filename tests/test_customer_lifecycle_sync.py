@@ -274,3 +274,16 @@ def test_admin_subscription_reconciliation_locks_canonical_license_row():
     assert "SoftwareLicense.id == linked_event.license_id" in license_query
     assert ".with_for_update()" in license_query
 
+def test_paddle_subscription_webhooks_lock_canonical_license_before_mutation():
+    import inspect
+    import main
+
+    source = inspect.getsource(main.paddle_webhook)
+    assert source.count(
+        "select(SoftwareLicense).where(SoftwareLicense.id == linked_event.license_id).with_for_update()"
+    ) == 3
+    assert (
+        "select(SoftwareLicense).where(SoftwareLicense.id == linked_subscription_event.license_id).with_for_update()"
+        in source
+    )
+
