@@ -260,3 +260,17 @@ def test_paddle_lifecycle_projection_suspends_expired_but_raw_active_license():
     assert _queue_customer_lifecycle_projection(db, license_obj, True, now)
     assert len(db.items) == 1
     assert db.items[0].action == "suspend"
+
+def test_admin_subscription_reconciliation_locks_canonical_license_row():
+    import inspect
+    import main
+
+    source = inspect.getsource(main.admin_reconcile_subscription)
+    query_start = source.index("license_obj = (await db.execute(")
+    query_end = source.index(").scalar_one_or_none()", query_start)
+    license_query = source[query_start:query_end]
+
+    assert "select(SoftwareLicense)" in license_query
+    assert "SoftwareLicense.id == linked_event.license_id" in license_query
+    assert ".with_for_update()" in license_query
+
