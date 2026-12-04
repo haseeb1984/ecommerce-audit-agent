@@ -6320,7 +6320,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
         if linked_event is None or linked_event.license_id is None:
             raise HTTPException(status_code=503, detail="Subscription lifecycle event is awaiting license reconciliation.")
         license_obj = (await db.execute(
-            select(SoftwareLicense).where(SoftwareLicense.id == linked_event.license_id)
+            select(SoftwareLicense).where(SoftwareLicense.id == linked_event.license_id).with_for_update()
         )).scalar_one_or_none()
         if license_obj is None:
             raise HTTPException(status_code=503, detail="Subscription lifecycle event is awaiting license reconciliation.")
@@ -6379,7 +6379,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
             logger.warning("Paddle cancellation cannot yet be linked (event_id=%s)", event_id[:80])
             raise HTTPException(status_code=503, detail="Subscription cancellation is awaiting license reconciliation.")
         license_obj = (await db.execute(
-            select(SoftwareLicense).where(SoftwareLicense.id == linked_event.license_id)
+            select(SoftwareLicense).where(SoftwareLicense.id == linked_event.license_id).with_for_update()
         )).scalar_one_or_none()
         if license_obj is None:
             raise HTTPException(status_code=503, detail="Subscription cancellation is awaiting license reconciliation.")
@@ -6433,7 +6433,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
         if linked_event is None or linked_event.license_id is None:
             raise HTTPException(status_code=503, detail="Subscription update is awaiting license reconciliation.")
         license_obj = (await db.execute(
-            select(SoftwareLicense).where(SoftwareLicense.id == linked_event.license_id)
+            select(SoftwareLicense).where(SoftwareLicense.id == linked_event.license_id).with_for_update()
         )).scalar_one_or_none()
         if license_obj is None:
             raise HTTPException(status_code=503, detail="Subscription update is awaiting license reconciliation.")
@@ -6633,7 +6633,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                     "license_id": cancellation_event.license_id}
         if linked_subscription_event is not None and linked_subscription_event.license_id is not None:
             linked_license = (await db.execute(
-                select(SoftwareLicense).where(SoftwareLicense.id == linked_subscription_event.license_id)
+                select(SoftwareLicense).where(SoftwareLicense.id == linked_subscription_event.license_id).with_for_update()
             )).scalar_one_or_none()
             if linked_license is not None:
                 existing_event = (await db.execute(
