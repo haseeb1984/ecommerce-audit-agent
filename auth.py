@@ -73,9 +73,10 @@ async def verify_license_or_api_key(
         if HostingerAsyncSessionLocal is None:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Customer session storage is unavailable.")
         async with HostingerAsyncSessionLocal() as operational_db:
+            # Serialize authorization with concurrent logout/revocation updates.
             session = (await operational_db.execute(select(CustomerSession).where(
                 CustomerSession.token_hash == token_hash
-            ))).scalar_one_or_none()
+            ).with_for_update())).scalar_one_or_none()
             if session is not None:
                 session.last_seen_at = datetime.now(timezone.utc)
                 await operational_db.commit()
@@ -233,8 +234,9 @@ async def verify_customer_account(
         if HostingerAsyncSessionLocal is None:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Customer session storage is unavailable.")
         async with HostingerAsyncSessionLocal() as operational_db:
+            # Serialize authorization with concurrent logout/revocation updates.
             session = (await operational_db.execute(
-                select(CustomerSession).where(CustomerSession.token_hash == token_hash)
+                select(CustomerSession).where(CustomerSession.token_hash == token_hash).with_for_update()
             )).scalar_one_or_none()
             if session is not None:
                 session.last_seen_at = datetime.now(timezone.utc)
