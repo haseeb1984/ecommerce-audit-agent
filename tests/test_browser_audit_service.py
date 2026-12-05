@@ -204,3 +204,12 @@ def test_rendered_contrast_evidence_discloses_heuristic_limits():
     assert "low-contrast text candidates: 1" in evidence
     assert "skips gradients, images, translucent layers" in evidence
     assert "not a complete WCAG 2.2 contrast audit" in evidence
+
+
+def test_browser_worker_docs_disclose_process_local_replay_limit():
+    from pathlib import Path
+
+    guide = Path("docs/browser-worker.md").read_text(encoding="utf-8")
+    assert "process-local" in guide
+    assert "do not horizontally scale" in guide
+    assert "shared replay store" in guide
