@@ -103,3 +103,16 @@ def test_wordpress_status_sync_only_clears_credentials_for_exact_revocation_404s
     assert "if (404 === $http_status)" not in sync
     assert "if (404 === $http_status)" not in admin
     assert admin.count("eaa_wp_clear_identity_link_settings($settings);") >= 2
+
+
+def test_failed_agency_handoff_attempts_to_restore_previous_license_connection():
+    handler = PLUGIN[
+        PLUGIN.index("function eaa_wp_handle_connect_agency_site"):
+        PLUGIN.index("add_action('admin_post_eaa_link_customer_identity'")
+    ]
+    assert "$restore_standard_connection = !empty($current['site_id']) && !empty($current['license_key']);" in handler
+    assert handler.index("eaa_wp_disconnect_site()") < handler.index("eaa_wp_register_agency_site($token)")
+    assert handler.index("eaa_wp_register_agency_site($token)") < handler.index("eaa_wp_register_site()")
+    assert "if ($restore_standard_connection)" in handler
+    assert "The previous license connection could not be restored" in handler
+    assert "Your previous license-based connection has been restored." in handler
