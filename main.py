@@ -6052,6 +6052,7 @@ async def _filter_recovered_billing_attention_events(
         sql_func.row_number().over(
             partition_by=PaymentWebhookEvent.subscription_id,
             order_by=(
+                PaymentWebhookEvent.created_at.desc(),
                 PaymentWebhookEvent.event_id.desc(),
             ),
         ).label("recovery_rank"),
@@ -6066,6 +6067,7 @@ async def _filter_recovered_billing_attention_events(
         sql_func.row_number().over(
             partition_by=CustomerBillingEvent.subscription_id,
             order_by=(
+                CustomerBillingEvent.created_at.desc(),
                 CustomerBillingEvent.event_id.desc(),
             ),
         ).label("recovery_rank"),
