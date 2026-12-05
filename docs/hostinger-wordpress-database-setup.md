@@ -2,7 +2,7 @@
 
 ## One existing MySQL database — no new database
 
-The SaaS runs its operational tables inside the **same existing Hostinger MySQL database used by the WordPress installation**. Do not create a second Hostinger database. The backend's `HOSTINGER_DATABASE_URL` must connect to that existing WordPress database, using a MySQL user with the required table privileges.
+The SaaS runs its operational tables inside the **same existing Hostinger MySQL database used by the WordPress installation**. This is the same existing WordPress database; no second Hostinger database is created. Do not create a second Hostinger database. The backend's `HOSTINGER_DATABASE_URL` must connect to that existing WordPress database, using a MySQL user with the required table privileges.
 
 The Supabase PostgreSQL database remains separate and unchanged; it continues to own canonical licenses and audit-engine data. Thus the architecture has one existing Hostinger/MySQL database shared by WordPress and SaaS operational tables, plus the existing Supabase/PostgreSQL database.
 
