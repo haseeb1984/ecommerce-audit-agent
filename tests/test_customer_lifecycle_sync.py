@@ -287,3 +287,28 @@ def test_paddle_subscription_webhooks_lock_canonical_license_before_mutation():
         in source
     )
 
+def test_email_identity_sync_locks_related_billing_outbox_before_source_events():
+    import inspect
+    from datetime import datetime, timezone
+    from sqlalchemy.dialects import postgresql
+    import scan_worker
+    from scan_worker import _customer_email_identity_billing_outbox_lock_statement
+
+    statement = _customer_email_identity_billing_outbox_lock_statement(
+        42, " Old.Customer@Example.com "
+    )
+    sql = str(statement.compile(dialect=postgresql.dialect())).lower().replace('"', "")
+
+    assert "from billing_mirror_sync_outbox" in sql
+    assert "billing_mirror_sync_outbox.event_id in (select payment_webhook_events.event_id" in sql
+    assert "payment_webhook_events.license_id =" in sql
+    assert "lower(payment_webhook_events.recipient_email)" in sql
+    assert "for update" in sql
+
+    worker_source = inspect.getsource(scan_worker.reconcile_customer_email_identity_outbox)
+    outbox_lock = worker_source.index("_customer_email_identity_billing_outbox_lock_statement(")
+    completed_cleanup = worker_source.index(
+        "_customer_email_identity_completed_billing_outbox_cleanup_statement(", outbox_lock
+    )
+    event_update = worker_source.index("_customer_email_identity_update_statement(", completed_cleanup)
+    assert outbox_lock < completed_cleanup < event_update
