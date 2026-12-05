@@ -567,6 +567,9 @@ function eaa_wp_handle_connect_agency_site() {
     }
     $connected_settings = eaa_wp_settings();
     unset($connected_settings['license_key'], $connected_settings['site_id'], $connected_settings['connected_at']);
+    // The customer identity link belongs to the retired license-scoped site.
+    // Do not carry that association into the new agency client connection.
+    eaa_wp_clear_identity_link_settings($connected_settings);
     update_option(EAA_WP_OPTION, $connected_settings, false);
     wp_safe_redirect(add_query_arg(array('page' => 'ecommerce-audit-agent', 'eaa_notice' => 'agency_connected'), admin_url('admin.php')));
     exit;
