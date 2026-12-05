@@ -22,6 +22,70 @@ from pydantic import BaseModel, Field, HttpUrl
 
 app = FastAPI(title="Ecommerce Audit Browser Worker", docs_url=None, redoc_url=None)
 MAX_REQUEST_BYTES = 16_384
+
+
+class RequestBodyLimitMiddleware:
+    """Reject oversized audit bodies before FastAPI/Pydantic buffers or parses them."""
+
+    def __init__(self, application):
+        self.application = application
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("path") != "/v1/audit":
+            await self.application(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers", ()))
+        content_length = headers.get(b"content-length")
+        if content_length is not None:
+            try:
+                declared_length = int(content_length)
+            except (TypeError, ValueError):
+                await self._reject(send, 400, "Invalid Content-Length")
+                return
+            if declared_length < 0 or declared_length > MAX_REQUEST_BYTES:
+                await self._reject(send, 413, "Request too large")
+                return
+
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+            body.extend(message.get("body", b""))
+            if len(body) > MAX_REQUEST_BYTES:
+                await self._reject(send, 413, "Request too large")
+                return
+            if not message.get("more_body", False):
+                break
+
+        replayed = False
+
+        async def replay_receive():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return await receive()
+
+        await self.application(scope, replay_receive, send)
+
+    @staticmethod
+    async def _reject(send, status_code: int, detail: str):
+        import json
+
+        payload = json.dumps({"detail": detail}).encode("utf-8")
+        await send({
+            "type": "http.response.start",
+            "status": status_code,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())],
+        })
+        await send({"type": "http.response.body", "body": payload})
+
+
+app.add_middleware(RequestBodyLimitMiddleware)
 MAX_BROWSER_REQUESTS = 180
 MAX_RENDERED_PAGES = 6
 MAX_RENDERED_LINKS = 30
