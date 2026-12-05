@@ -2762,7 +2762,7 @@ async def test_secondary_sitemap_relative_children_use_redirected_final_url(monk
     secondary_final = "https://shop.example/redirected/catalog/index.xml"
     expected_child = "https://shop.example/redirected/catalog/products.xml"
     stale_child = "https://shop.example/legacy/products.xml"
-    product = "https://shop.example/products/from-redirected-sitemap.xml"
+    product = "https://shop.example/products/from-redirected-sitemap.html"
     requested = []
 
     async def fake_safe_get(client, url, allowed_origin=None):
