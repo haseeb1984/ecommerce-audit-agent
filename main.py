@@ -5943,6 +5943,27 @@ async def _get_paddle_subscription_license_event(db: AsyncSession, subscription_
         .limit(1)
     )).scalar_one_or_none()
 
+def _paddle_completed_transaction_event_query(transaction_id: str):
+    """Find a paid/provisioning transaction before recording a delayed failure notice."""
+    from sqlalchemy import select
+
+    return (
+        select(PaymentWebhookEvent)
+        .where(
+            PaymentWebhookEvent.transaction_id == transaction_id,
+            PaymentWebhookEvent.license_id.is_not(None),
+            PaymentWebhookEvent.status.in_({
+                "delivered", "email_pending", "email_sending", "subscription_renewed",
+            }),
+        )
+        .order_by(
+            PaymentWebhookEvent.created_at.desc(),
+            PaymentWebhookEvent.event_id.desc(),
+        )
+        .limit(1)
+    )
+
+
 def _paddle_event_occurred_at(event: dict) -> datetime:
     """Parse Paddle's provider occurrence time for lifecycle event ordering."""
     raw = event.get("occurred_at")
@@ -6200,6 +6221,20 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
         prior_transaction_event = None
         if subscription_id:
             await _lock_paddle_webhook_resource(db, subscription_id)
+            if is_transaction_failure and failed_transaction_id:
+                # Subscription-linked failures take the subscription lock, but a
+                # delayed failure notice can still arrive after this exact
+                # transaction was completed. Check transaction-level success in
+                # this branch too; otherwise it can reopen a recovered alert.
+                completed_transaction_event = (await db.execute(
+                    _paddle_completed_transaction_event_query(failed_transaction_id)
+                )).scalar_one_or_none()
+                if completed_transaction_event is not None:
+                    return {
+                        "status": "ignored_after_transaction_completion",
+                        "event_id": event_id,
+                        "prior_event_id": completed_transaction_event.event_id,
+                    }
         elif is_transaction_failure and failed_transaction_id:
             # Some Paddle failed-transaction notifications omit subscription_id.
             # Resolve only through an already-linked transaction; never guess a
