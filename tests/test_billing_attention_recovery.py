@@ -369,3 +369,15 @@ async def test_later_successful_transaction_still_clears_payment_failure_attenti
     )
 
     assert visible == []
+
+
+def test_completed_paddle_transactions_store_provider_occurrence_time():
+    import inspect
+
+    source = inspect.getsource(main.paddle_webhook)
+    transaction_block = source[source.index('if event_type != "transaction.completed":'):]
+
+    # Canceled late transactions, successful renewals and initial purchases all
+    # represent provider events; their immutable chronology must not be email time.
+    assert transaction_block.count("created_at=occurred_at") >= 3
+    assert transaction_block.count("updated_at=occurred_at") >= 3
