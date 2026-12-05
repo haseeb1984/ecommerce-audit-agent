@@ -4435,6 +4435,10 @@ async def test_customer_brand_logo_cleanup_queue_retries_storage_failures(client
         assert pending is not None
         assert pending.attempts == 1
         assert pending.last_error == "HostingerStorageError"
+        # The cleanup worker enforces a ten-minute retry lease after a failed
+        # remote delete; move the durable claim past that lease for this retry.
+        pending.last_attempt_at = datetime.now(timezone.utc) - timedelta(minutes=11)
+        await operational_db.commit()
 
     def successful_delete(key):
         assert key == storage_key
