@@ -6047,16 +6047,11 @@ async def _filter_recovered_billing_attention_events(
     # not create an unbounded Python list.
     pg_ranked_recoveries = select(
         PaymentWebhookEvent.subscription_id.label("subscription_id"),
-        PaymentWebhookEvent.updated_at.label("updated_at"),
         PaymentWebhookEvent.created_at.label("created_at"),
         PaymentWebhookEvent.event_id.label("event_id"),
         sql_func.row_number().over(
             partition_by=PaymentWebhookEvent.subscription_id,
             order_by=(
-                sql_func.coalesce(
-                    PaymentWebhookEvent.updated_at,
-                    PaymentWebhookEvent.created_at,
-                ).desc(),
                 PaymentWebhookEvent.event_id.desc(),
             ),
         ).label("recovery_rank"),
@@ -6066,16 +6061,11 @@ async def _filter_recovered_billing_attention_events(
     ).subquery("ranked_pg_subscription_recoveries")
     host_ranked_recoveries = select(
         CustomerBillingEvent.subscription_id.label("subscription_id"),
-        CustomerBillingEvent.updated_at.label("updated_at"),
         CustomerBillingEvent.created_at.label("created_at"),
         CustomerBillingEvent.event_id.label("event_id"),
         sql_func.row_number().over(
             partition_by=CustomerBillingEvent.subscription_id,
             order_by=(
-                sql_func.coalesce(
-                    CustomerBillingEvent.updated_at,
-                    CustomerBillingEvent.created_at,
-                ).desc(),
                 CustomerBillingEvent.event_id.desc(),
             ),
         ).label("recovery_rank"),
@@ -6086,7 +6076,6 @@ async def _filter_recovered_billing_attention_events(
     pg_recoveries = (await db.execute(
         select(
             pg_ranked_recoveries.c.subscription_id,
-            pg_ranked_recoveries.c.updated_at,
             pg_ranked_recoveries.c.created_at,
             pg_ranked_recoveries.c.event_id,
         ).where(pg_ranked_recoveries.c.recovery_rank == 1)
@@ -6094,7 +6083,6 @@ async def _filter_recovered_billing_attention_events(
     host_recoveries = (await operational_db.execute(
         select(
             host_ranked_recoveries.c.subscription_id,
-            host_ranked_recoveries.c.updated_at,
             host_ranked_recoveries.c.created_at,
             host_ranked_recoveries.c.event_id,
         ).where(host_ranked_recoveries.c.recovery_rank == 1)
@@ -6102,7 +6090,9 @@ async def _filter_recovered_billing_attention_events(
     recoveries = [*pg_recoveries, *host_recoveries]
 
     def ordering(item):
-        stamp = item.updated_at or item.created_at or datetime.min.replace(tzinfo=timezone.utc)
+        # updated_at changes during email delivery/mirror retries; it is not
+        # the event chronology. Use the immutable creation/provider timestamp.
+        stamp = item.created_at or datetime.min.replace(tzinfo=timezone.utc)
         if stamp.tzinfo is None:
             stamp = stamp.replace(tzinfo=timezone.utc)
         return stamp, item.event_id
@@ -6626,6 +6616,8 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                 transaction_id=transaction_id,
                 subscription_id=subscription_id,
                 paddle_customer_id=(customer_id[:100] or cancellation_event.paddle_customer_id),
+                created_at=occurred_at,
+                updated_at=occurred_at,
             ))
             await db.commit()
             await _sync_billing_event_to_hostinger(db, event_id)
@@ -6682,6 +6674,8 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                     transaction_id=transaction_id,
                     subscription_id=subscription_id,
                     paddle_customer_id=(renewal_customer_id[:100] or linked_subscription_event.paddle_customer_id),
+                    created_at=occurred_at,
+                    updated_at=occurred_at,
                 )
                 db.add(renewal_event)
                 await db.commit()
@@ -6735,6 +6729,8 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
             recipient_email=recipient, transaction_id=str(transaction.get("id") or "")[:100] or None,
             subscription_id=str(transaction.get("subscription_id") or "")[:100] or None,
             paddle_customer_id=customer_id[:100] or None,
+            created_at=occurred_at,
+            updated_at=occurred_at,
         )
         db.add(webhook_event)
         await db.commit()
