@@ -87,7 +87,7 @@ def test_customer_lifecycle_outbox_claim_preserves_per_license_event_order():
     statement = _customer_lifecycle_outbox_claim_statement(
         datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)
     )
-    sql = str(statement.compile(dialect=postgresql.dialect())).lower().replace('"', "")
+    sql = " ".join(str(statement.compile(dialect=postgresql.dialect())).lower().replace('"', "").split())
 
     # A newer lifecycle event cannot overtake an older pending event for
     # the same license, even while the older event is deferred for retry.
