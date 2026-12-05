@@ -297,8 +297,10 @@ async def verify_customer_account_for_management(
         if HostingerAsyncSessionLocal is None:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Customer session storage is unavailable.")
         async with HostingerAsyncSessionLocal() as operational_db:
+            # Lock before reading authorization state so a concurrent logout
+            # cannot commit revocation between this read and last_seen_at update.
             session = (await operational_db.execute(
-                select(CustomerSession).where(CustomerSession.token_hash == token_hash)
+                select(CustomerSession).where(CustomerSession.token_hash == token_hash).with_for_update()
             )).scalar_one_or_none()
             if session is not None:
                 session.last_seen_at = datetime.now(timezone.utc)
