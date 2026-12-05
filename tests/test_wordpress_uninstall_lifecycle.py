@@ -116,3 +116,14 @@ def test_failed_agency_handoff_attempts_to_restore_previous_license_connection()
     assert "if ($restore_standard_connection)" in handler
     assert "The previous license connection could not be restored" in handler
     assert "Your previous license-based connection has been restored." in handler
+
+
+def test_successful_agency_handoff_clears_old_customer_identity_link():
+    handler = PLUGIN[
+        PLUGIN.index("function eaa_wp_handle_connect_agency_site"):
+        PLUGIN.index("add_action('admin_post_eaa_link_customer_identity'")
+    ]
+    cleanup = handler.index("eaa_wp_clear_identity_link_settings($connected_settings);")
+    persist = handler.index("update_option(EAA_WP_OPTION, $connected_settings, false);")
+    assert cleanup < persist
+    assert "unset($connected_settings['license_key'], $connected_settings['site_id'], $connected_settings['connected_at']);" in handler
