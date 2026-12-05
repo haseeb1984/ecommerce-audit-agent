@@ -276,6 +276,33 @@ def _customer_email_identity_update_statement(license_id: int, old_email: str, n
     )
 
 
+def _customer_email_identity_ensure_billing_outbox_statement(
+    license_id: int, old_email: str, now: datetime
+):
+    """Ensure every affected canonical event has a mirror row before locking it."""
+    from sqlalchemy import literal
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+    affected_events = select(
+        PaymentWebhookEvent.event_id,
+        literal("pending"),
+        literal(0),
+        literal(now),
+        PaymentWebhookEvent.created_at,
+    ).where(
+        PaymentWebhookEvent.license_id == license_id,
+        func.lower(PaymentWebhookEvent.recipient_email) == old_email.strip().lower(),
+    )
+    return (
+        pg_insert(BillingMirrorSyncOutbox)
+        .from_select(
+            ["event_id", "status", "attempts", "next_attempt_at", "created_at"],
+            affected_events,
+        )
+        .on_conflict_do_nothing(index_elements=[BillingMirrorSyncOutbox.event_id])
+    )
+
+
 def _customer_email_identity_billing_outbox_lock_statement(
     license_id: int, old_email: str
 ):
@@ -863,12 +890,19 @@ async def reconcile_customer_email_identity_outbox(*, batch_size: int = 50) -> d
                     )
                     if canonical_license is None:
                         raise RuntimeError("LicenseReferenceUnavailable")
-                    # Lock every related outbox row first, matching the billing
+                    # Recreate missing mirror rows in this transaction first.
+                    # This closes the race where backfill could insert a row after
+                    # the lock query and a worker could mirror the old recipient.
+                    await licensing_db.execute(
+                        _customer_email_identity_ensure_billing_outbox_statement(
+                            canonical_license.id, event.old_email, datetime.now(timezone.utc)
+                        )
+                    )
+                    # Lock every related outbox row next, matching the billing
                     # worker's outbox -> source-event order. If a delivery already
                     # read the old recipient, wait for it to finish, then remove its
-                    # completed marker before changing the canonical email. If it
-                    # has not started, its pending row remains queued and will read
-                    # the new recipient after this transaction commits.
+                    # completed marker before changing the canonical email. Pending
+                    # rows remain queued and will mirror the new recipient.
                     await licensing_db.execute(
                         _customer_email_identity_billing_outbox_lock_statement(
                             canonical_license.id, event.old_email
