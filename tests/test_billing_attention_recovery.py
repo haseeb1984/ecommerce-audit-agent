@@ -274,7 +274,9 @@ def test_billing_attention_recovery_queries_only_latest_event_per_subscription()
     assert "partition_by=CustomerBillingEvent.subscription_id" in source
     assert "pg_ranked_recoveries.c.recovery_rank == 1" in source
     assert "host_ranked_recoveries.c.recovery_rank == 1" in source
-    assert "sql_func.coalesce(" in source
+    assert "PaymentWebhookEvent.created_at.desc()" in source
+    assert "CustomerBillingEvent.created_at.desc()" in source
+    assert "updated_at.desc()" not in source
     assert ".scalars().all()" not in source
 
 
@@ -310,3 +312,60 @@ async def test_equal_timestamp_subscription_events_use_event_id_tie_break(
         timestamp,
         incoming_event_id,
     ) is expected_stale
+
+
+
+@pytest.mark.asyncio
+async def test_email_delivery_retry_does_not_make_old_payment_look_like_new_recovery():
+    now = datetime.now(timezone.utc)
+    failure = SimpleNamespace(
+        event_id="evt-renewal-failed",
+        status="payment_failed",
+        subscription_id="sub-email-retry",
+        created_at=now - timedelta(hours=2),
+        updated_at=now - timedelta(hours=2),
+    )
+    # The original successful purchase happened before the failed renewal, but
+    # its license email was retried afterward and therefore has a newer updated_at.
+    old_purchase_email_retry = SimpleNamespace(
+        event_id="evt-original-purchase",
+        status="delivered",
+        subscription_id="sub-email-retry",
+        created_at=now - timedelta(days=30),
+        updated_at=now - timedelta(minutes=5),
+    )
+
+    visible = await main._filter_recovered_billing_attention_events(
+        [failure],
+        _RecoveryDB([old_purchase_email_retry]),
+        _RecoveryDB(),
+    )
+
+    assert visible == [failure]
+
+
+@pytest.mark.asyncio
+async def test_later_successful_transaction_still_clears_payment_failure_attention():
+    now = datetime.now(timezone.utc)
+    failure = SimpleNamespace(
+        event_id="evt-renewal-failed",
+        status="payment_failed",
+        subscription_id="sub-real-recovery",
+        created_at=now - timedelta(hours=2),
+        updated_at=now - timedelta(hours=2),
+    )
+    later_success = SimpleNamespace(
+        event_id="evt-renewal-success",
+        status="delivered",
+        subscription_id="sub-real-recovery",
+        created_at=now - timedelta(hours=1),
+        updated_at=now,
+    )
+
+    visible = await main._filter_recovered_billing_attention_events(
+        [failure],
+        _RecoveryDB([later_success]),
+        _RecoveryDB(),
+    )
+
+    assert visible == []
