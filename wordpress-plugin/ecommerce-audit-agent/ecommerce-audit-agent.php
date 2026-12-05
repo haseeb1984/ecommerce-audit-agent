@@ -526,7 +526,8 @@ function eaa_wp_handle_connect_agency_site() {
         exit;
     }
     $current = eaa_wp_settings();
-    if (!empty($current['site_id']) && !empty($current['license_key'])) {
+    $restore_standard_connection = !empty($current['site_id']) && !empty($current['license_key']);
+    if ($restore_standard_connection) {
         $retired = eaa_wp_disconnect_site();
         if (is_wp_error($retired)) {
             $current['connection_error'] = __('The existing license-based site connection could not be retired. Agency connection was not changed.', 'ecommerce-audit-agent');
@@ -537,8 +538,29 @@ function eaa_wp_handle_connect_agency_site() {
     }
     $result = eaa_wp_register_agency_site($token);
     if (is_wp_error($result)) {
+        $agency_error = $result->get_error_message();
         $settings = eaa_wp_settings();
-        $settings['connection_error'] = $result->get_error_message();
+        if ($restore_standard_connection) {
+            // The old license registration was retired before agency registration.
+            // Restore it if the agency handoff fails so a bad/expired invite does
+            // not leave the site disconnected from its previous customer account.
+            $restored = eaa_wp_register_site();
+            $settings = eaa_wp_settings();
+            if (is_wp_error($restored)) {
+                $settings['connection_error'] = sprintf(
+                    __('Agency connection failed: %1$s. The previous license connection could not be restored: %2$s', 'ecommerce-audit-agent'),
+                    $agency_error,
+                    $restored->get_error_message()
+                );
+            } else {
+                $settings['connection_error'] = sprintf(
+                    __('Agency connection failed: %1$s. Your previous license-based connection has been restored.', 'ecommerce-audit-agent'),
+                    $agency_error
+                );
+            }
+        } else {
+            $settings['connection_error'] = $agency_error;
+        }
         update_option(EAA_WP_OPTION, $settings, false);
         wp_safe_redirect(add_query_arg(array('page' => 'ecommerce-audit-agent', 'eaa_notice' => 'agency_connect_failed'), admin_url('admin.php')));
         exit;
