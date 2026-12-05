@@ -16,7 +16,7 @@ Apply the reviewed baseline and only the required forward migrations to the exis
 
 The customer WordPress plugin continues to use WordPress's global `$wpdb` connection and active `$wpdb->prefix` for any plugin-owned tables. Plugin-owned tables, if/when defined, must be created/upgraded by `dbDelta()`; the plugin must not create another database or connect directly to the SaaS operational tables. Deactivation must preserve plugin data, and uninstall must follow the documented retention policy.
 
-The SaaS operational schema is **not** a plugin-owned schema and must not be created by plugin activation. Its migration files are applied to the existing WordPress database by the approved SaaS database setup procedure.
+The SaaS operational schema is not a plugin-owned schema and must not be created by plugin activation. Its migration files are applied to the existing WordPress database by the approved SaaS database setup procedure.
 
 ## Existing marketing site
 
