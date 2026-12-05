@@ -2518,11 +2518,11 @@ async def list_account_wordpress_sites(
     total = await operational_db.scalar(
         select(func.count()).select_from(WordPressInstallation).where(site_filter)
     )
-    # Keep the currently connected installation visible even when it is an
-    # older record that has been reactivated after many historical connections.
+    # Keep active installations visible before history, but use immutable
+    # creation order within each group. last_seen_at changes on every heartbeat
+    # and would reshuffle offset-paginated pages while a customer loads more.
     site_order = (
         case((WordPressInstallation.status == "active", 0), else_=1),
-        WordPressInstallation.last_seen_at.desc(),
         WordPressInstallation.created_at.desc(),
         WordPressInstallation.id.desc(),
     )
