@@ -312,3 +312,28 @@ def test_email_identity_sync_locks_related_billing_outbox_before_source_events()
     )
     event_update = worker_source.index("_customer_email_identity_update_statement(", completed_cleanup)
     assert outbox_lock < completed_cleanup < event_update
+
+def test_email_identity_sync_recreates_missing_billing_mirror_rows_before_locking():
+    from datetime import datetime, timezone
+    from sqlalchemy.dialects import postgresql
+    import inspect
+    import scan_worker
+    from scan_worker import _customer_email_identity_ensure_billing_outbox_statement
+
+    statement = _customer_email_identity_ensure_billing_outbox_statement(
+        42, "Old.Customer@Example.com", datetime(2026, 12, 5, tzinfo=timezone.utc)
+    )
+    sql = " ".join(str(statement.compile(dialect=postgresql.dialect())).lower().replace('"', "").split())
+
+    assert "insert into billing_mirror_sync_outbox" in sql
+    assert "select payment_webhook_events.event_id" in sql
+    assert "payment_webhook_events.license_id =" in sql
+    assert "lower(payment_webhook_events.recipient_email)" in sql
+    assert "on conflict (event_id) do nothing" in sql
+
+    worker_source = inspect.getsource(scan_worker.reconcile_customer_email_identity_outbox)
+    ensure_rows = worker_source.index("_customer_email_identity_ensure_billing_outbox_statement(")
+    lock_rows = worker_source.index("_customer_email_identity_billing_outbox_lock_statement(", ensure_rows)
+    cleanup = worker_source.index("_customer_email_identity_completed_billing_outbox_cleanup_statement(", lock_rows)
+    event_update = worker_source.index("_customer_email_identity_update_statement(", cleanup)
+    assert ensure_rows < lock_rows < cleanup < event_update
