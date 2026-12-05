@@ -53,7 +53,9 @@ async def test_customer_wordpress_inventory_prioritizes_active_site_before_histo
 
     assert "CASE" in order_by[0]
     assert "wordpress_installations.status = 'active'" in order_by[0]
-    assert order_by[1] == "wordpress_installations.last_seen_at DESC"
+    assert order_by[1] == "wordpress_installations.created_at DESC"
+    assert order_by[2] == "wordpress_installations.id DESC"
+    assert "last_seen_at DESC" not in sql
     assert "LIMIT 100" in sql
     assert result == {
         "items": [],
