@@ -276,6 +276,26 @@ def _customer_email_identity_update_statement(license_id: int, old_email: str, n
     )
 
 
+def _customer_email_identity_billing_outbox_lock_statement(
+    license_id: int, old_email: str
+):
+    """Lock related mirror outbox rows before the canonical event rows.
+
+    Billing mirror delivery locks outbox then source event. Taking the same
+    order prevents an email-identity update from racing a delivery that has
+    already read the previous recipient address.
+    """
+    affected_event_ids = select(PaymentWebhookEvent.event_id).where(
+        PaymentWebhookEvent.license_id == license_id,
+        func.lower(PaymentWebhookEvent.recipient_email) == old_email.strip().lower(),
+    )
+    return (
+        select(BillingMirrorSyncOutbox)
+        .where(BillingMirrorSyncOutbox.event_id.in_(affected_event_ids))
+        .with_for_update()
+    )
+
+
 def _customer_email_identity_completed_billing_outbox_cleanup_statement(
     license_id: int, old_email: str
 ):
@@ -843,10 +863,17 @@ async def reconcile_customer_email_identity_outbox(*, batch_size: int = 50) -> d
                     )
                     if canonical_license is None:
                         raise RuntimeError("LicenseReferenceUnavailable")
-                    # Delete completed delivery markers first (outbox -> source
-                    # lock order), then invalidate the watermark while changing the
-                    # canonical email. Pending retries remain queued and will mirror
-                    # the latest recipient instead of being discarded.
+                    # Lock every related outbox row first, matching the billing
+                    # worker's outbox -> source-event order. If a delivery already
+                    # read the old recipient, wait for it to finish, then remove its
+                    # completed marker before changing the canonical email. If it
+                    # has not started, its pending row remains queued and will read
+                    # the new recipient after this transaction commits.
+                    await licensing_db.execute(
+                        _customer_email_identity_billing_outbox_lock_statement(
+                            canonical_license.id, event.old_email
+                        )
+                    )
                     await licensing_db.execute(
                         _customer_email_identity_completed_billing_outbox_cleanup_statement(
                             canonical_license.id, event.old_email
