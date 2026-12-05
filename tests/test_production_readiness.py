@@ -134,3 +134,10 @@ def test_readiness_accepts_valid_hostinger_private_storage_configuration(monkeyp
 
     assert "hostinger_private_storage" not in failed
     assert not any("HOSTINGER_STORAGE_" in detail for detail in details)
+
+def test_env_example_documents_the_required_scan_worker_endpoint():
+    from pathlib import Path
+
+    example = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
+
+    assert "SCAN_WORKER_URL=https://your-public-app-domain.example/internal/scan-worker/run" in example
