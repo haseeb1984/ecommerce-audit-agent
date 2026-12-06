@@ -61,3 +61,35 @@ GitHub Actions invokes the protected worker every five minutes; each run request
 
 ## 9. Source map
 `main.py`, `browser_audit_service.py`, `browser_audit_client.py`, `audit_checks.py`, `crawl_checks.py`, `accessibility_checks.py`, `performance_checks.py`, `conversion_checks.py`, `models.py`, `database.py`, `quota.py`, `migrations/`, `docs/architecture-source-of-truth.md`, `docs/DEPLOYMENT_OPERATIONS_RUNBOOK.md`.
+
+
+---
+
+## 10. Repository re-audit — 2026-12-06
+
+**Audited source snapshot:** `main` at `9c5b636b415584b1fc1ee74f8f65cb75c87ca2f5`. The tree contains 145 Python files, 103 pytest files and 32 SQL migration files. This was a source/configuration review; no production database, live WordPress site, browser-worker deployment or external provider was accessed.
+
+### Confirmed implementation details
+
+- The durable scan queue uses per-license sequence locking, request IDs and URL-level idempotency keys. Jobs carry attempt limits, retry timestamps, worker ownership and lease timestamps.
+- Queue mutations check both worker identity and a still-live lease. The worker renews its lease periodically, releases quota holds on handled failures, persists a successful audit record with a unique `source_job_id`, and then marks the operational job complete.
+- Browser diagnostics are isolated behind an HMAC-authenticated service. It checks DNS-resolved addresses, re-checks browser requests, caps requests/pages and blocks off-site top-level navigation. The service documentation correctly says network-layer egress restrictions are still required to mitigate DNS rebinding and browser-process escape.
+- The repository has 103 pytest files covering API, queue, worker, browser, licensing, agency, WordPress, billing and operational flows. This count is a source-tree count, not a passing-test count.
+
+### Additional findings and gaps
+
+| Priority | Finding | Evidence and impact | Recommended resolution |
+|---|---|---|---|
+| **P1** | Batch sequence uniqueness constraint does not enforce the intended uniqueness | `ScanBatch` and migration `20261107_scan_batch_sequence_constraint.sql` define `uq_scan_batches_sequence` on `(license_key, batch_number, created_at)`. The migration's preflight query groups by the same three columns. Two rows for one license can therefore reuse a `batch_number` if their `created_at` values differ; the index is not a database-level guard for per-license sequence uniqueness as its comments claim. | Preflight duplicates grouped by `(license_key, batch_number)`; reconcile any collisions; replace the constraint/index with a unique key on those two columns, keeping the per-license sequence allocator and concurrency tests. |
+| **P1 — verification blocker** | Latest backend CI run is red but its failure cannot be diagnosed from the available run evidence | Run [47655666265](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/47655666265), on the audited source commit, concluded `failure`. Its only job (ID `146101362953`) reports no steps; the steps endpoint returned an empty list and the job-log download returned 404. This does **not** establish that pytest or application code failed; the failure stage/reason is currently unknown. | Re-run the workflow and capture job steps/logs. Do not mark the test suite failed or passed until a run actually reaches the test step and reports its result. |
+| **P2** | Browser-worker concurrency is lower than the queue's dispatch concurrency | The scheduled worker can process up to 10 jobs concurrently (`scan_worker_api.py` and `.github/workflows/scan-worker.yml`), while `browser_audit_service.py` has a semaphore of 2 and waits only 2 seconds for a slot before returning HTTP 429. The main audit path records browser diagnostics as unavailable rather than failing the entire audit. Under bursts, reports can complete with rendered-browser coverage missing. | Add a bounded browser-service queue or align worker concurrency with browser capacity; expose browser saturation/429 metrics and add a burst test that asserts expected coverage behavior. |
+| **P2** | Worker execution endpoint mutates state through GET | `GET /internal/scan-worker/run` claims and processes queued work. The GitHub Actions workflow invokes it with GET and a bearer secret. Authentication is present, but GET is conventionally safe/read-only and can be triggered by unintended prefetching or intermediary behavior. | Move the scheduler action to POST, retain bearer authentication, and return explicit `Cache-Control: no-store`; update the workflow and HTTP contract tests together. |
+| **P2 — documentation mismatch** | Production-readiness guide describes a branch trigger that CI does not have | `PRODUCTION_READINESS.md` says Actions tests run on pushes to `main/fix` branches; `.github/workflows/tests.yml` currently triggers push and pull-request events only for `main`, plus manual dispatch. A fix branch push alone will not run this workflow. | Either add the intended fix-branch pattern to the workflow or correct the runbook to describe the actual trigger. |
+| **P2 — deployment evidence needed** | Browser-worker network isolation is a documented production requirement, not verified deployment evidence | The browser worker source explicitly relies on outbound network egress restrictions in addition to DNS checks. Repository source cannot prove that the deployed container/network actually enforces those restrictions. | Verify the deployed worker's egress policy against private, loopback, link-local, metadata-service and DNS-rebinding test targets; retain the results as release evidence. |
+
+### CI and release status
+
+- Latest inspected backend workflow: **failed**, but no job steps/logs were available to identify the cause.
+- The source tree contains a broad automated test suite; current pass count is **unverified**.
+- Production readiness remains conditional on resolving the batch-sequence constraint, obtaining a diagnosable green CI run, validating migrations against the live Hostinger schema, and verifying browser-worker network isolation and load behavior.
+- Existing architecture and implementation sections above remain applicable; this appendix records newly verified findings without replacing earlier documentation.
