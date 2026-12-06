@@ -10,28 +10,37 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_scan_batch_sequence_constraint_is_declared_in_the_orm():
-    constraint_names = {
-        constraint.name for constraint in ScanBatch.__table__.constraints
+    constraints = {
+        constraint.name: tuple(column.name for column in constraint.columns)
+        for constraint in ScanBatch.__table__.constraints
+        if constraint.name
     }
-    assert "uq_scan_batches_sequence" in constraint_names
+    assert constraints["uq_scan_batches_license_batch_number"] == (
+        "license_key", "batch_number"
+    )
 
 
-def test_fresh_hostinger_schema_includes_scan_batch_sequence_constraint():
+def test_fresh_hostinger_schema_includes_per_license_batch_sequence_constraint():
     schema = (ROOT / "migrations" / "hostinger_operational_schema.sql").read_text()
     assert (
-        "UNIQUE KEY uq_scan_batches_sequence "
-        "(license_key, batch_number, created_at)"
+        "UNIQUE KEY uq_scan_batches_license_batch_number "
+        "(license_key, batch_number)"
     ) in schema
+    assert "uq_scan_batches_sequence" not in schema
 
 
-def test_existing_hostinger_databases_have_forward_sequence_constraint_migration():
+def test_existing_hostinger_databases_upgrade_sequence_constraint_safely():
     migration = (
         ROOT / "migrations" / "20261107_scan_batch_sequence_constraint.sql"
     ).read_text()
     assert "information_schema.statistics" in migration
-    assert "uq_scan_batches_sequence" in migration
-    assert "CREATE UNIQUE INDEX uq_scan_batches_sequence" in migration
+    assert "uq_scan_batches_license_batch_number" in migration
+    assert "CREATE UNIQUE INDEX uq_scan_batches_license_batch_number" in migration
+    assert "GROUP BY license_key, batch_number" in migration
     assert "HAVING COUNT(*) > 1" in migration
+    assert migration.index("CREATE UNIQUE INDEX uq_scan_batches_license_batch_number") < migration.index(
+        "DROP INDEX uq_scan_batches_sequence ON scan_batches"
+    )
 
 def test_agency_operational_tables_exist_in_fresh_schema_and_forward_migration():
     from hostinger_models import (
