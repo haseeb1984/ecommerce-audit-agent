@@ -385,14 +385,16 @@ def test_completed_paddle_transactions_store_provider_occurrence_time():
 def test_paddle_subscription_ordering_uses_immutable_provider_timestamp():
     import inspect
 
+    linked_query = inspect.getsource(main._get_paddle_subscription_license_event)
     latest_query = inspect.getsource(main._latest_paddle_subscription_lifecycle_event)
     stale_check = inspect.getsource(main._paddle_subscription_event_is_stale)
 
     # Verified email changes update PaymentWebhookEvent.updated_at. They must
     # not make an older Paddle lifecycle event appear newer than a later event.
-    assert ".order_by(\n            PaymentWebhookEvent.created_at.desc()," in latest_query
-    assert "PaymentWebhookEvent.event_id.desc()" in latest_query
-    assert "PaymentWebhookEvent.updated_at.desc()" not in latest_query
+    for query in (linked_query, latest_query):
+        assert ".order_by(\n            PaymentWebhookEvent.created_at.desc()," in query
+        assert "PaymentWebhookEvent.event_id.desc()" in query
+        assert "PaymentWebhookEvent.updated_at.desc()" not in query
     assert "latest.created_at" in stale_check
     assert "latest.updated_at" not in stale_check
     assert "latest_order = (" in stale_check
