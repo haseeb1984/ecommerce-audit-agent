@@ -6003,8 +6003,10 @@ async def _latest_paddle_subscription_lifecycle_event(
             PaymentWebhookEvent.subscription_id == subscription_id,
             PaymentWebhookEvent.status.in_(lifecycle_statuses),
         )
+        # created_at stores Paddle's provider occurrence time. updated_at is
+        # mutable (for example, verified customer email changes rewrite it) and
+        # must never decide subscription lifecycle chronology.
         .order_by(
-            PaymentWebhookEvent.updated_at.desc(),
             PaymentWebhookEvent.created_at.desc(),
             PaymentWebhookEvent.event_id.desc(),
         )
