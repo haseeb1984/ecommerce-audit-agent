@@ -168,7 +168,35 @@ def test_scan_worker_passes_module_statuses_to_coverage_manifest():
 
     source = inspect.getsource(scan_worker._execute_audit)
     assert 'run_context={"module_statuses": modules}' in source
+    assert "executed_categories=executed_categories" in source
+    assert "_coverage_executed_categories(result.check_outcomes, modules)" in source
     assert 'run_context={"modules": modules}' not in source
+
+
+def test_scan_worker_coverage_counts_only_successfully_completed_checker_groups():
+    from types import SimpleNamespace
+    from scan_worker import _coverage_executed_categories
+
+    outcomes = [
+        SimpleNamespace(category="security_headers", outcome="pass"),
+        SimpleNamespace(category="mobile_ux", outcome="not_assessed"),
+        SimpleNamespace(category="technical_seo", outcome="error"),
+    ]
+    modules = {
+        "pagespeed": "completed",
+        "bounded_crawl": "completed",
+        "conversion_paid_traffic": "completed",
+        "browser_rendered": "partial",
+        "core_homepage_discovery": "completed",
+    }
+
+    assert _coverage_executed_categories(outcomes, modules) == [
+        "conversion_paid_traffic",
+        "crawlability",
+        "dependency_advisory",
+        "performance",
+        "security_headers",
+    ]
 
 
 def test_current_scan_worker_route_uses_post_and_disables_caching():
