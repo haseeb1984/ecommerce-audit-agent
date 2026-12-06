@@ -5935,8 +5935,10 @@ async def _get_paddle_subscription_license_event(db: AsyncSession, subscription_
             PaymentWebhookEvent.subscription_id == subscription_id,
             PaymentWebhookEvent.license_id.is_not(None),
         )
+        # created_at stores Paddle's provider occurrence time. updated_at is
+        # mutable (for example, verified customer email changes rewrite it) and
+        # must never decide subscription lifecycle chronology.
         .order_by(
-            PaymentWebhookEvent.updated_at.desc(),
             PaymentWebhookEvent.created_at.desc(),
             PaymentWebhookEvent.event_id.desc(),
         )
@@ -6020,9 +6022,10 @@ async def _paddle_subscription_event_is_stale(
     latest = await _latest_paddle_subscription_lifecycle_event(db, subscription_id)
     if latest is None:
         return False
-    latest_updated_at = latest.updated_at or latest.created_at
-    latest_created_at = latest.created_at or latest_updated_at
-    if latest_updated_at is None:
+    # created_at is the immutable provider occurrence time. Email-identity
+    # synchronization legitimately changes updated_at, so it is not chronology.
+    latest_created_at = latest.created_at
+    if latest_created_at is None:
         return False
 
     def as_utc(value: datetime) -> datetime:
@@ -6031,16 +6034,14 @@ async def _paddle_subscription_event_is_stale(
         return value.astimezone(timezone.utc)
 
     latest_order = (
-        as_utc(latest_updated_at),
         as_utc(latest_created_at),
         str(getattr(latest, "event_id", "") or ""),
     )
     incoming_order = (
         as_utc(occurred_at),
-        as_utc(occurred_at),
         str(event_id or ""),
     )
-    return incoming_order <= latest_order if latest_order[2] and incoming_order[2] else incoming_order[:2] < latest_order[:2]
+    return incoming_order <= latest_order if latest_order[1] and incoming_order[1] else incoming_order[0] < latest_order[0]
 
 
 async def _filter_recovered_billing_attention_events(
