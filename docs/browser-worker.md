@@ -7,7 +7,7 @@ browser worker is a separately deployable service built from the repository root
 docker build -f browser-worker/Dockerfile -t ecommerce-audit-browser-worker .
 ```
 
-Run exactly one browser-worker container instance until a shared replay store is implemented. The five-minute replay cache (`_SEEN_REQUESTS`) is process-local and does not prevent the same signed request from being replayed against a second replica; do not horizontally scale this service or place multiple independent instances behind a load balancer. Run one worker process per container. Set `BROWSER_AUDIT_SHARED_SECRET` to a
+Run exactly one browser-worker container instance until a shared replay store is implemented. The five-minute replay cache (`_SEEN_REQUESTS`) is process-local and does not prevent the same signed request from being replayed against a second replica; do not horizontally scale this service or place multiple independent instances behind a load balancer. Run one worker process per container. The service admits at most two concurrent Chromium audits; additional requests wait up to two seconds for a semaphore slot and then receive HTTP 429 if capacity is still exhausted. The scan worker treats that response as browser diagnostics unavailable and records the affected checks as not assessed rather than passing them. Its scan can still complete with reduced rendered-browser coverage, so monitor browser-unavailable rates and avoid scheduling bursts that exceed this capacity. Set `BROWSER_AUDIT_SHARED_SECRET` to a
 random secret of at least 32 characters. Set the same secret and
 `BROWSER_AUDIT_SERVICE_URL=https://<private-browser-service-host>` on the
 existing scan worker. The service URL must be an HTTPS origin only: no embedded
