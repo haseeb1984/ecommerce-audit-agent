@@ -280,7 +280,7 @@ async def test_current_scan_worker_route_accepts_scan_worker_token(monkeypatch):
 @pytest.mark.asyncio
 async def test_current_scan_worker_route_fails_closed_without_secret(monkeypatch):
     import scan_worker_api
-    from fastapi import HTTPException
+    from fastapi import HTTPException, Response
 
     monkeypatch.delenv("CRON_SECRET", raising=False)
     monkeypatch.delenv("SCAN_WORKER_TOKEN", raising=False)
@@ -297,7 +297,7 @@ async def test_current_scan_worker_route_fails_closed_without_secret(monkeypatch
 @pytest.mark.asyncio
 async def test_current_scan_worker_route_rejects_invalid_secret(monkeypatch):
     import scan_worker_api
-    from fastapi import HTTPException
+    from fastapi import HTTPException, Response
 
     monkeypatch.setenv("CRON_SECRET", "configured-cron-secret")
     monkeypatch.delenv("SCAN_WORKER_TOKEN", raising=False)
