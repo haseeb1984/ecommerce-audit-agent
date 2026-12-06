@@ -28,6 +28,10 @@ The public marketing contact endpoint also requires `migrations/20261202_public_
 
 The additive Phase 5 schema alignment is `migrations/20261101_saas_database_integrations.sql`. It provisions quota reservations, passwordless login challenges and sessions, email-change challenges, WordPress site links, support notes, and the billing-period end field/indexes expected by the current ORM models. Follow the complete ordered migration and environment setup in [Database and external integration rollout](database-integrations-rollout.md).
 
+## Backend CI trigger behavior
+
+`.github/workflows/tests.yml` runs on pushes to `main`, pull requests targeting `main`, and manual `workflow_dispatch`. A push to a feature/fix branch by itself does not trigger this backend test workflow; open or update a pull request targeting `main`, or use the workflow's manual dispatch. Do not assume a feature-branch push has been tested unless a matching Actions run exists for that commit.
+
 ## Acceptance checks before calling the SaaS ready
 
 - [ ] Production schema and configuration check passes; report-history, webhook, Hostinger private storage URL, and HMAC secret are present and valid.
