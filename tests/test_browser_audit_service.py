@@ -206,6 +206,14 @@ def test_rendered_contrast_evidence_discloses_heuristic_limits():
     assert "not a complete WCAG 2.2 contrast audit" in evidence
 
 
+def test_browser_worker_docs_disclose_capacity_and_overload_semantics():
+    guide = (browser_audit_service.Path(__file__).resolve().parents[1] / "docs" / "browser-worker.md").read_text()
+    assert "at most two concurrent Chromium audits" in guide
+    assert "HTTP 429" in guide
+    assert "not assessed rather than passing" in guide
+    assert "reduced rendered-browser coverage" in guide
+
+
 def test_browser_worker_docs_disclose_process_local_replay_limit():
     from pathlib import Path
 
