@@ -162,6 +162,19 @@ def test_worker_service_no_longer_maintains_a_separate_queue_only_schema_contrac
     assert "WebsiteScanJob" not in source
 
 
+def test_current_scan_worker_route_uses_post_and_disables_caching():
+    import inspect
+    import scan_worker_api
+
+    route = next(
+        route for route in scan_worker_api.router.routes
+        if route.path == "/internal/scan-worker/run"
+    )
+    assert route.methods == {"POST"}
+    source = inspect.getsource(route.endpoint)
+    assert 'response.headers["Cache-Control"] = "no-store"' in source
+
+
 def test_legacy_worker_route_remains_registered_and_processes_one_job():
     import inspect
     import scan_worker_api
