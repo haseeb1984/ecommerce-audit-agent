@@ -405,7 +405,8 @@ async def _execute_audit(target_url: str) -> dict:
         result.findings.extend(conversion_findings)
         result.pages_checked = list(dict.fromkeys([*result.pages_checked, *conversion_pages]))
         result.limitations.extend(conversion_limitations)
-        modules["conversion_paid_traffic"] = "completed"
+        # A diagnostic finding from a failed/non-2xx fetch is not evidence that checks ran.
+        modules["conversion_paid_traffic"] = "completed" if conversion_pages else "unavailable"
     except Exception as exc:
         modules["conversion_paid_traffic"] = "error"
         result.limitations.append(
