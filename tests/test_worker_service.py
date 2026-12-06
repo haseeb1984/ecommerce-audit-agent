@@ -162,6 +162,15 @@ def test_worker_service_no_longer_maintains_a_separate_queue_only_schema_contrac
     assert "WebsiteScanJob" not in source
 
 
+def test_scan_worker_passes_module_statuses_to_coverage_manifest():
+    import inspect
+    import scan_worker
+
+    source = inspect.getsource(scan_worker._execute_audit)
+    assert 'run_context={"module_statuses": modules}' in source
+    assert 'run_context={"modules": modules}' not in source
+
+
 def test_current_scan_worker_route_uses_post_and_disables_caching():
     import inspect
     import scan_worker_api
