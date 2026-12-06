@@ -47,3 +47,20 @@ def test_subscription_linked_delayed_failure_checks_completed_transaction_before
     event_insert = failure_branch.index("db.add(PaymentWebhookEvent(")
 
     assert lookup < ignored_return < event_insert
+
+def test_transaction_webhook_deduplication_uses_immutable_provider_ordering():
+    source = inspect.getsource(main.paddle_webhook)
+
+    # Customer email identity sync updates updated_at on historical payment
+    # events. Transaction-level duplicate detection must remain ordered by the
+    # immutable provider occurrence time and a stable event ID tie-break.
+    assert source.count(
+        "PaymentWebhookEvent.created_at.desc(), PaymentWebhookEvent.event_id.desc()"
+    ) >= 3
+    assert (
+        ".order_by(PaymentWebhookEvent.updated_at.desc(), "
+        "PaymentWebhookEvent.created_at.desc())"
+    ) not in source
+    assert (
+        ".order_by(PaymentWebhookEvent.updated_at.desc())"
+    ) not in source[source.index("async def paddle_webhook"):]
