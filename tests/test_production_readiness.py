@@ -136,8 +136,11 @@ def test_readiness_accepts_valid_hostinger_private_storage_configuration(monkeyp
     assert not any("HOSTINGER_STORAGE_" in detail for detail in details)
 
 def test_production_readiness_docs_match_backend_ci_triggers():
-    guide = (ROOT / "docs" / "production-readiness.md").read_text(encoding="utf-8")
-    workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs" / "production-readiness.md").read_text(encoding="utf-8")
+    workflow = (root / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
     assert "pull requests targeting `main`" in guide
     assert "A push to a feature/fix branch by itself does not trigger" in guide
     assert 'branches: ["main"]' in workflow
