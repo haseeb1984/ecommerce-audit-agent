@@ -6676,8 +6676,11 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                         return {"status": "already_processed", "event_id": event_id}
                     return {"status": "delivery_in_progress", "event_id": event_id}
                 if transaction_id:
+                    # A failure notification can precede the eventual successful
+                    # completion for this same transaction. Only a prior paid
+                    # provisioning/renewal record makes this transaction a duplicate.
                     prior_renewal = (await db.execute(
-                        select(PaymentWebhookEvent).where(PaymentWebhookEvent.transaction_id == transaction_id)
+                        _paddle_completed_transaction_event_query(transaction_id)
                     )).scalar_one_or_none()
                     if prior_renewal is not None:
                         return {"status": "already_processed", "event_id": prior_renewal.event_id}
@@ -6731,11 +6734,11 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
         # This closes the race where distinct event IDs arrive simultaneously
         # before either request inserts a webhook record.
         await _lock_paddle_webhook_resource(db, transaction_id, "transaction_id")
+        # Do not let an earlier payment_failed row suppress a later successful
+        # completion for the same transaction. Only successful provisioning
+        # records are transaction-level duplicates.
         prior_transaction_event = (await db.execute(
-            select(PaymentWebhookEvent)
-            .where(PaymentWebhookEvent.transaction_id == transaction_id)
-            .order_by(PaymentWebhookEvent.created_at.desc(), PaymentWebhookEvent.event_id.desc())
-            .limit(1)
+            _paddle_completed_transaction_event_query(transaction_id)
         )).scalar_one_or_none()
         if prior_transaction_event is not None:
             event_id = prior_transaction_event.event_id
