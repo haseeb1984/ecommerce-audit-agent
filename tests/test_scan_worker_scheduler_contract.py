@@ -23,6 +23,8 @@ def test_scheduled_worker_has_visible_configuration_validation_and_bounded_retri
     assert "not parsed.fragment" in workflow
     assert "parsed.port is None or 1 <= parsed.port <= 65535" in workflow
     assert "not any(character.isspace() for character in parsed.netloc)" in workflow
+    assert "--request POST \\" in workflow
+    assert "--request GET \\" not in workflow
     assert "--max-time 150" in workflow
     assert "--retry 2 --retry-delay 5" in workflow
     assert "--retry-all-errors" not in workflow
