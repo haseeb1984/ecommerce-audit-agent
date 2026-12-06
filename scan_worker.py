@@ -343,6 +343,28 @@ def _json(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
+def _coverage_executed_categories(check_outcomes, module_statuses: dict[str, str]) -> list[str]:
+    """Return only category groups with explicit successful checker evidence."""
+    executed = {
+        outcome.category
+        for outcome in check_outcomes
+        if getattr(outcome, "category", None)
+        and getattr(outcome, "outcome", None) not in {"error", "not_assessed"}
+    }
+    completed_modules = {
+        name for name, status in module_statuses.items() if status == "completed"
+    }
+    if "pagespeed" in completed_modules:
+        executed.add("performance")
+    if "bounded_crawl" in completed_modules:
+        executed.update({"crawlability", "dependency_advisory"})
+    if "conversion_paid_traffic" in completed_modules:
+        executed.add("conversion_paid_traffic")
+    if "browser_rendered" in completed_modules:
+        executed.add("mobile_ux")
+    return sorted(executed)
+
+
 async def _execute_audit(target_url: str) -> dict:
     """Run the same evidence-based checker families used by the synchronous audit."""
     result = await run_phase_one_checks(target_url)
@@ -420,11 +442,13 @@ async def _execute_audit(target_url: str) -> dict:
         )
 
     append_unavailable_check_outcomes(result, browser_audit_completed=browser_audit_completed)
+    executed_categories = _coverage_executed_categories(result.check_outcomes, modules)
     coverage = build_coverage_manifest(
         target_url=target_url,
         pages_checked=result.pages_checked,
         findings=result.findings,
         limitations=result.limitations,
+        executed_categories=executed_categories,
         check_outcomes=result.check_outcomes,
         run_context={"module_statuses": modules},
     )
