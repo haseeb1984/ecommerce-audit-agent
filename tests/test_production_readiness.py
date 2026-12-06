@@ -135,6 +135,17 @@ def test_readiness_accepts_valid_hostinger_private_storage_configuration(monkeyp
     assert "hostinger_private_storage" not in failed
     assert not any("HOSTINGER_STORAGE_" in detail for detail in details)
 
+def test_production_readiness_requires_browser_worker_isolation_and_burst_acceptance():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs" / "production-readiness.md").read_text(encoding="utf-8")
+    assert "exactly one instance until replay protection is shared" in guide
+    assert "container/network egress blocks private, loopback, link-local and metadata destinations" in guide
+    assert "two-slot concurrency limit" in guide
+    assert "not_assessed" in guide
+
+
 def test_production_readiness_docs_match_backend_ci_triggers():
     from pathlib import Path
 
