@@ -19,7 +19,7 @@ async def test_scan_worker_http_route_authenticates_and_processes_requested_batc
 
     monkeypatch.setattr(scan_worker_api, "process_scan_queue", fake_process_scan_queue)
 
-    response = await client.get(
+    response = await client.post(
         "/internal/scan-worker/run?max_jobs=4",
         headers={"Authorization": "Bearer http-worker-cron-secret"},
     )
@@ -43,7 +43,7 @@ async def test_scan_worker_http_route_rejects_out_of_range_batch_sizes(
 
     monkeypatch.setattr(scan_worker_api, "process_scan_queue", fake_process_scan_queue)
 
-    response = await client.get(
+    response = await client.post(
         f"/internal/scan-worker/run?max_jobs={max_jobs}",
         headers={"Authorization": "Bearer http-worker-cron-secret"},
     )
@@ -59,8 +59,8 @@ async def test_scan_worker_http_route_rejects_missing_and_invalid_bearer_tokens(
     monkeypatch.setenv("CRON_SECRET", "http-worker-cron-secret")
     monkeypatch.delenv("SCAN_WORKER_TOKEN", raising=False)
 
-    missing = await client.get("/internal/scan-worker/run?max_jobs=1")
-    invalid = await client.get(
+    missing = await client.post("/internal/scan-worker/run?max_jobs=1")
+    invalid = await client.post(
         "/internal/scan-worker/run?max_jobs=1",
         headers={"Authorization": "Bearer wrong-token"},
     )
@@ -76,7 +76,7 @@ async def test_scan_worker_http_route_fails_closed_when_no_secret_is_configured(
     monkeypatch.delenv("CRON_SECRET", raising=False)
     monkeypatch.delenv("SCAN_WORKER_TOKEN", raising=False)
 
-    response = await client.get(
+    response = await client.post(
         "/internal/scan-worker/run?max_jobs=1",
         headers={"Authorization": "Bearer anything"},
     )
@@ -97,7 +97,7 @@ async def test_scan_worker_http_route_returns_retryable_503_for_sqlalchemy_failu
         raise SQLAlchemyError("private database connection details")
 
     monkeypatch.setattr(scan_worker_api, "process_scan_queue", unavailable)
-    response = await client.get(
+    response = await client.post(
         "/internal/scan-worker/run?max_jobs=2",
         headers={"Authorization": "Bearer http-worker-cron-secret"},
     )
