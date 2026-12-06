@@ -2,7 +2,7 @@
 import hmac
 import os
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 from sqlalchemy.exc import SQLAlchemyError
 
 from scan_worker import process_scan_queue
@@ -35,11 +35,13 @@ async def run_legacy_scan_worker(
         raise HTTPException(status_code=503, detail="Scan worker database is unavailable.") from None
 
 
-@router.get("/internal/scan-worker/run")
+@router.post("/internal/scan-worker/run")
 async def run_scan_worker(
+    response: Response,
     max_jobs: int = Query(10, ge=1, le=10),
     authorization: str | None = Header(default=None),
 ):
+    response.headers["Cache-Control"] = "no-store"
     # Vercel Cron sends Authorization: Bearer <CRON_SECRET> automatically.
     # SCAN_WORKER_TOKEN remains supported for controlled non-Vercel invocations.
     expected_tokens = [
