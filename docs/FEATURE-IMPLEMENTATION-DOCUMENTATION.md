@@ -70,6 +70,11 @@ The platform combines browser-driven website inspection, technical SEO and crawl
 - Idempotent audit/lead submission workflows.
 
 ### Browser-driven inspection
+
+- Mobile and desktop viewport captures for customer-facing report evidence.
+- Browser-rendered product-page inspection, visible product/offer evidence and screenshot-to-finding association.
+- Per-page browser diagnostics returned through the isolated worker API.
+- Worker health endpoint and signed service-to-service request verification.
 - Isolated Playwright browser worker.
 - Authenticated worker requests.
 - Public website navigation.
@@ -84,6 +89,12 @@ The platform combines browser-driven website inspection, technical SEO and crawl
 - Safe evidence URL normalization.
 
 ### Bounded crawl and discovery
+
+- Sitemap and homepage discovery are combined with bounded same-origin crawling.
+- Crawl analysis includes ecommerce catalogue navigation, product/category page patterns, parameterized URL variants and canonical target comparisons.
+- Privacy/tracking signals and sensitive GET-form observations are included in public-page review.
+- Hreflang and regional/language relationship inspection.
+- Meta-refresh and anchor-name observations that help explain navigation and crawl behavior.
 - Same-origin page crawling.
 - Homepage link discovery.
 - Sitemap URL discovery.
@@ -196,6 +207,12 @@ The platform combines browser-driven website inspection, technical SEO and crawl
 - Page-level performance evidence.
 
 ### PageSpeed and field data
+
+- Google PageSpeed Insights/Lighthouse mobile performance run.
+- Lab observations include performance score, Speed Index, LCP, CLS, Total Blocking Time and server response/TTFB where returned.
+- URL-level and origin-level Chrome UX Report field data can include LCP, CLS, INP, FCP and TTFB percentiles, category labels and distribution bands.
+- Field-data context identifies its provider, rolling 28-day collection window, URL/origin scope and available device context.
+- Lighthouse version, fetch time, final URL and form factor are retained as run context where supplied.
 - PageSpeed/performance diagnostic category.
 - Lab versus field data distinction.
 - Run context and page-level evidence.
@@ -327,6 +344,9 @@ Each finding can include:
 - Informational.
 
 ### Coverage manifest
+
+- Dedicated coverage identifiers also include duplicate content, international SEO, privacy/tracking signals, ecommerce catalogue navigation, product schema, mobile UX, paid-traffic observations and dependency advisories.
+- Every check outcome is recorded separately from the category summary, so the report can explain the evidence denominator and test state for each sampled page.
 The audit engine maintains separate categories for:
 - Technical SEO.
 - Crawlability.
@@ -375,6 +395,13 @@ The coverage manifest reports the categories and checks represented by the curre
 - Explicit limitations and not-assessed context.
 
 ### PDF report generation
+
+- Editorial cover and executive overview with audit date, target, inspected-page count and consolidated finding totals.
+- Vector phase illustrations, severity-mix and outcome visualizations, phase scorecards and a generated table of contents with PDF bookmarks.
+- Desktop and mobile browser screenshots are included only when actual captures are supplied; the mobile capture is labeled with its 390 CSS-pixel viewport.
+- Affected-page evidence can include a screenshot captured from that exact URL; homepage screenshots are not substituted for another affected page.
+- Per-finding optional implementation-support suggestions are mapped to verified, non-informational findings and relevant service categories.
+- Dedicated conversion/paid-traffic evidence table distinguishes public landing-page and tag signals from ad-account spend, attribution, CPA, ROAS and event-delivery data.
 - ReportLab PDF generation.
 - Branded report presentation.
 - Structured sections and tables.
@@ -419,6 +446,11 @@ The coverage manifest reports the categories and checks represented by the curre
 - Secure account recovery and session controls.
 
 ### Customer audit workspace
+
+- Paginated audit/report history and saved report retrieval.
+- Report coverage and evidence endpoints for reviewing category outcomes and URL-linked observations.
+- Customer activity and usage history, package allowance and current usage visibility.
+- Email delivery of eligible saved PDF reports to an explicitly supplied recipient.
 - Submit website audits.
 - View audit history.
 - Inspect audit status.
@@ -430,6 +462,12 @@ The coverage manifest reports the categories and checks represented by the curre
 ## 13. WordPress and WooCommerce integration
 
 ### Official WordPress plugin
+
+- Twice-daily entitlement heartbeat for the connected site.
+- Customer billing history and subscription-period visibility with secure Paddle customer-portal handoff.
+- One-time WordPress administrator identity linking code with a ten-minute expiry and single-use claim.
+- Agency connection uses a separate one-time token and per-site credential rather than sharing the agency owner's license key with a client site.
+- Plugin package can be downloaded from the SaaS deployment and installed through the standard WordPress plugin upload flow.
 - WordPress plugin installation and activation.
 - Customer license connection.
 - Site registration.
@@ -471,6 +509,10 @@ The coverage manifest reports the categories and checks represented by the curre
 - Agency dashboard and client inventory.
 
 ### Team collaboration
+
+- Passwordless team sign-in through emailed one-time verification codes.
+- Team session inventory and revocation.
+- Role-scoped workspace access is checked on agency team audit, client, and branding operations.
 - Team member invitations.
 - Email invitation delivery.
 - Invitation acceptance and revocation.
@@ -524,6 +566,12 @@ The coverage manifest reports the categories and checks represented by the curre
 - License and subscription attention views.
 
 ### Operational tooling
+
+- Durable scan-job lease renewal, bounded retries, deferred execution, cancellation and failed-job retry.
+- Worker-cycle reporting for claimed slots, completed jobs, slot errors and deferred synchronization work.
+- Durable reconciliation queues for customer lifecycle actions, verified customer email identity changes and Paddle billing-history mirrors.
+- Bounded cleanup of expired authentication challenges and stale/revoked sessions.
+- Customer and agency scan-batch history, progress and per-job result retrieval.
 - Scan worker API.
 - Scan queue.
 - Outbox retry and reconciliation.
@@ -571,6 +619,11 @@ The coverage manifest reports the categories and checks represented by the curre
 ## 17. Integrations and data architecture
 
 ### External integrations
+
+- Google PageSpeed Insights API and Lighthouse/Chrome UX Report signals.
+- Groq chat completion API for structured AI pitch generation and compatible-model discovery/recovery.
+- SMTP delivery for account login codes, email-change verification, agency invitations and audit-report delivery.
+- GitHub Actions scheduled scan-worker invocation.
 - WordPress REST API.
 - Official Ecommerce Audit Agent WordPress plugin.
 - WooCommerce metadata.
@@ -683,6 +736,12 @@ Ecommerce Audit Agent helps ecommerce businesses and agencies understand how the
 
 ## 21. Documentation conventions
 
+- Treat the evidence-based audit engine, AI-assisted lead dossier, customer SaaS, WordPress plugin and agency workspace as one integrated Ecommerce Audit Agent product.
+- Describe PageSpeed lab measurements separately from Chrome UX Report field data.
+- Describe public marketing-tag detection separately from verified pixel/event delivery and ad-account attribution.
+- Explain bulk scans as sequential URL jobs grouped into batches, with quota reservation and durable worker processing.
+- Present the PDF as a visual, evidence-linked deliverable with actual browser captures where available; explanatory vector artwork is not website evidence.
+
 - Present Ecommerce Audit Agent as an integrated audit engine and SaaS platform, not only a website scanner.
 - Include audit categories, report deliverables, customer workflows, WordPress integration, agency features and package entitlements.
 - Explain that automated findings and manual-review requirements are distinct.
@@ -691,3 +750,62 @@ Ecommerce Audit Agent helps ecommerce businesses and agencies understand how the
 - Do not invent package prices; use the operator-managed catalogue.
 - Avoid negative portfolio wording such as “missing”, “incomplete” or “not implemented”.
 - Publish performance, customer and business-result metrics only when supported by measured evidence.
+
+## 22. AI-assisted prospect audit and lead dossier
+
+### Prospect performance assessment
+- Accept a public ecommerce domain or page URL and normalize it to a safe canonical HTTPS target.
+- Request a mobile Google PageSpeed Insights/Lighthouse performance run.
+- Capture mobile performance score and Speed Index, with LCP, CLS, Total Blocking Time and TTFB/server-response observations where returned.
+- Preserve available URL-level and origin-level field-data metrics and context separately from lab measurements.
+- Retain final URL, fetch timestamp, Lighthouse version and form-factor context where supplied.
+- Provide a validated public website target boundary that rejects private/local destinations and strips query strings/fragments before forwarding provider requests.
+
+### AI-generated outreach dossier
+- Combine the store URL, structured PageSpeed metrics and contact email into a lead dossier.
+- Use Groq with configurable model selection for structured pitch generation.
+- Discover compatible models and recover from model retirement or response-format incompatibility.
+- Generate a personalized email subject, email body and evidence-based revenue-leak hypothesis.
+- Apply a deterministic fallback pitch when model output makes unsupported business claims or when a safe evidence-led fallback is required.
+- Keep measured PageSpeed results distinct from unmeasured ad spend, conversion rate, revenue and ROI; avoid invented financial values or guaranteed outcomes.
+
+## 23. Bulk audit submission and durable scan orchestration
+
+### Bulk submission
+- Submit up to 1,000 public page URLs in a single bulk request.
+- Normalize and validate every URL before queue creation.
+- Keep all URLs in one submission within the same ecommerce website.
+- Support 10-URL or 11-URL batch grouping.
+- Persist each URL as an independently tracked scan job inside its sequential batch.
+- Use request IDs, request hashes and per-license batch sequence allocation to make repeated submissions idempotent.
+- Return batch IDs, job IDs, submitted URL counts, new-job counts and replay metadata.
+
+### Queue and worker lifecycle
+- Persist job identity, lease owner, attempt count, retry timing, claim state, quota reservation and quota-consumption state.
+- Claim jobs through bounded worker leases, renew active leases and recover stale claims.
+- Complete, defer, cancel or retry jobs through explicit queue transitions.
+- Support failed-job retry and customer-visible batch/job history.
+- Run a scheduled GitHub Actions worker invocation every five minutes, with up to ten jobs requested per cycle.
+- Enforce plan-level monthly quota and maximum concurrency through the licensing database.
+- Reconcile customer lifecycle, verified-email identity and Paddle billing mirror outboxes as part of worker operations.
+- Clean up expired login/email challenges and stale/revoked sessions in bounded batches.
+- Report processed, deferred and worker-slot outcomes to the scheduler.
+
+## 24. Visual audit reporting and evidence-linked recommendations
+
+### Report composition
+- Branded editorial cover with site identity, audit timestamp, pages inspected, total findings and priority finding counts.
+- Executive overview, report-reading guidance and phase-by-phase visual summary.
+- Table of contents and navigable PDF bookmarks.
+- Severity mix, outcome breakdowns and phase scorecards based on recorded outcomes.
+- Security baseline assessment based on explicitly observable controls.
+- Dedicated conversion and paid-traffic coverage section with transparent account-data boundaries.
+- Evidence-linked finding pages with affected URLs, explanation, recommended solution, verification guidance and impact context.
+- Prioritized actions selected from verified or manual-review-required critical, high and medium findings.
+
+### Visual evidence and advisory layer
+- Real desktop/mobile browser captures supplied by the audit run.
+- Issue-specific screenshots tied to the exact affected URL.
+- Optional implementation-support suggestions for relevant verified findings, including performance, technical SEO, accessibility, security, trust, analytics and conversion review.
+- Optional support suggestions are presented as service discussions, not as proof of required work or guaranteed business outcomes.
+- Report text and evidence URLs are sanitized to remove credential-like values, URL query secrets and unsupported links.
