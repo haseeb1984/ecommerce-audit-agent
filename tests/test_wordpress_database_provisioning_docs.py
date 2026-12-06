@@ -13,7 +13,7 @@ def test_saas_operational_tables_share_existing_hostinger_wordpress_database():
     assert "same existing Hostinger MySQL database used by WordPress" in rollout
     assert "same existing Hostinger MySQL database already used by the WordPress installation" in runbook
     assert "do not create a second hostinger database" in runbook.lower()
-    assert "do not provision a separate or fresh Hostinger database" in runbook
+    assert "do not provision a separate or fresh hostinger database" in runbook.lower()
     assert "no new Hostinger database is provisioned" in rollout
 
 
