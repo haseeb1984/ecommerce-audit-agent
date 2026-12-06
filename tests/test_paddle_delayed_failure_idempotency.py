@@ -64,3 +64,18 @@ def test_transaction_webhook_deduplication_uses_immutable_provider_ordering():
     assert (
         ".order_by(PaymentWebhookEvent.updated_at.desc())"
     ) not in source[source.index("async def paddle_webhook"):]
+
+def test_earlier_failure_does_not_suppress_later_successful_transaction():
+    source = inspect.getsource(main.paddle_webhook)
+    subscription_renewal_start = source.index("prior_renewal =")
+    subscription_renewal_end = source.index("renewal_now =", subscription_renewal_start)
+    subscription_renewal_lookup = source[subscription_renewal_start:subscription_renewal_end]
+
+    generic_dedup_start = source.index("prior_transaction_event =")
+    generic_dedup_end = source.index("if prior_transaction_event is not None:", generic_dedup_start)
+    generic_dedup_lookup = source[generic_dedup_start:generic_dedup_end]
+
+    assert "_paddle_completed_transaction_event_query(transaction_id)" in subscription_renewal_lookup
+    assert "_paddle_completed_transaction_event_query(transaction_id)" in generic_dedup_lookup
+    assert "PaymentWebhookEvent.transaction_id == transaction_id" not in subscription_renewal_lookup
+    assert "PaymentWebhookEvent.transaction_id == transaction_id" not in generic_dedup_lookup
