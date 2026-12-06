@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import asyncio
 import hashlib
 import hmac
@@ -207,7 +209,7 @@ def test_rendered_contrast_evidence_discloses_heuristic_limits():
 
 
 def test_browser_worker_docs_disclose_capacity_and_overload_semantics():
-    guide = (browser_audit_service.Path(__file__).resolve().parents[1] / "docs" / "browser-worker.md").read_text()
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "browser-worker.md").read_text()
     assert "at most two concurrent Chromium audits" in guide
     assert "HTTP 429" in guide
     assert "not assessed rather than passing" in guide
