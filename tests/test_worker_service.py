@@ -230,6 +230,7 @@ def test_worker_cycle_logs_outbox_reconciliation_counters(caplog):
 @pytest.mark.asyncio
 async def test_current_scan_worker_route_accepts_cron_secret_and_requested_batch_size(monkeypatch):
     import scan_worker_api
+    from fastapi import Response
 
     monkeypatch.setenv("CRON_SECRET", "configured-cron-secret")
     monkeypatch.delenv("SCAN_WORKER_TOKEN", raising=False)
@@ -240,11 +241,14 @@ async def test_current_scan_worker_route_accepts_cron_secret_and_requested_batch
         return {"claimed_slots": max_jobs, "processed": max_jobs}
 
     monkeypatch.setattr(scan_worker_api, "process_scan_queue", fake_process_scan_queue)
+    response = Response()
     result = await scan_worker_api.run_scan_worker(
+        response=response,
         max_jobs=4,
         authorization="Bearer configured-cron-secret",
     )
 
+    assert response.headers["Cache-Control"] == "no-store"
     assert result == {"claimed_slots": 4, "processed": 4}
     assert calls == [4]
 
@@ -252,6 +256,7 @@ async def test_current_scan_worker_route_accepts_cron_secret_and_requested_batch
 @pytest.mark.asyncio
 async def test_current_scan_worker_route_accepts_scan_worker_token(monkeypatch):
     import scan_worker_api
+    from fastapi import Response
 
     monkeypatch.delenv("CRON_SECRET", raising=False)
     monkeypatch.setenv("SCAN_WORKER_TOKEN", "worker-token")
@@ -263,6 +268,7 @@ async def test_current_scan_worker_route_accepts_scan_worker_token(monkeypatch):
 
     monkeypatch.setattr(scan_worker_api, "process_scan_queue", fake_process_scan_queue)
     result = await scan_worker_api.run_scan_worker(
+        response=Response(),
         max_jobs=2,
         authorization="Bearer worker-token",
     )
@@ -281,6 +287,7 @@ async def test_current_scan_worker_route_fails_closed_without_secret(monkeypatch
 
     with pytest.raises(HTTPException) as raised:
         await scan_worker_api.run_scan_worker(
+            response=Response(),
             max_jobs=1,
             authorization="Bearer anything",
         )
@@ -297,6 +304,7 @@ async def test_current_scan_worker_route_rejects_invalid_secret(monkeypatch):
 
     with pytest.raises(HTTPException) as raised:
         await scan_worker_api.run_scan_worker(
+            response=Response(),
             max_jobs=1,
             authorization="Bearer wrong-secret",
         )
