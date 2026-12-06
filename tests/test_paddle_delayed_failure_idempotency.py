@@ -71,7 +71,7 @@ def test_earlier_failure_does_not_suppress_later_successful_transaction():
     subscription_renewal_end = source.index("renewal_now =", subscription_renewal_start)
     subscription_renewal_lookup = source[subscription_renewal_start:subscription_renewal_end]
 
-    generic_dedup_start = source.index("prior_transaction_event =")
+    generic_dedup_start = source.index("prior_transaction_event =", source.index("Paddle retries normally reuse event_id"))
     generic_dedup_end = source.index("if prior_transaction_event is not None:", generic_dedup_start)
     generic_dedup_lookup = source[generic_dedup_start:generic_dedup_end]
 
