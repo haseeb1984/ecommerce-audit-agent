@@ -45,6 +45,7 @@ The additive Phase 5 schema alignment is `migrations/20261101_saas_database_inte
 - [ ] Report email is sent only after explicit recipient confirmation.
 - [ ] Paddle sandbox/production environment, server API key, webhook signing secret, price IDs, client token, and SMTP delivery are tested together using a controlled transaction.
 - [ ] Duplicate webhook delivery does not issue a second license; failed license-email delivery is visible and safely retryable.
+- [ ] The isolated browser worker is deployed as exactly one instance until replay protection is shared; container/network egress blocks private, loopback, link-local and metadata destinations; a controlled burst test verifies the two-slot concurrency limit, HTTP 429 behavior, and honest `not_assessed` coverage when saturated.
 - [ ] No customer website is modified by Product A. Remediation belongs to Product B.
 
 A passing unit suite and a successful deployment are necessary but do not replace these production acceptance checks.
