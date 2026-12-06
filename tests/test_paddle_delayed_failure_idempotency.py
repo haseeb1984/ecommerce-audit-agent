@@ -52,11 +52,13 @@ def test_transaction_webhook_deduplication_uses_immutable_provider_ordering():
     source = inspect.getsource(main.paddle_webhook)
 
     # Customer email identity sync updates updated_at on historical payment
-    # events. Transaction-level duplicate detection must remain ordered by the
-    # immutable provider occurrence time and a stable event ID tie-break.
+    # events. The two remaining transaction-history queries in this handler
+    # must use immutable provider occurrence time and a stable event ID tie-break.
+    # Successful-transaction deduplication is centralized in the separately
+    # tested _paddle_completed_transaction_event_query helper.
     assert source.count(
         "PaymentWebhookEvent.created_at.desc(), PaymentWebhookEvent.event_id.desc()"
-    ) >= 3
+    ) >= 2
     assert (
         ".order_by(PaymentWebhookEvent.updated_at.desc(), "
         "PaymentWebhookEvent.created_at.desc())"
