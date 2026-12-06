@@ -748,7 +748,7 @@ Ecommerce Audit Agent helps ecommerce businesses and agencies understand how the
 - Keep measured evidence separate from recommendations and inferred business impact.
 - Do not claim full WCAG conformance, guaranteed Google indexing, guaranteed rich results, guaranteed security or guaranteed conversion uplift from automated checks alone.
 - Do not invent package prices; use the operator-managed catalogue.
-- Avoid negative portfolio wording such as “missing”, “incomplete” or “not implemented”.
+- Use positive, capability-focused descriptions across the portfolio feature catalogue.
 - Publish performance, customer and business-result metrics only when supported by measured evidence.
 
 ## 22. AI-assisted prospect audit and lead dossier
