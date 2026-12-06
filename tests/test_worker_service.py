@@ -173,6 +173,14 @@ def test_scan_worker_passes_module_statuses_to_coverage_manifest():
     assert 'run_context={"modules": modules}' not in source
 
 
+def test_worker_marks_conversion_module_unavailable_without_successfully_fetched_page():
+    import inspect
+    import scan_worker
+
+    source = inspect.getsource(scan_worker._execute_audit)
+    assert 'modules["conversion_paid_traffic"] = "completed" if conversion_pages else "unavailable"' in source
+
+
 def test_scan_worker_coverage_counts_only_successfully_completed_checker_groups():
     from types import SimpleNamespace
     from scan_worker import _coverage_executed_categories
