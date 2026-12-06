@@ -6250,7 +6250,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                     PaymentWebhookEvent.license_id.is_not(None),
                     PaymentWebhookEvent.status.notin_({"payment_failed", "subscription_past_due"}),
                 )
-                .order_by(PaymentWebhookEvent.updated_at.desc(), PaymentWebhookEvent.created_at.desc())
+                .order_by(PaymentWebhookEvent.created_at.desc(), PaymentWebhookEvent.event_id.desc())
                 .limit(1)
             )).scalar_one_or_none()
             if prior_transaction_event is not None:
@@ -6282,7 +6282,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                     PaymentWebhookEvent.transaction_id == failed_transaction_id,
                     PaymentWebhookEvent.status == "payment_failed",
                 )
-                .order_by(PaymentWebhookEvent.updated_at.desc())
+                .order_by(PaymentWebhookEvent.created_at.desc(), PaymentWebhookEvent.event_id.desc())
                 .limit(1)
             )).scalar_one_or_none()
             if prior_failure is not None:
@@ -6734,7 +6734,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
         prior_transaction_event = (await db.execute(
             select(PaymentWebhookEvent)
             .where(PaymentWebhookEvent.transaction_id == transaction_id)
-            .order_by(PaymentWebhookEvent.updated_at.desc())
+            .order_by(PaymentWebhookEvent.created_at.desc(), PaymentWebhookEvent.event_id.desc())
             .limit(1)
         )).scalar_one_or_none()
         if prior_transaction_event is not None:
