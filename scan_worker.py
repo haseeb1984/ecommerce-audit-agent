@@ -426,7 +426,7 @@ async def _execute_audit(target_url: str) -> dict:
         findings=result.findings,
         limitations=result.limitations,
         check_outcomes=result.check_outcomes,
-        run_context={"modules": modules},
+        run_context={"module_statuses": modules},
     )
     finding_data = [item.dict() for item in result.findings]
     outcome_data = [item.dict() for item in result.check_outcomes]
