@@ -4796,3 +4796,71 @@ async def test_paddle_delayed_renewal_cannot_override_newer_subscription_plan(cl
         assert stale_event.status == "delivered"
         assert stale_event.license_id == license_obj.id
 
+
+
+@pytest.mark.asyncio
+async def test_admin_subscription_reconcile_reactivates_expired_license_after_period_extension(client, monkeypatch):
+    from models import CustomerLifecycleSyncOutbox
+
+    monkeypatch.setenv("ADMIN_API_KEY", "admin-reconcile-expired-license-test")
+    monkeypatch.setenv("PADDLE_API_KEY", "paddle-admin-reconcile-test-key")
+    license_id = await create_license(
+        key="admin-reconcile-expired-license",
+        active=True,
+        expires_at=datetime.now(timezone.utc) - timedelta(days=3),
+    )
+    async with AsyncSessionLocal() as db:
+        db.add(PaymentWebhookEvent(
+            event_id="evt_admin_reconcile_expired_seed",
+            status="provisioned",
+            license_id=license_id,
+            recipient_email="admin-reconcile-expired@example.com",
+            subscription_id="sub_adminreconcileexpired123",
+        ))
+        await db.commit()
+
+    period_end = datetime.now(timezone.utc) + timedelta(days=28)
+    monkeypatch.setattr(main, "_paddle_api_request", lambda *args, **kwargs: {
+        "data": {
+            "id": "sub_adminreconcileexpired123",
+            "status": "active",
+            "items": [],
+            "customer": {},
+            "current_billing_period": {
+                "starts_at": datetime.now(timezone.utc).isoformat(),
+                "ends_at": period_end.isoformat(),
+            },
+        }
+    })
+    async def no_plans(db, active_only=False):
+        return []
+    async def no_sync(db, event_id):
+        return True
+    async def no_log(*args, **kwargs):
+        return None
+    monkeypatch.setattr(main, "_db_payment_plans", no_plans)
+    monkeypatch.setattr(main, "_sync_billing_event_to_hostinger", no_sync)
+    monkeypatch.setattr(main, "_write_admin_log", no_log)
+    monkeypatch.setattr(main, "_record_operation_event", no_log)
+
+    response = await client.post(
+        "/api/v1/admin/subscriptions/sub_adminreconcileexpired123/reconcile",
+        headers={"X-Admin-Key": "admin-reconcile-expired-license-test"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["license_active"] is True
+
+    async with AsyncSessionLocal() as db:
+        license_obj = (await db.execute(
+            select(SoftwareLicense).where(SoftwareLicense.id == license_id)
+        )).scalar_one()
+        assert license_obj.is_active is True
+        assert license_obj.expires_at > datetime.now(timezone.utc)
+        queued = (await db.execute(
+            select(CustomerLifecycleSyncOutbox).where(
+                CustomerLifecycleSyncOutbox.license_key == license_obj.license_key,
+                CustomerLifecycleSyncOutbox.action == "reactivate",
+                CustomerLifecycleSyncOutbox.status == "pending",
+            )
+        )).scalars().all()
+        assert len(queued) == 1
