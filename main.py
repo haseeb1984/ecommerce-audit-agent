@@ -8205,7 +8205,9 @@ async def admin_payment_events(
     request: Request,
     response: Response,
     limit: int = Query(50, ge=1, le=100),
-    offset: int = Query(0, ge=0, le=100000),
+    # Candidate rows are fetched from both PostgreSQL and Hostinger MySQL
+    # before merging in Python. Bound the cross-store candidate window.
+    offset: int = Query(0, ge=0, le=10000),
     status: str | None = Query(None, min_length=1, max_length=40),
     db: AsyncSession = Depends(get_async_db),
 ):
