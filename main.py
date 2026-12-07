@@ -6812,7 +6812,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
         db.add(webhook_event)
         await db.commit()
         await _sync_billing_event_to_hostinger(db, event_id)
-    elif webhook_event.status == "delivered":
+    elif webhook_event.status in {"delivered", "subscription_renewed"}:
         return {"status": "already_processed", "event_id": event_id}
     if not webhook_event.transaction_id:
         webhook_event.transaction_id = str(transaction.get("id") or "")[:100] or None
