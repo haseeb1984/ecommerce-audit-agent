@@ -4673,6 +4673,14 @@ async def test_paddle_delayed_renewal_cannot_override_newer_subscription_plan(cl
     monkeypatch.setenv("LICENSE_MONTHLY_AUDITS_PRO", "1000")
     monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
     monkeypatch.setenv("SMTP_FROM", "reports@example.com")
+    async def configured_test_plans(db, active_only=True):
+        return [
+            {"tier": "starter", "label": "Starter", "monthly_audit_allowance": 100,
+             "max_concurrent_audits": 1, "price_id": "pri_order_starter123", "is_active": True},
+            {"tier": "pro", "label": "Pro", "monthly_audit_allowance": 1000,
+             "max_concurrent_audits": 1, "price_id": "pri_order_pro123", "is_active": True},
+        ]
+    monkeypatch.setattr(main, "_db_payment_plans", configured_test_plans)
     monkeypatch.setattr(main, "_send_license_email", lambda *args: None)
 
     async def send(event):
