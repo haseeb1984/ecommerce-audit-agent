@@ -3075,7 +3075,6 @@ async def register_agency_wordpress_site(
         AgencyWebsiteConnectChallenge.token_hash == token_hash,
         AgencyWebsiteConnectChallenge.consumed_at.is_(None),
     ))
-    now = datetime.now(timezone.utc)
     if candidate is None:
         raise HTTPException(status_code=401, detail="Agency connection token is invalid or already used.")
     agency = await operational_db.scalar(select(AgencyAccount).where(
@@ -3097,6 +3096,9 @@ async def register_agency_wordpress_site(
     ).with_for_update())
     if challenge is None:
         raise HTTPException(status_code=401, detail="Agency connection token is invalid or already used.")
+    # Evaluate expiry only after all tenant/challenge locks have been acquired;
+    # a request may wait long enough for the one-time token to expire.
+    now = datetime.now(timezone.utc)
     expires = challenge.expires_at
     if expires.tzinfo is None: expires = expires.replace(tzinfo=timezone.utc)
     if expires <= now:
