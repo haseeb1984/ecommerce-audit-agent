@@ -2720,6 +2720,8 @@ async def test_admin_payment_event_queue_is_bounded_filterable_and_secret_minimi
 
     invalid_limit = await client.get("/api/v1/admin/payment-events?limit=101", headers=headers)
     assert invalid_limit.status_code == 422
+    invalid_offset = await client.get("/api/v1/admin/payment-events?offset=10001", headers=headers)
+    assert invalid_offset.status_code == 422
 
 
 @pytest.mark.asyncio
