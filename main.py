@@ -5998,6 +5998,10 @@ async def _latest_paddle_subscription_lifecycle_event(
         "subscription_updated_past_due", "subscription_updated",
         "subscription_update_unmapped_price", "subscription_past_due",
         "subscription_update_unrecognized_status",
+        # A successful subscription purchase/renewal is also a provider-timed
+        # state anchor. Delayed subscription.updated notifications must not
+        # overwrite a plan or entitlement that was established by a newer payment.
+        "email_pending", "email_sending", "delivered", "subscription_renewed",
     }
     return (await db.execute(
         select(PaymentWebhookEvent)
@@ -6686,6 +6690,34 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                     )).scalar_one_or_none()
                     if prior_renewal is not None:
                         return {"status": "already_processed", "event_id": prior_renewal.event_id}
+                if await _paddle_subscription_event_is_stale(
+                    db, subscription_id, occurred_at, event_id
+                ):
+                    # Preserve the verified payment in billing history and make
+                    # retries idempotent, but do not let an older renewal overwrite
+                    # a newer subscription lifecycle state or billing period.
+                    stale_renewal = PaymentWebhookEvent(
+                        event_id=event_id,
+                        status="delivered",
+                        license_id=linked_license.id,
+                        recipient_email=linked_subscription_event.recipient_email,
+                        transaction_id=transaction_id,
+                        subscription_id=subscription_id,
+                        paddle_customer_id=(
+                            str(transaction.get("customer_id") or customer.get("id") or "").strip()[:100]
+                            or linked_subscription_event.paddle_customer_id
+                        ),
+                        created_at=occurred_at,
+                        updated_at=occurred_at,
+                    )
+                    db.add(stale_renewal)
+                    await db.commit()
+                    await _sync_billing_event_to_hostinger(db, event_id)
+                    return {
+                        "status": "ignored_stale_subscription_transaction",
+                        "event_id": event_id,
+                        "license_id": linked_license.id,
+                    }
                 renewal_now = datetime.now(timezone.utc)
                 was_active = _license_is_current(linked_license, renewal_now)
                 linked_license.tier = plan["tier"]
