@@ -2084,6 +2084,16 @@ async def verify_customer_email_change(
     }
 
 
+def _customer_session_is_expired(session: CustomerSession, now: datetime | None = None) -> bool:
+    """Fail closed for expired or malformed customer sessions."""
+    expires_at = getattr(session, "expires_at", None)
+    if expires_at is None:
+        return True
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at <= (now or datetime.now(timezone.utc))
+
+
 @app.get("/api/v1/account/sessions")
 @app.get("/api/v1/account/auth/sessions")
 async def list_customer_device_sessions(
@@ -2097,13 +2107,13 @@ async def list_customer_device_sessions(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Customer session is required.")
     token_hash = hashlib.sha256(credentials.credentials.encode()).hexdigest()
+    now = datetime.now(timezone.utc)
     current = await operational_db.scalar(select(CustomerSession).where(
         CustomerSession.token_hash == token_hash,
         CustomerSession.revoked_at.is_(None),
     ))
-    if current is None:
-        raise HTTPException(status_code=401, detail="Customer session is invalid.")
-    now = datetime.now(timezone.utc)
+    if current is None or _customer_session_is_expired(current, now):
+        raise HTTPException(status_code=401, detail="Customer session is invalid or expired.")
     sessions = (await operational_db.execute(
         select(CustomerSession).where(
             CustomerSession.email == current.email,
@@ -2144,12 +2154,13 @@ async def revoke_customer_device_session(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Customer session is required.")
     token_hash = hashlib.sha256(credentials.credentials.encode()).hexdigest()
+    now = datetime.now(timezone.utc)
     current = await operational_db.scalar(select(CustomerSession).where(
         CustomerSession.token_hash == token_hash,
         CustomerSession.revoked_at.is_(None),
     ))
-    if current is None:
-        raise HTTPException(status_code=401, detail="Customer session is invalid.")
+    if current is None or _customer_session_is_expired(current, now):
+        raise HTTPException(status_code=401, detail="Customer session is invalid or expired.")
     target = await operational_db.scalar(select(CustomerSession).where(
         CustomerSession.public_id == session_id,
         CustomerSession.email == current.email,
@@ -2198,12 +2209,13 @@ async def revoke_other_customer_sessions(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Customer session is required.")
     digest = hashlib.sha256(credentials.credentials.encode()).hexdigest()
+    now = datetime.now(timezone.utc)
     current = await operational_db.scalar(select(CustomerSession).where(
         CustomerSession.token_hash == digest,
         CustomerSession.revoked_at.is_(None),
     ))
-    if current is None:
-        raise HTTPException(status_code=401, detail="Customer session is invalid.")
+    if current is None or _customer_session_is_expired(current, now):
+        raise HTTPException(status_code=401, detail="Customer session is invalid or expired.")
     # Serialize with OTP verification so a newly minted session cannot slip
     # into the account after the revoke-others snapshot.
     email = current.email.strip().lower()
@@ -2213,9 +2225,9 @@ async def revoke_other_customer_sessions(
         CustomerSession.email == email,
         CustomerSession.revoked_at.is_(None),
     ).with_for_update())
-    if current is None:
-        raise HTTPException(status_code=401, detail="Customer session is invalid.")
     now = datetime.now(timezone.utc)
+    if current is None or _customer_session_is_expired(current, now):
+        raise HTTPException(status_code=401, detail="Customer session is invalid or expired.")
     result = await operational_db.execute(update(CustomerSession).where(
         CustomerSession.email == email,
         CustomerSession.token_hash != digest,
@@ -2238,12 +2250,13 @@ async def logout_all_account_sessions(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Customer session is required.")
     digest = hashlib.sha256(credentials.credentials.encode()).hexdigest()
+    now = datetime.now(timezone.utc)
     candidate = await operational_db.scalar(select(CustomerSession).where(
         CustomerSession.token_hash == digest,
         CustomerSession.revoked_at.is_(None),
     ))
-    if candidate is None:
-        raise HTTPException(status_code=401, detail="Customer session is invalid.")
+    if candidate is None or _customer_session_is_expired(candidate, now):
+        raise HTTPException(status_code=401, detail="Customer session is invalid or expired.")
     # Email changes take the same license-then-email lock order. Acquire the
     # license lock and refresh the identity before locking OTP activity, so a
     # concurrent verified email change cannot make logout-all target a stale address.
@@ -2253,8 +2266,9 @@ async def logout_all_account_sessions(
         CustomerSession.license_key == candidate.license_key,
         CustomerSession.revoked_at.is_(None),
     ))
-    if refreshed is None:
-        raise HTTPException(status_code=401, detail="Customer session is invalid.")
+    now = datetime.now(timezone.utc)
+    if refreshed is None or _customer_session_is_expired(refreshed, now):
+        raise HTTPException(status_code=401, detail="Customer session is invalid or expired.")
     email = refreshed.email.strip().lower()
     # Serialize with OTP verification: no pending code may mint a new session
     # after this logout-all transaction has consumed challenges and revoked devices.
@@ -2265,9 +2279,9 @@ async def logout_all_account_sessions(
         CustomerSession.email == email,
         CustomerSession.revoked_at.is_(None),
     ).with_for_update())
-    if current is None:
-        raise HTTPException(status_code=401, detail="Customer session is invalid.")
     now = datetime.now(timezone.utc)
+    if current is None or _customer_session_is_expired(current, now):
+        raise HTTPException(status_code=401, detail="Customer session is invalid or expired.")
     await operational_db.execute(update(CustomerLoginChallenge).where(
         CustomerLoginChallenge.email == email,
         CustomerLoginChallenge.consumed_at.is_(None),
