@@ -4876,12 +4876,15 @@ async def _count_sorted_billing_event_id_union(left_stream, right_stream) -> int
 async def account_billing_history(
     response: Response,
     limit: int = Query(50, ge=1, le=100),
-    offset: int = Query(0, ge=0, le=10000000),
+    # Offset pagination merges two independent stores by fetching offset + limit
+    # candidates from each. Keep the candidate window bounded so an authenticated
+    # customer cannot request millions of rows and exhaust API memory/DB capacity.
+    offset: int = Query(0, ge=0, le=10000),
     license_obj: SoftwareLicense = Depends(verify_customer_account_for_management),
     db: AsyncSession = Depends(get_async_db),
     operational_db: AsyncSession = Depends(get_hostinger_db),
 ):
-    """Merge Hostinger billing mirrors with canonical webhook rows for complete customer history."""
+    """Merge bounded Hostinger and canonical webhook pages for customer billing history."""
     from sqlalchemy import select
 
     pg_filter = PaymentWebhookEvent.license_id == license_obj.id
