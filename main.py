@@ -110,6 +110,18 @@ def _queue_customer_lifecycle_projection(db, license_obj, was_active: bool, now:
     return True
 
 
+def _license_expiry_allows_reactivation(license_obj, now: datetime | None = None) -> bool:
+    """Prevent an admin reactivation from granting access beyond a license expiry."""
+    if license_obj is None:
+        return False
+    expires_at = license_obj.expires_at
+    if expires_at is None:
+        return True
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at > (now or datetime.now(timezone.utc))
+
+
 def _license_is_current(license_obj, now: datetime | None = None) -> bool:
     """Return true only for an active, non-expired licensing record."""
     if license_obj is None or not bool(license_obj.is_active):
@@ -10136,28 +10148,30 @@ async def admin_customer_account_action(
             batch = await locked_rows.fetchmany(500)
             if not batch:
                 break
-            batch_ids = [item.id for item in batch]
-            batch_license_keys = [item.license_key for item in batch]
             license_count += len(batch)
-            if payload.action in {"suspend", "reactivate"}:
-                active = payload.action == "reactivate"
-                result = await db.execute(update(SoftwareLicense).where(
-                    SoftwareLicense.id.in_(batch_ids)
-                ).values(is_active=active))
-                changed += int(result.rowcount or 0)
-            outbox_action = payload.action if payload.action in {"suspend", "reactivate"} else "revoke_sessions"
-            db.add_all([
-                CustomerLifecycleSyncOutbox(
+            lifecycle_events = []
+            for item in batch:
+                if payload.action in {"suspend", "reactivate"}:
+                    active = (
+                        payload.action == "reactivate"
+                        and _license_expiry_allows_reactivation(item, now)
+                    )
+                    if bool(item.is_active) != active:
+                        changed += 1
+                    item.is_active = active
+                    outbox_action = "reactivate" if active else "suspend"
+                else:
+                    outbox_action = "revoke_sessions"
+                lifecycle_events.append(CustomerLifecycleSyncOutbox(
                     id=secrets.token_urlsafe(24),
-                    license_key=license_key,
+                    license_key=item.license_key,
                     action=outbox_action,
                     status="pending",
                     attempts=0,
                     next_attempt_at=now,
                     created_at=now,
-                )
-                for license_key in batch_license_keys
-            ])
+                ))
+            db.add_all(lifecycle_events)
         if locked_stream is not None:
             await locked_stream.close()
             locked_stream = None
@@ -10192,24 +10206,25 @@ async def admin_customer_account_action(
         "reason": payload.reason.strip(),
         "operational_sync": "queued",
     })
-    if payload.action in {"suspend", "reactivate"}:
-        active = payload.action == "reactivate"
+    if payload.action == "suspend":
         await operational_db.execute(update(CustomerAccount).where(
             CustomerAccount.license_key.in_(operational_license_keys)
-        ).values(status="active" if active else "suspended", updated_at=now))
-        if not active:
-            session_result = await operational_db.execute(update(CustomerSession).where(
-                CustomerSession.license_key.in_(operational_license_keys),
-                CustomerSession.revoked_at.is_(None),
-            ).values(revoked_at=now))
-            changed += int(session_result.rowcount or 0)
-    else:
+        ).values(status="suspended", updated_at=now))
+        session_result = await operational_db.execute(update(CustomerSession).where(
+            CustomerSession.license_key.in_(operational_license_keys),
+            CustomerSession.revoked_at.is_(None),
+        ).values(revoked_at=now))
+        changed += int(session_result.rowcount or 0)
+    elif payload.action == "revoke_sessions":
         session_result = await operational_db.execute(update(CustomerSession).where(
             CustomerSession.license_key.in_(operational_license_keys),
             CustomerSession.created_at <= now,
             CustomerSession.revoked_at.is_(None),
         ).values(revoked_at=now))
         changed = int(session_result.rowcount or 0)
+    # Reactivation is applied only by the lifecycle worker after it rechecks
+    # canonical effective access. Do not mark every operational account active
+    # here: some licenses in this customer identity may already be expired.
     await operational_db.commit()
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
