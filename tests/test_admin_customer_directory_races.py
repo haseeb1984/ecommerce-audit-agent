@@ -1,3 +1,5 @@
+import pytest
+
 from pathlib import Path
 
 
@@ -85,6 +87,9 @@ def test_admin_customer_directory_streams_distinct_email_counts_and_closes_both_
     assert "await legacy_email_stream.close()" in source
     assert "operational_emails = set(" not in source
     assert "legacy_emails = set(" not in source
+
+    assert "offset: int = Query(default=0, ge=0, le=10000)" in source
+    assert "candidate_limit = offset + limit" in source
 
 
 def test_admin_customer_detail_streams_all_identity_keys_and_paginates_license_inventory():
@@ -187,3 +192,9 @@ def test_admin_logout_invalidates_primary_client_directory_requests():
     clear = source[start:end]
 
     assert "clientPageRequestVersion++" in clear
+
+
+@pytest.mark.asyncio
+async def test_admin_customer_directory_rejects_unbounded_candidate_offset(client):
+    response = await client.get("/api/v1/admin/customers?offset=10001")
+    assert response.status_code == 422
