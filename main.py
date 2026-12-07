@@ -6678,7 +6678,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                     select(PaymentWebhookEvent).where(PaymentWebhookEvent.event_id == event_id)
                 )).scalar_one_or_none()
                 if existing_event is not None:
-                    if existing_event.status == "delivered":
+                    if existing_event.status in {"delivered", "subscription_renewed"}:
                         return {"status": "already_processed", "event_id": event_id}
                     return {"status": "delivery_in_progress", "event_id": event_id}
                 if transaction_id:
