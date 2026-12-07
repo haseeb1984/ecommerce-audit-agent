@@ -1064,8 +1064,9 @@ def test_agency_wordpress_connection_token_expiry_is_checked_after_locks():
     agency_lock = source.index("AgencyAccount.id == candidate.agency_id")
     workspace_lock = source.index("AgencyClientWorkspace.id == candidate.workspace_id")
     challenge_lock = source.index("AgencyWebsiteConnectChallenge.id == candidate.id")
+    entitlement_lookup = source.index("owner_license = await db.scalar")
     expiry_clock = source.index("now = datetime.now(timezone.utc)")
     expiry_check = source.index("if expires <= now")
 
     assert candidate_lookup < agency_lock < workspace_lock < challenge_lock
-    assert challenge_lock < expiry_clock < expiry_check
+    assert challenge_lock < entitlement_lookup < expiry_clock < expiry_check
