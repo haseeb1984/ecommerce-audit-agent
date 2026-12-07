@@ -4340,6 +4340,7 @@ async def test_paddle_older_subscription_resume_cannot_override_newer_pause(clie
     purchase = {
         "event_id": "evt_ordering_purchase",
         "event_type": "transaction.completed",
+        "occurred_at": "2026-11-07T09:00:00Z",
         "data": {
             "id": "txn_ordering123",
             "subscription_id": "sub_ordering123",
