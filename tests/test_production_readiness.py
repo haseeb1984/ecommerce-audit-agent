@@ -188,3 +188,13 @@ def test_readiness_accepts_valid_public_contact_form_configuration(monkeypatch):
 
     assert "public_contact_form" not in failed
     assert not any("EAA_CONTACT_" in detail for detail in details)
+
+
+
+def test_env_example_documents_public_contact_form_settings():
+    from pathlib import Path
+
+    example = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
+
+    assert "EAA_CONTACT_FORM_SECRET=replace-with-a-unique-random-contact-form-secret" in example
+    assert "EAA_CONTACT_TO_EMAIL=contact@example.com" in example
