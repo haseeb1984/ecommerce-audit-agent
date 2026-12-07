@@ -5998,10 +5998,10 @@ async def _latest_paddle_subscription_lifecycle_event(
         "subscription_updated_past_due", "subscription_updated",
         "subscription_update_unmapped_price", "subscription_past_due",
         "subscription_update_unrecognized_status",
-        # A successful recurring renewal is also a provider-timed state anchor.
-        # Initial purchase/email-delivery records are deliberately excluded: they
-        # may have no provider timestamp and must not outrank later lifecycle events.
-        "subscription_renewed",
+        # Successful subscription transactions (including initial purchases and
+        # recurring renewals) are provider-timed state anchors. Their mutable email
+        # delivery status does not change created_at, which retains occurred_at.
+        "email_pending", "email_sending", "delivered", "subscription_renewed",
     }
     return (await db.execute(
         select(PaymentWebhookEvent)
