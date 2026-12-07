@@ -55,6 +55,8 @@ def _set_complete_configuration(monkeypatch):
         "HOSTINGER_STORAGE_BASE_URL": "https://storage.example.com/eaa-storage/api/index.php",
         "HOSTINGER_STORAGE_HMAC_SECRET": "s" * 48,
         "PUBLIC_APP_URL": "https://app.example.com",
+        "EAA_CONTACT_FORM_SECRET": "contact-test-secret",
+        "EAA_CONTACT_TO_EMAIL": "contact@example.com",
         "PADDLE_ENVIRONMENT": "sandbox",
         "SMTP_PORT": "587",
         "SMTP_TLS_MODE": "starttls",
@@ -164,3 +166,25 @@ def test_env_example_documents_the_required_scan_worker_endpoint():
     example = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
 
     assert "SCAN_WORKER_URL=https://your-public-app-domain.example/internal/scan-worker/run" in example
+
+
+
+def test_readiness_requires_public_contact_form_secret_and_valid_recipient(monkeypatch):
+    _set_complete_configuration(monkeypatch)
+    monkeypatch.delenv("EAA_CONTACT_FORM_SECRET")
+    monkeypatch.setenv("EAA_CONTACT_TO_EMAIL", "not-an-email")
+
+    failed, details = _configuration_status()
+
+    assert "public_contact_form" in failed
+    assert any("EAA_CONTACT_FORM_SECRET" in detail for detail in details)
+    assert any("EAA_CONTACT_TO_EMAIL" in detail for detail in details)
+
+
+def test_readiness_accepts_valid_public_contact_form_configuration(monkeypatch):
+    _set_complete_configuration(monkeypatch)
+
+    failed, details = _configuration_status()
+
+    assert "public_contact_form" not in failed
+    assert not any("EAA_CONTACT_" in detail for detail in details)
