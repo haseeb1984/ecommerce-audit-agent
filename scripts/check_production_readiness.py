@@ -190,7 +190,7 @@ def _configuration_status() -> tuple[list[str], list[str]]:
         elif group == "public_contact_form":
             contact_secret_ready = bool(os.getenv("EAA_CONTACT_FORM_SECRET", "").strip())
             recipient = os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()
-            recipient_ready = bool(re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", recipient))
+            recipient_ready = bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient))
             ready = contact_secret_ready and recipient_ready
             if not contact_secret_ready:
                 details.append("EAA_CONTACT_FORM_SECRET must be configured for signed public contact requests")
