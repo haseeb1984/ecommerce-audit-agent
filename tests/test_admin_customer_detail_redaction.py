@@ -100,7 +100,7 @@ def test_admin_customer_detail_billing_history_has_independent_union_pagination(
     source = inspect.getsource(main.admin_customer_account_detail)
 
     assert "billing_limit: int = Query(default=50, ge=1, le=100)" in source
-    assert "billing_offset: int = Query(default=0, ge=0, le=1000000)" in source
+    assert "billing_offset: int = Query(default=0, ge=0, le=10000)" in source
     assert "_count_sorted_billing_event_id_union(pg_event_ids, host_event_ids)" in source
     assert "candidate_limit = billing_offset + billing_limit" in source
     assert "billing_offset:billing_offset + billing_limit" in source
