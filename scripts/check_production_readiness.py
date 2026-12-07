@@ -79,6 +79,7 @@ REQUIRED_ENV_GROUPS = {
     "hostinger_operational_database": ("HOSTINGER_DATABASE_URL",),
     "hostinger_private_storage": ("HOSTINGER_STORAGE_BASE_URL", "HOSTINGER_STORAGE_HMAC_SECRET"),
     "public_app_url": ("PUBLIC_APP_URL",),
+    "public_contact_form": ("EAA_CONTACT_FORM_SECRET", "EAA_CONTACT_TO_EMAIL"),
     "scheduled_scan_worker": ("SCAN_WORKER_URL", "CRON_SECRET"),
 }
 
@@ -186,6 +187,15 @@ def _configuration_status() -> tuple[list[str], list[str]]:
             ready = _valid_public_app_url(os.getenv("PUBLIC_APP_URL", ""))
             if not ready:
                 details.append("PUBLIC_APP_URL must be an HTTPS URL with a hostname and no embedded credentials")
+        elif group == "public_contact_form":
+            contact_secret_ready = bool(os.getenv("EAA_CONTACT_FORM_SECRET", "").strip())
+            recipient = os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()
+            recipient_ready = bool(re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", recipient))
+            ready = contact_secret_ready and recipient_ready
+            if not contact_secret_ready:
+                details.append("EAA_CONTACT_FORM_SECRET must be configured for signed public contact requests")
+            if not recipient_ready:
+                details.append("EAA_CONTACT_TO_EMAIL must be a valid email address for public contact delivery")
         else:
             ready = all(os.getenv(name, "").strip() for name in names)
         print(f"configuration_{group}: {'PASS' if ready else 'FAIL'}")
