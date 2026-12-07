@@ -362,4 +362,9 @@ def test_admin_customer_reactivation_respects_expiry_and_defers_operational_acti
     assert 'elif payload.action == "revoke_sessions":' in source
     assert 'status="active" if active else "suspended"' not in source
     assert "Do not mark every operational account active" in source
+    assert '"reactivate": "reactivation_queued"' in source
+    assert "Expired licenses remain suspended until their expiry is extended." in source
+    from pathlib import Path
+    portal_source = Path("admin_portal.html").read_text()
+    assert 'status(d.message||labels[action]+" completed for "+selectedCustomerEmail+".","success")' in portal_source
 
