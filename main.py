@@ -9429,11 +9429,6 @@ async def admin_reconcile_subscription(
     was_active = _license_is_current(license_obj, now)
     if provider_status in {"canceled", "cancelled", "paused"}:
         license_obj.is_active = False
-    elif provider_status in {"active", "trialing"}:
-        expiry = license_obj.expires_at
-        if expiry is not None and expiry.tzinfo is None:
-            expiry = expiry.replace(tzinfo=timezone.utc)
-        license_obj.is_active = expiry is None or expiry > now
     # past_due follows Paddle's dunning policy: preserve current access until
     # Paddle reports a definitive pause/cancellation or an activation.
     if plan is not None and provider_status in {"active", "trialing", "paused", "past_due"}:
@@ -9443,6 +9438,14 @@ async def admin_reconcile_subscription(
         license_obj, data,
         extend_expiry=provider_status in {"active", "trialing"},
     )
+    # Evaluate active/trialing only after applying Paddle's verified period.
+    # Otherwise an expired license is marked inactive using its old expiry and
+    # stays inactive even when the provider snapshot extends that expiry.
+    if provider_status in {"active", "trialing"}:
+        expiry = license_obj.expires_at
+        if expiry is not None and expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        license_obj.is_active = expiry is None or expiry > now
     current_active = _license_is_current(license_obj, now)
     # Queue only after the provider billing period has been applied, so an
     # active renewal that extends an expired license also reactivates Hostinger.
