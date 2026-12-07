@@ -621,8 +621,25 @@ def test_account_migration_preserves_source_updated_at_timestamp():
 
     assert "candidates.c.candidate_updated_at" in query_source
     assert "ranked.c.candidate_updated_at" in query_source
+    assert 'SoftwareLicense.is_active.label("license_is_active")' in query_source
+    assert 'SoftwareLicense.expires_at.label("license_expires_at")' in query_source
+    assert "ranked.c.license_is_active" in query_source
+    assert "ranked.c.license_expires_at" in query_source
+    assert '"status": _customer_account_status(' in migrate_source
+    assert "row.license_is_active, row.license_expires_at, account_migration_now" in migrate_source
     assert '"updated_at": row.candidate_updated_at' in migrate_source
 
+
+def test_customer_account_migration_projects_effective_license_access():
+    from datetime import datetime, timedelta, timezone
+    from scripts.migrate_operational_data_to_hostinger import _customer_account_status
+
+    now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    assert _customer_account_status(True, None, now) == "active"
+    assert _customer_account_status(True, now + timedelta(seconds=1), now) == "active"
+    assert _customer_account_status(True, now - timedelta(seconds=1), now) == "suspended"
+    assert _customer_account_status(False, now + timedelta(days=1), now) == "suspended"
+    assert _customer_account_status(True, datetime(2026, 12, 8, 13, 0), now) == "active"
 
 def test_migration_email_normalization_never_truncates_destination_values():
     from scripts.migrate_operational_data_to_hostinger import _migration_email
