@@ -2877,6 +2877,7 @@ async def test_customer_billing_history_is_paginated_scoped_and_validated(client
     assert (await client.get("/api/v1/account/billing-history")).status_code == 401
     assert (await client.get("/api/v1/account/billing-history?limit=101", headers=headers)).status_code == 422
     assert (await client.get("/api/v1/account/billing-history?offset=-1", headers=headers)).status_code == 422
+    assert (await client.get("/api/v1/account/billing-history?offset=10001", headers=headers)).status_code == 422
 
 
 @pytest.mark.asyncio
