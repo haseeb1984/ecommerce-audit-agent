@@ -9803,7 +9803,8 @@ async def admin_customer_account_detail(
     note_limit: int = Query(default=50, ge=1, le=100),
     note_offset: int = Query(default=0, ge=0, le=1000000),
     billing_limit: int = Query(default=50, ge=1, le=100),
-    billing_offset: int = Query(default=0, ge=0, le=1000000),
+    # Billing rows are merged from two databases in Python; bound the candidate window.
+    billing_offset: int = Query(default=0, ge=0, le=10000),
     request: Request = None,
     response: Response = None,
     db: AsyncSession = Depends(get_async_db),
