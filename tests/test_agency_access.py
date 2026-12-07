@@ -1053,3 +1053,19 @@ def test_admin_agency_detail_pagination_errors_are_session_guarded():
 
     assert 'if(requestVersion===agencyDetailRequestVersion&&sessionVersion===adminSessionVersion){moreSites.disabled=false;status(error.message,"error")}' in source
     assert source.count('if(requestVersion===agencyDetailRequestVersion&&sessionVersion===adminSessionVersion){more.disabled=false;status(error.message,"error")}') == 2
+
+
+def test_agency_wordpress_connection_token_expiry_is_checked_after_locks():
+    import inspect
+    import main
+
+    source = inspect.getsource(main.register_agency_wordpress_site)
+    candidate_lookup = source.index("candidate = await operational_db.scalar")
+    agency_lock = source.index("AgencyAccount.id == candidate.agency_id")
+    workspace_lock = source.index("AgencyClientWorkspace.id == candidate.workspace_id")
+    challenge_lock = source.index("AgencyWebsiteConnectChallenge.id == candidate.id")
+    expiry_clock = source.index("now = datetime.now(timezone.utc)")
+    expiry_check = source.index("if expires <= now")
+
+    assert candidate_lookup < agency_lock < workspace_lock < challenge_lock
+    assert challenge_lock < expiry_clock < expiry_check
