@@ -337,3 +337,29 @@ def test_email_identity_sync_recreates_missing_billing_mirror_rows_before_lockin
     cleanup = worker_source.index("_customer_email_identity_completed_billing_outbox_cleanup_statement(", lock_rows)
     event_update = worker_source.index("_customer_email_identity_update_statement(", cleanup)
     assert ensure_rows < lock_rows < cleanup < event_update
+
+
+def test_admin_customer_reactivation_respects_expiry_and_defers_operational_activation():
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    import inspect
+    import main
+
+    now = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+    expired = SimpleNamespace(expires_at=now - timedelta(seconds=1))
+    current = SimpleNamespace(expires_at=now + timedelta(seconds=1))
+    no_expiry = SimpleNamespace(expires_at=None)
+
+    assert main._license_expiry_allows_reactivation(expired, now) is False
+    assert main._license_expiry_allows_reactivation(current, now) is True
+    assert main._license_expiry_allows_reactivation(no_expiry, now) is True
+    assert main._license_expiry_allows_reactivation(None, now) is False
+
+    source = inspect.getsource(main.admin_customer_account_action)
+    assert "_license_expiry_allows_reactivation(item, now)" in source
+    assert 'outbox_action = "reactivate" if active else "suspend"' in source
+    assert 'if payload.action == "suspend":' in source
+    assert 'elif payload.action == "revoke_sessions":' in source
+    assert 'status="active" if active else "suspended"' not in source
+    assert "Do not mark every operational account active" in source
+
