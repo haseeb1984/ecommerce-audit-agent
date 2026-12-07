@@ -3096,8 +3096,15 @@ async def register_agency_wordpress_site(
     ).with_for_update())
     if challenge is None:
         raise HTTPException(status_code=401, detail="Agency connection token is invalid or already used.")
-    # Evaluate expiry only after all tenant/challenge locks have been acquired;
-    # a request may wait long enough for the one-time token to expire.
+    if agency is None or workspace is None:
+        challenge.consumed_at = datetime.now(timezone.utc)
+        await operational_db.commit()
+        raise HTTPException(status_code=409, detail="Agency or client workspace is no longer active.")
+    owner_license = await db.scalar(select(SoftwareLicense).where(
+        SoftwareLicense.license_key == agency.owner_license_key
+    ))
+    # Evaluate expiry as late as possible after tenant, challenge, and canonical
+    # entitlement lookups; any of those operations may wait on database locks.
     now = datetime.now(timezone.utc)
     expires = challenge.expires_at
     if expires.tzinfo is None: expires = expires.replace(tzinfo=timezone.utc)
@@ -3105,13 +3112,6 @@ async def register_agency_wordpress_site(
         challenge.consumed_at = now
         await operational_db.commit()
         raise HTTPException(status_code=401, detail="Agency connection token has expired.")
-    if agency is None or workspace is None:
-        challenge.consumed_at = now
-        await operational_db.commit()
-        raise HTTPException(status_code=409, detail="Agency or client workspace is no longer active.")
-    owner_license = await db.scalar(select(SoftwareLicense).where(
-        SoftwareLicense.license_key == agency.owner_license_key
-    ))
     if not _license_is_current(owner_license) or not plan_features(owner_license.tier)["agency_management"]:
         challenge.consumed_at = now
         await operational_db.commit()
