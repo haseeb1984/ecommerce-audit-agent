@@ -4661,3 +4661,88 @@ async def test_paddle_completed_renewal_reactivates_expired_license_projection(c
             )
         )).scalars().all()
         assert len(queued) == 1
+
+
+@pytest.mark.asyncio
+async def test_paddle_delayed_renewal_cannot_override_newer_subscription_plan(client, monkeypatch):
+    secret = "paddle-delayed-renewal-ordering-secret"
+    monkeypatch.setenv("PADDLE_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("PADDLE_PRICE_ID_STARTER", "pri_order_starter123")
+    monkeypatch.setenv("LICENSE_MONTHLY_AUDITS_STARTER", "100")
+    monkeypatch.setenv("PADDLE_PRICE_ID_PRO", "pri_order_pro123")
+    monkeypatch.setenv("LICENSE_MONTHLY_AUDITS_PRO", "1000")
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SMTP_FROM", "reports@example.com")
+    monkeypatch.setattr(main, "_send_license_email", lambda *args: None)
+
+    async def send(event):
+        body = json.dumps(event, separators=(",", ":")).encode()
+        timestamp = int(time.time())
+        signature = hmac.new(
+            secret.encode(), str(timestamp).encode() + b":" + body, hashlib.sha256
+        ).hexdigest()
+        return await client.post(
+            "/api/v1/billing/paddle-webhook",
+            content=body,
+            headers={"Paddle-Signature": f"ts={timestamp};h1={signature}"},
+        )
+
+    purchase = await send({
+        "event_id": "evt_order_initial_purchase",
+        "event_type": "transaction.completed",
+        "occurred_at": "2026-11-07T09:00:00Z",
+        "data": {
+            "id": "txn_order_initial_purchase",
+            "subscription_id": "sub_order_delayed_renewal",
+            "status": "completed",
+            "custom_data": {"license_tier": "starter"},
+            "customer_id": "ctm_order_delayed_renewal",
+            "customer": {"email": "order-delayed@example.com", "name": "Order Delayed"},
+            "items": [{"price": {"id": "pri_order_starter123"}, "quantity": 1}],
+        },
+    })
+    assert purchase.status_code == 200, purchase.text
+
+    newer_plan = await send({
+        "event_id": "evt_order_newer_plan",
+        "event_type": "subscription.updated",
+        "occurred_at": "2026-11-07T12:00:00Z",
+        "data": {
+            "id": "sub_order_delayed_renewal",
+            "status": "active",
+            "items": [{"price": {"id": "pri_order_pro123"}, "quantity": 1}],
+        },
+    })
+    assert newer_plan.status_code == 200, newer_plan.text
+    assert newer_plan.json()["status"] == "plan_reconciled"
+
+    delayed_renewal = await send({
+        "event_id": "evt_order_delayed_renewal",
+        "event_type": "transaction.completed",
+        "occurred_at": "2026-11-07T11:00:00Z",
+        "data": {
+            "id": "txn_order_delayed_renewal",
+            "subscription_id": "sub_order_delayed_renewal",
+            "status": "completed",
+            "customer_id": "ctm_order_delayed_renewal",
+            "customer": {"email": "order-delayed@example.com"},
+            "items": [{"price": {"id": "pri_order_starter123"}, "quantity": 1}],
+        },
+    })
+    assert delayed_renewal.status_code == 200, delayed_renewal.text
+    assert delayed_renewal.json()["status"] == "ignored_stale_subscription_transaction"
+
+    async with AsyncSessionLocal() as db:
+        license_obj = (await db.execute(
+            select(SoftwareLicense).where(SoftwareLicense.client_name == "Order Delayed")
+        )).scalar_one()
+        assert license_obj.tier == "pro"
+        assert license_obj.max_monthly_audits == 1000
+        stale_event = (await db.execute(
+            select(PaymentWebhookEvent).where(
+                PaymentWebhookEvent.event_id == "evt_order_delayed_renewal"
+            )
+        )).scalar_one()
+        assert stale_event.status == "delivered"
+        assert stale_event.license_id == license_obj.id
+
