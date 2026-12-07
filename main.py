@@ -10228,8 +10228,16 @@ async def admin_customer_account_action(
     await operational_db.commit()
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
-    action_status = {"suspend": "suspended", "reactivate": "reactivated", "revoke_sessions": "sessions_revoked"}[payload.action]
-    return {"status": action_status, "email": normalized, "license_count": license_count, "changed_count": changed}
+    action_status = {"suspend": "suspended", "reactivate": "reactivation_queued", "revoke_sessions": "sessions_revoked"}[payload.action]
+    action_message = (
+        "Reactivation queued for eligible licenses. Expired licenses remain suspended until their expiry is extended."
+        if payload.action == "reactivate"
+        else None
+    )
+    response_body = {"status": action_status, "email": normalized, "license_count": license_count, "changed_count": changed}
+    if action_message:
+        response_body["message"] = action_message
+    return response_body
 
 
 @app.post("/api/v1/admin/customers/notes")
