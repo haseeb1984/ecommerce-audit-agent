@@ -9626,7 +9626,9 @@ async def admin_customer_directory(
     response: Response,
     search: str = Query(default="", max_length=254),
     limit: int = Query(default=50, ge=1, le=100),
-    offset: int = Query(default=0, ge=0, le=1000000),
+    # Both stores are queried for offset + limit candidates before their pages
+    # are merged in Python. Bound the offset to keep that candidate window safe.
+    offset: int = Query(default=0, ge=0, le=10000),
     db: AsyncSession = Depends(get_async_db),
     operational_db: AsyncSession = Depends(get_hostinger_db),
 ):
