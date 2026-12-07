@@ -3984,6 +3984,46 @@ async def test_customer_can_revoke_all_active_sessions(client, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_expired_customer_session_cannot_manage_other_devices(client):
+    expired_token = "expired-device-management-session"
+    active_token_hash = hashlib.sha256(b"active-device-to-protect").hexdigest()
+    now = datetime.now(timezone.utc)
+    async with main.HostingerAsyncSessionLocal() as operational_db:
+        operational_db.add_all([
+            main.CustomerSession(
+                token_hash=hashlib.sha256(expired_token.encode()).hexdigest(),
+                license_key="expired-session-license",
+                email="expired-device@example.com",
+                expires_at=now - timedelta(seconds=1),
+                public_id="expired-session-public-id",
+            ),
+            main.CustomerSession(
+                token_hash=active_token_hash,
+                license_key="expired-session-license",
+                email="expired-device@example.com",
+                expires_at=now + timedelta(days=5),
+                public_id="active-session-public-id",
+            ),
+        ])
+        await operational_db.commit()
+
+    headers = {"Authorization": f"Bearer {expired_token}"}
+    assert (await client.get("/api/v1/account/sessions", headers=headers)).status_code == 401
+    assert (await client.delete("/api/v1/account/sessions/active-session-public-id", headers=headers)).status_code == 401
+    assert (await client.post("/api/v1/account/sessions/revoke-others", headers=headers)).status_code == 401
+    assert (await client.post("/api/v1/account/auth/logout-all", headers=headers)).status_code == 401
+
+    async with main.HostingerAsyncSessionLocal() as operational_db:
+        still_active = await operational_db.scalar(
+            select(main.CustomerSession).where(
+                main.CustomerSession.token_hash == active_token_hash
+            )
+        )
+        assert still_active is not None
+        assert still_active.revoked_at is None
+
+
+@pytest.mark.asyncio
 async def test_admin_can_review_and_revoke_customer_browser_sessions(client, monkeypatch):
     admin_key = "test-admin-customer-session-controls"
     monkeypatch.setenv("ADMIN_API_KEY", admin_key)
