@@ -60,6 +60,20 @@ def _migration_email(value: str | None, maximum: int = 254) -> str | None:
     return normalized
 
 
+def _customer_account_status(is_active: bool, expires_at, now=None) -> str:
+    """Project canonical effective license access into the operational account status."""
+    if not is_active:
+        return "suspended"
+    if expires_at is None:
+        return "active"
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    current_time = now or datetime.now(timezone.utc)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=timezone.utc)
+    return "active" if expires_at > current_time else "suspended"
+
+
 def _wordpress_installation_payload(row, license_key_by_id):
     """Map a WordPress installation only when its required admin email is representable."""
     license_key = license_key_by_id.get(row.license_id)
@@ -181,6 +195,8 @@ def _account_candidate_statement():
         select(SoftwareLicense.license_key.label("license_key"),
             func.lower(func.trim(AccountSession.email)).label("email"),
             SoftwareLicense.client_name.label("display_name"),
+            SoftwareLicense.is_active.label("license_is_active"),
+            SoftwareLicense.expires_at.label("license_expires_at"),
             AccountSession.created_at.label("candidate_created_at"),
             AccountSession.created_at.label("candidate_updated_at"),
             literal(0).label("source_priority"),
@@ -193,6 +209,8 @@ def _account_candidate_statement():
         select(SoftwareLicense.license_key.label("license_key"),
             func.lower(site_email).label("email"),
             SoftwareLicense.client_name.label("display_name"),
+            SoftwareLicense.is_active.label("license_is_active"),
+            SoftwareLicense.expires_at.label("license_expires_at"),
             WordPressSite.created_at.label("candidate_created_at"),
             WordPressSite.created_at.label("candidate_updated_at"),
             literal(1).label("source_priority"),
@@ -203,6 +221,8 @@ def _account_candidate_statement():
         select(SoftwareLicense.license_key.label("license_key"),
             func.lower(func.trim(PaymentWebhookEvent.recipient_email)).label("email"),
             SoftwareLicense.client_name.label("display_name"),
+            SoftwareLicense.is_active.label("license_is_active"),
+            SoftwareLicense.expires_at.label("license_expires_at"),
             PaymentWebhookEvent.created_at.label("candidate_created_at"),
             func.coalesce(PaymentWebhookEvent.updated_at, PaymentWebhookEvent.created_at).label("candidate_updated_at"),
             literal(2).label("source_priority"),
@@ -211,6 +231,7 @@ def _account_candidate_statement():
     )
     candidates = union_all(sessions, sites, billing).subquery("legacy_account_candidates")
     ranked = select(candidates.c.license_key, candidates.c.email, candidates.c.display_name,
+        candidates.c.license_is_active, candidates.c.license_expires_at,
         candidates.c.candidate_created_at, candidates.c.candidate_updated_at,
         func.row_number().over(partition_by=(candidates.c.license_key, candidates.c.email),
             order_by=(candidates.c.source_priority.asc(), candidates.c.candidate_updated_at.desc(),
@@ -218,6 +239,7 @@ def _account_candidate_statement():
     ).subquery("ranked_legacy_account_candidates")
     return (
         select(ranked.c.license_key, ranked.c.email, ranked.c.display_name,
+            ranked.c.license_is_active, ranked.c.license_expires_at,
             ranked.c.candidate_created_at, ranked.c.candidate_updated_at)
         .where(ranked.c.candidate_rank == 1)
         .order_by(ranked.c.license_key.asc(), ranked.c.email.asc())
@@ -338,6 +360,7 @@ async def migrate(apply_changes: bool, verify_only: bool = False) -> bool:
         account_mismatch_fields = set()
         account_candidate_count = 0
         account_overlength_email_count = 0
+        account_migration_now = datetime.now(timezone.utc)
         candidate_result = await source.stream(_account_candidate_statement())
         account_batch = []
 
@@ -355,7 +378,9 @@ async def migrate(apply_changes: bool, verify_only: bool = False) -> bool:
                     "license_key": row.license_key,
                     "email": normalized_email,
                     "display_name": row.display_name,
-                    "status": "active",
+                    "status": _customer_account_status(
+                        row.license_is_active, row.license_expires_at, account_migration_now
+                    ),
                     "created_at": row.candidate_created_at,
                     "updated_at": row.candidate_updated_at,
                 }
