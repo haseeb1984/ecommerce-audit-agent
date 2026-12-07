@@ -5998,10 +5998,10 @@ async def _latest_paddle_subscription_lifecycle_event(
         "subscription_updated_past_due", "subscription_updated",
         "subscription_update_unmapped_price", "subscription_past_due",
         "subscription_update_unrecognized_status",
-        # A successful subscription purchase/renewal is also a provider-timed
-        # state anchor. Delayed subscription.updated notifications must not
-        # overwrite a plan or entitlement that was established by a newer payment.
-        "email_pending", "email_sending", "delivered", "subscription_renewed",
+        # A successful recurring renewal is also a provider-timed state anchor.
+        # Initial purchase/email-delivery records are deliberately excluded: they
+        # may have no provider timestamp and must not outrank later lifecycle events.
+        "subscription_renewed",
     }
     return (await db.execute(
         select(PaymentWebhookEvent)
@@ -6745,7 +6745,7 @@ async def paddle_webhook(request: Request, db: AsyncSession = Depends(get_async_
                 ).strip()
                 renewal_event = PaymentWebhookEvent(
                     event_id=event_id,
-                    status="delivered",
+                    status="subscription_renewed",
                     license_id=linked_license.id,
                     recipient_email=linked_subscription_event.recipient_email,
                     transaction_id=transaction_id,
