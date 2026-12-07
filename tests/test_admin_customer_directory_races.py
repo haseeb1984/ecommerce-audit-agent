@@ -148,7 +148,7 @@ def test_account_wide_customer_lifecycle_actions_stream_and_lock_in_bounded_batc
     assert "locked_rows.fetchmany(500)" in source
     assert ".order_by(SoftwareLicense.id.asc())" in source
     assert ".with_for_update()" in source
-    assert "db.add_all([" in source
+    assert "db.add_all(lifecycle_events)" in source
     assert '"license_count": license_count' in source
     assert "account_license_keys = set(" not in source
     assert "ids = set(" not in source
