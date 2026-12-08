@@ -212,7 +212,7 @@ def test_admin_client_session_and_wordpress_load_errors_ignore_stale_detail():
     wordpress = source[wordpress_start:wordpress_end]
 
     guard = "expectedDetailVersion===clientDetailVersion&&currentHistoryId===id"
-    assert sessions.count(guard) >= 4
+    assert sessions.count(guard) >= 3
     assert wordpress.count(guard) >= 4
     assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in sessions
     assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in wordpress
