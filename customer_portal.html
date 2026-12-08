@@ -2209,6 +2209,7 @@
     const urls = $("bulkUrls").value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
     if (!urls.length) { setStatus("bulkScanStatus", "Enter at least one website URL, one per line.", "error"); return; }
     if (urls.length > 1000) { setStatus("bulkScanStatus", "A single submission can contain at most 1,000 URLs.", "error"); return; }
+    const operationSessionVersion = accountSessionVersion;
     const button = $("submitBulkScans"); button.disabled = true;
     try {
       const batchSize=Number($("bulkBatchSize").value);
@@ -2230,6 +2231,7 @@
         })
       });
       const result = await response.json();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("bulkScanStatus",
         result.new_jobs + " new website scan job(s) queued in " + result.batch_count +
         " batch(es). Request ID: " + result.request_id +
@@ -2238,12 +2240,13 @@
       // Keep the key until the post-submit refresh completes. If refresh fails,
       // retrying the form must replay this accepted request rather than enqueue it again.
       await loadScanBatches();
+      if (operationSessionVersion !== accountSessionVersion) return;
       pendingBulkScanFingerprint="";
       pendingBulkScanRequestId="";
     } catch (error) {
-      setStatus("bulkScanStatus", error.message, "error");
+      if (operationSessionVersion === accountSessionVersion) setStatus("bulkScanStatus", error.message, "error");
     } finally {
-      button.disabled = !credential && !sessionToken;
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
     }
   }
   $("submitBulkScans").addEventListener("click", submitBulkScans);
