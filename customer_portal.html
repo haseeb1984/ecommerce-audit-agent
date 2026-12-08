@@ -1273,16 +1273,22 @@
         saveAgencyRole.title = "Updates grants that still use the previous agency role; custom workspace roles are preserved.";
         saveAgencyRole.addEventListener("click", async () => {
           if (agencyRole.value === item.role) return;
+          const operationSessionVersion = accountSessionVersion;
           saveAgencyRole.disabled = true;
           try {
             await api("/api/v1/account/agency/team/" + encodeURIComponent(item.id), {
               method:"PUT", headers:{"Content-Type":"application/json"},
               body:JSON.stringify({role:agencyRole.value})
             });
+            if (operationSessionVersion !== accountSessionVersion) return;
             await loadAgencyTeam();
+            if (operationSessionVersion !== accountSessionVersion) return;
             setStatus("agencyStatus", "Agency role updated for " + item.email + ". Custom workspace roles were preserved.", "success");
-          } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-          finally { saveAgencyRole.disabled = false; }
+          } catch (error) {
+            if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+          } finally {
+            if (operationSessionVersion === accountSessionVersion) saveAgencyRole.disabled = false;
+          }
         });
         accessEditor.append(agencyRoleLabel, agencyRole, saveAgencyRole);
         const accessLabel = document.createElement("label"); accessLabel.textContent = "Assigned client workspaces";
@@ -1306,6 +1312,7 @@
         const saveAccess = document.createElement("button"); saveAccess.type = "button";
         saveAccess.className = "secondary"; saveAccess.textContent = "Save workspace access";
         saveAccess.addEventListener("click", async () => {
+          const operationSessionVersion = accountSessionVersion;
           saveAccess.disabled = true;
           try {
             const selected = new Set(Array.from(accessSelect.selectedOptions).map(option => option.value));
@@ -1321,6 +1328,7 @@
               if (visibleWorkspaceIds.has(workspace.workspace_id) && !selected.has(workspace.workspace_id)) {
                 await api("/api/v1/account/agency/team/" + encodeURIComponent(item.id) +
                   "/workspaces/" + encodeURIComponent(workspace.workspace_id), {method:"DELETE"});
+                if (operationSessionVersion !== accountSessionVersion) return;
               }
             }
             for (const workspaceId of selected) {
@@ -1329,11 +1337,16 @@
                   method:"PUT", headers:{"Content-Type":"application/json"},
                   body:JSON.stringify({role:accessRole.value})
                 });
+              if (operationSessionVersion !== accountSessionVersion) return;
             }
             await loadAgencyTeam();
+            if (operationSessionVersion !== accountSessionVersion) return;
             setStatus("agencyStatus", "Workspace access updated for " + item.email + ".", "success");
-          } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-          finally { saveAccess.disabled = false; }
+          } catch (error) {
+            if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+          } finally {
+            if (operationSessionVersion === accountSessionVersion) saveAccess.disabled = false;
+          }
         });
         accessEditor.append(accessLabel, accessSelect, roleLabel, accessRole, saveAccess);
       }
@@ -1360,13 +1373,19 @@
         revoke.title = "Immediately revoke this member’s sessions and client workspace access.";
         revoke.addEventListener("click", async () => {
           if (!window.confirm("Revoke access for " + item.email + "? Their active sessions will be invalidated and client workspace grants removed.")) return;
+          const operationSessionVersion = accountSessionVersion;
           revoke.disabled = true;
           try {
             await api("/api/v1/account/agency/team/" + encodeURIComponent(item.id), {method:"DELETE"});
+            if (operationSessionVersion !== accountSessionVersion) return;
             await loadAgencyTeam();
+            if (operationSessionVersion !== accountSessionVersion) return;
             setStatus("agencyStatus", "Access revoked for " + item.email + ".", "success");
-          } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-          finally { revoke.disabled = false; }
+          } catch (error) {
+            if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+          } finally {
+            if (operationSessionVersion === accountSessionVersion) revoke.disabled = false;
+          }
         });
         actions.append(revoke);
       }
@@ -1386,6 +1405,7 @@
     }
   }
   async function inviteAgencyTeam() {
+    const operationSessionVersion = accountSessionVersion;
     const email = $("agencyTeamEmail").value.trim();
     const role = $("agencyTeamRole").value;
     if (!email) { setStatus("agencyStatus", "Enter a team member email address.", "error"); return; }
@@ -1398,13 +1418,19 @@
           workspace_ids:Array.from($("agencyTeamWorkspaces").selectedOptions).map(option => option.value).filter(Boolean)
         })
       });
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("agencyTeamEmail").value = "";
       await loadAgencyTeam();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("agencyStatus", "Invitation email sent to " + email + ".", "success");
-    } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-    finally { button.disabled = !credential && !sessionToken; }
+    } catch (error) {
+      if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+    } finally {
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
+    }
   }
   async function createAgencyClient() {
+    const operationSessionVersion = accountSessionVersion;
     const name = $("agencyClientName").value.trim();
     const reference = $("agencyClientReference").value.trim();
     if (!name) { setStatus("agencyStatus", "Enter a client or workspace name.", "error"); return; }
@@ -1415,13 +1441,17 @@
         method: "POST", headers: {"Content-Type":"application/json"},
         body: JSON.stringify({display_name: name, external_reference: reference || null})
       });
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("agencyClientName").value = "";
       $("agencyClientReference").value = "";
       await loadAgencyDashboard();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("agencyStatus", "Client workspace created.", "success");
     } catch (error) {
-      setStatus("agencyStatus", error.message, "error");
-    } finally { button.disabled = !credential && !sessionToken; }
+      if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+    } finally {
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
+    }
   }
   function renderUsageHistory(events) {
     const container = $("usageHistory");
