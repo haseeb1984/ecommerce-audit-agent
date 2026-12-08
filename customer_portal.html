@@ -799,50 +799,59 @@
       setStatus("brandingStatus", "Logo URL must be a valid HTTPS URL.", "error"); return;
     }
     const button = $("saveBranding"); button.disabled = true;
+    const operationSessionVersion = accountSessionVersion;
     try {
       const response = await api("/api/v1/account/branding", {
         method: "PUT", headers: {"Content-Type":"application/json"},
         body: JSON.stringify({brand_name: brandName, logo_url: logoUrl || null, primary_color: primaryColor})
       });
       const saved = await response.json();
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("brandName").value = saved.brand_name || brandName;
       $("brandLogoUrl").value = saved.logo_stored ? "" : (saved.logo_url || "");
       $("brandColor").value = saved.primary_color || primaryColor;
       await loadBranding();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("brandingStatus", "White-label branding saved and applied to this portal.", "success");
     } catch (error) {
-      setStatus("brandingStatus", error.message, "error");
-    } finally { button.disabled = !credential && !sessionToken; }
+      if (operationSessionVersion === accountSessionVersion) setStatus("brandingStatus", error.message, "error");
+    } finally { if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken; }
   }
   async function uploadBrandLogo() {
     const file = $("brandLogoFile").files && $("brandLogoFile").files[0];
     if (!file) { setStatus("brandingStatus", "Choose a PNG, JPEG, or WebP logo first.", "error"); return; }
     if (file.size > 5 * 1024 * 1024) { setStatus("brandingStatus", "Logo must be 5 MB or smaller.", "error"); return; }
     const button = $("uploadBrandLogo"); button.disabled = true;
+    const operationSessionVersion = accountSessionVersion;
     try {
       const response = await api("/api/v1/account/branding/logo", {
         method: "POST", headers: {"Content-Type": file.type}, body: file
       });
       await response.json();
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("brandLogoFile").value = "";
       $("brandLogoUrl").value = "";
       await loadBranding();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("brandingStatus", "Logo uploaded to private storage and applied.", "success");
     } catch (error) {
-      setStatus("brandingStatus", error.message, "error");
-    } finally { button.disabled = !credential && !sessionToken; }
+      if (operationSessionVersion === accountSessionVersion) setStatus("brandingStatus", error.message, "error");
+    } finally { if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken; }
   }
   async function removeBrandLogo() {
     const button = $("removeBrandLogo"); button.disabled = true;
+    const operationSessionVersion = accountSessionVersion;
     try {
       await api("/api/v1/account/branding/logo", {method: "DELETE"});
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("brandLogoFile").value = "";
       $("brandLogoUrl").value = "";
       await loadBranding();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("brandingStatus", "Logo removed.", "success");
     } catch (error) {
-      setStatus("brandingStatus", error.message, "error");
-    } finally { button.disabled = !credential && !sessionToken; }
+      if (operationSessionVersion === accountSessionVersion) setStatus("brandingStatus", error.message, "error");
+    } finally { if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken; }
   }
   async function loadAgencyUsage(append = false) {
     if (append && agencyUsageLoading) return;
