@@ -2205,7 +2205,7 @@
   }
 
   async function submitBulkScans() {
-    if (!credential) { setStatus("bulkScanStatus", "Connect your license, API key, or customer account first.", "error"); return; }
+    if (!credential && !sessionToken) { setStatus("bulkScanStatus", "Connect your license, API key, or customer account first.", "error"); return; }
     const urls = $("bulkUrls").value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
     if (!urls.length) { setStatus("bulkScanStatus", "Enter at least one website URL, one per line.", "error"); return; }
     if (urls.length > 1000) { setStatus("bulkScanStatus", "A single submission can contain at most 1,000 URLs.", "error"); return; }
@@ -2243,7 +2243,7 @@
     } catch (error) {
       setStatus("bulkScanStatus", error.message, "error");
     } finally {
-      button.disabled = !credential;
+      button.disabled = !credential && !sessionToken;
     }
   }
   $("submitBulkScans").addEventListener("click", submitBulkScans);
