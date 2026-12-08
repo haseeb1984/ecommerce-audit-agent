@@ -198,3 +198,23 @@ def test_admin_logout_invalidates_primary_client_directory_requests():
 async def test_admin_customer_directory_rejects_unbounded_candidate_offset(client):
     response = await client.get("/api/v1/admin/customers?offset=10001")
     assert response.status_code == 422
+
+
+
+def test_admin_client_session_and_wordpress_load_errors_ignore_stale_detail():
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
+
+    sessions_start = source.index("async function loadClientSessions")
+    sessions_end = source.index("async function revokeClientSessions", sessions_start)
+    sessions = source[sessions_start:sessions_end]
+    wordpress_start = source.index("async function loadClientWordPressLinks")
+    wordpress_end = source.index("async function adminDisconnectWordPressSite", wordpress_start)
+    wordpress = source[wordpress_start:wordpress_end]
+
+    guard = "expectedDetailVersion===clientDetailVersion&&currentHistoryId===id"
+    assert sessions.count(guard) >= 4
+    assert wordpress.count(guard) >= 4
+    assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in sessions
+    assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in wordpress
+    assert "more.disabled=false;status(error.message" not in sessions
+    assert "more.disabled=false;status(error.message" not in wordpress
