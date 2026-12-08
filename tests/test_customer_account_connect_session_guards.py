@@ -168,3 +168,19 @@ def test_branding_mutations_do_not_update_a_different_account_after_switch():
         assert "const operationSessionVersion = accountSessionVersion;" in handler
         assert "operationSessionVersion !== accountSessionVersion" in handler
         assert "operationSessionVersion === accountSessionVersion" in handler
+
+
+def test_agency_dashboard_rechecks_session_after_team_refresh():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadAgencyDashboard(")
+    end = source.index("async function refreshWebsiteStatus(", start)
+    loader = source[start:end]
+
+    team_refresh = loader.index("await loadAgencyTeam();")
+    session_guard = loader.index(
+        "if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;",
+        team_refresh,
+    )
+    render_clients = loader.index('const container = $("agencyClients");', team_refresh)
+
+    assert team_refresh < session_guard < render_clients
