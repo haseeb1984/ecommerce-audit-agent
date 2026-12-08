@@ -2131,6 +2131,7 @@
               if (operationSessionVersion !== accountSessionVersion) return;
               setStatus("bulkScanStatus", "Cancellation request recorded. In-progress jobs may finish before the batch settles.", "success");
               await loadScanBatches();
+              if (operationSessionVersion !== accountSessionVersion) return;
               if ($("scanBatchDetail").childElementCount) await loadScanBatchDetail(batch.id);
             } catch (error) {
               if (operationSessionVersion === accountSessionVersion) {
