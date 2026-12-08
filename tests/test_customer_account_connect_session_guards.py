@@ -193,7 +193,10 @@ def test_bulk_scan_submission_accepts_passwordless_customer_sessions():
     handler = source[start:end]
 
     assert "if (!credential && !sessionToken)" in handler
-    assert "button.disabled = !credential && !sessionToken;" in handler
+    assert "const operationSessionVersion = accountSessionVersion;" in handler
+    assert "if (operationSessionVersion !== accountSessionVersion) return;" in handler
+    assert "if (operationSessionVersion === accountSessionVersion) setStatus(\"bulkScanStatus\", error.message, \"error\");" in handler
+    assert "if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;" in handler
 
 
 def test_passwordless_customer_sessions_can_generate_wordpress_link_codes():
