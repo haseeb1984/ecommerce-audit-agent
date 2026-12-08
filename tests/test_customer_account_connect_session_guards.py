@@ -217,3 +217,26 @@ def test_passwordless_customer_sessions_can_run_comprehensive_audits():
 
     assert 'if (!credential && !sessionToken)' in handler
     assert 'api("/api/v1/comprehensive-audit?' in handler
+
+
+def test_agency_team_mutations_stop_after_customer_account_switch():
+    source = PORTAL.read_text(encoding="utf-8")
+    team_start = source.index("async function loadAgencyTeam(")
+    invite_start = source.index("async function inviteAgencyTeam(", team_start)
+    team_loader = source[team_start:invite_start]
+
+    assert team_loader.count("const operationSessionVersion = accountSessionVersion;") == 3
+    assert team_loader.count("if (operationSessionVersion !== accountSessionVersion) return;") >= 6
+    assert 'if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");' in team_loader
+    assert "if (operationSessionVersion === accountSessionVersion) saveAccess.disabled = false;" in team_loader
+
+    create_start = source.index("async function createAgencyClient(", invite_start)
+    usage_start = source.index("function renderUsageHistory(", create_start)
+    invite_handler = source[invite_start:create_start]
+    create_handler = source[create_start:usage_start]
+
+    for handler in (invite_handler, create_handler):
+        assert "const operationSessionVersion = accountSessionVersion;" in handler
+        assert "if (operationSessionVersion !== accountSessionVersion) return;" in handler
+        assert "if (operationSessionVersion === accountSessionVersion) setStatus(\"agencyStatus\", error.message, \"error\");" in handler
+        assert "if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;" in handler
