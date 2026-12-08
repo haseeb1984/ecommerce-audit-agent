@@ -240,3 +240,19 @@ def test_agency_team_mutations_stop_after_customer_account_switch():
         assert "if (operationSessionVersion !== accountSessionVersion) return;" in handler
         assert "if (operationSessionVersion === accountSessionVersion) setStatus(\"agencyStatus\", error.message, \"error\");" in handler
         assert "if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;" in handler
+
+
+def test_agency_dashboard_stops_between_requests_after_account_switch():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadAgencyDashboard(")
+    end = source.index("async function refreshWebsiteStatus(", start)
+    loader = source[start:end]
+
+    provision = loader.index('const provision = await api("/api/v1/account/agency"')
+    first_guard = loader.index("if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;", provision)
+    provision_json = loader.index("const agency = await provision.json();", first_guard)
+    second_guard = loader.index("if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;", provision_json)
+    clients_request = loader.index('const response = await api("/api/v1/account/agency/clients?', second_guard)
+    third_guard = loader.index("if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;", clients_request)
+
+    assert provision < first_guard < provision_json < second_guard < clients_request < third_guard
