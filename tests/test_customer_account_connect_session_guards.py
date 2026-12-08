@@ -194,3 +194,23 @@ def test_bulk_scan_submission_accepts_passwordless_customer_sessions():
 
     assert "if (!credential && !sessionToken)" in handler
     assert "button.disabled = !credential && !sessionToken;" in handler
+
+
+def test_passwordless_customer_sessions_can_generate_wordpress_link_codes():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index('$("generateWordPressLinkCode").addEventListener')
+    end = source.index('$("copyWordPressLinkCode").addEventListener', start)
+    handler = source[start:end]
+
+    assert "if (!credential && !sessionToken)" in handler
+    assert "button.disabled = !credential && !sessionToken;" in handler
+
+
+def test_passwordless_customer_sessions_can_run_comprehensive_audits():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index('$("auditForm").addEventListener')
+    end = source.index('})();', start)
+    handler = source[start:end]
+
+    assert 'if (!credential && !sessionToken)' in handler
+    assert 'api("/api/v1/comprehensive-audit?' in handler
