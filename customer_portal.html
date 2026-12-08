@@ -1661,7 +1661,7 @@
   async function loadEvidencePage() {
     const requestSessionVersion = accountSessionVersion;
     if (activeEvidenceReportId === null) return;
-    if (evidenceLoading && evidenceLoadingSessionVersion === requestSessionVersion) return;
+    // New report selections supersede pending requests, even within the same account.
     const requestVersion = ++evidenceRequestVersion;
     const requestReportId = activeEvidenceReportId;
     const requestKind = evidenceKind;
