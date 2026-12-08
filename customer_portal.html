@@ -1914,6 +1914,7 @@
       const view = document.createElement("button"); view.type = "button";
       view.className = "secondary"; view.textContent = "Site scan history";
       view.addEventListener("click", async () => {
+        const operationSessionVersion = accountSessionVersion;
         view.disabled = true;
         const panel = $("scanBatchDetail");
         panel.replaceChildren();
@@ -1927,14 +1928,16 @@
         let historyHasMore = true;
         let historyLoading = false;
         const loadHistoryPage = async () => {
-          if (historyLoading || !historyHasMore) return;
+          if (historyLoading || !historyHasMore || operationSessionVersion !== accountSessionVersion) return;
           historyLoading = true;
           moreHistory.disabled = true;
           try {
             const response = await api("/api/v1/websites/" + encodeURIComponent(site.id) +
               "?limit=" + pageSize + "&offset=" + historyOffset);
+            if (operationSessionVersion !== accountSessionVersion) return;
             if (!response.ok) throw new Error("Website scan history could not be loaded.");
             const detailData = await response.json();
+            if (operationSessionVersion !== accountSessionVersion) return;
             const jobs = Array.isArray(detailData.scan_history) ? detailData.scan_history : [];
             if (!historyOffset && !jobs.length) {
               const empty = document.createElement("p"); empty.className = "muted";
@@ -1951,11 +1954,13 @@
             historyHasMore = Boolean(detailData.history_page && detailData.history_page.has_more);
             moreHistory.hidden = !historyHasMore;
           } catch (error) {
-            setStatus("connectStatus", error.message || "Website scan history could not be loaded.", "error");
+            if (operationSessionVersion === accountSessionVersion) setStatus("connectStatus", error.message || "Website scan history could not be loaded.", "error");
           } finally {
-            historyLoading = false;
-            moreHistory.disabled = false;
-            view.disabled = false;
+            if (operationSessionVersion === accountSessionVersion) {
+              historyLoading = false;
+              moreHistory.disabled = false;
+              view.disabled = false;
+            }
           }
         };
         const moreHistory = document.createElement("button");
@@ -1966,7 +1971,7 @@
         moreHistory.addEventListener("click", loadHistoryPage);
         panel.append(moreHistory);
         await loadHistoryPage();
-        panel.scrollIntoView({behavior:"smooth", block:"nearest"});
+        if (operationSessionVersion === accountSessionVersion) panel.scrollIntoView({behavior:"smooth", block:"nearest"});
       });
       const label = document.createElement("input");
       label.type = "text";
@@ -1978,6 +1983,7 @@
       save.className = "secondary";
       save.textContent = "Save label";
       save.addEventListener("click", async () => {
+        const operationSessionVersion = accountSessionVersion;
         save.disabled = true;
         try {
           const result = await api("/api/v1/websites/" + encodeURIComponent(site.id), {
@@ -1985,17 +1991,19 @@
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({label: label.value})
           });
+          if (operationSessionVersion !== accountSessionVersion) return;
           if (!result.ok) {
             let message = "Website label update failed.";
             try { const body = await result.json(); if (typeof body.detail === "string") message = body.detail; } catch (_) {}
             throw new Error(message);
           }
+          if (operationSessionVersion !== accountSessionVersion) return;
           setStatus("connectStatus", "Website label saved.", "success");
           await loadWebsites();
         } catch (error) {
-          setStatus("connectStatus", error.message || "Website label update failed.", "error");
+          if (operationSessionVersion === accountSessionVersion) setStatus("connectStatus", error.message || "Website label update failed.", "error");
         } finally {
-          save.disabled = false;
+          if (operationSessionVersion === accountSessionVersion) save.disabled = false;
         }
       });
       const archive = document.createElement("button");
@@ -2006,21 +2014,26 @@
         const isArchived = site.status === "archived";
         if (isArchived && !window.confirm("Reactivate this website in your inventory? Existing scan history will be preserved.")) return;
         if (!isArchived && !window.confirm("Archive this website from your inventory? Existing scan history will be preserved.")) return;
+        const operationSessionVersion = accountSessionVersion;
         archive.disabled = true;
         try {
           const result = isArchived
             ? await api("/api/v1/websites/" + encodeURIComponent(site.id) + "/reactivate", {method: "POST"})
             : await api("/api/v1/websites/" + encodeURIComponent(site.id), {method: "DELETE"});
+          if (operationSessionVersion !== accountSessionVersion) return;
           if (!result.ok) {
             let message = isArchived ? "Website reactivation failed." : "Website archive failed.";
             try { const body = await result.json(); if (typeof body.detail === "string") message = body.detail; } catch (_) {}
             throw new Error(message);
           }
+          if (operationSessionVersion !== accountSessionVersion) return;
           setStatus("connectStatus", isArchived ? "Website reactivated." : "Website archived. Existing scan history is preserved.", "success");
           await loadWebsites();
         } catch (error) {
-          setStatus("connectStatus", error.message || (site.status === "archived" ? "Website reactivation failed." : "Website archive failed."), "error");
-          archive.disabled = false;
+          if (operationSessionVersion === accountSessionVersion) {
+            setStatus("connectStatus", error.message || (site.status === "archived" ? "Website reactivation failed." : "Website archive failed."), "error");
+            archive.disabled = false;
+          }
         }
       });
       card.append(label, view, save, archive);
