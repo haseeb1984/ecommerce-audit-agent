@@ -1446,8 +1446,11 @@
     container.append(note);
   }
   async function loadUsage() {
+    const requestSessionVersion = accountSessionVersion;
     const response = await api("/api/v1/account/usage");
+    if (requestSessionVersion !== accountSessionVersion) return null;
     const usage = await response.json();
+    if (requestSessionVersion !== accountSessionVersion) return null;
     renderUsageHistory(usage.history);
     const used = Math.max(0, Number(usage.used) || 0);
     const pending = Math.max(0, Number(usage.in_progress) || 0);
