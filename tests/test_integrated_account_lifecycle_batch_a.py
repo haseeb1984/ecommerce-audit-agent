@@ -233,9 +233,10 @@ def test_customer_portal_keeps_passwordless_session_actions_enabled():
     logout_all = portal[portal.index('$("logoutAllSessions").addEventListener("click"'):portal.index('$("disconnectAccount").addEventListener("click"')]
     assert 'if (!sessionToken) { setStatus("loginStatus", "Sign in with your customer email to manage device sessions."' in logout_all
     assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !sessionToken;' in logout_all
-    # WordPress identity-link challenge generation remains license/API-key credential gated.
+    # WordPress identity-link challenge generation accepts verified bearer sessions.
     wordpress_link = portal[portal.index('$("generateWordPressLinkCode").addEventListener("click"'):portal.index('$("copyWordPressLinkCode").addEventListener("click"')]
-    assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !credential;' in wordpress_link
+    assert 'if (!credential && !sessionToken)' in wordpress_link
+    assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;' in wordpress_link
 
 
 
