@@ -112,7 +112,8 @@ def test_customer_portal_keeps_passwordless_session_actions_enabled():
     assert 'if (!sessionToken) { setStatus("loginStatus", "Sign in with your customer email to manage device sessions."' in logout_all
     assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !sessionToken;' in logout_all
     wordpress_link = portal[portal.index('$("generateWordPressLinkCode").addEventListener("click"'):portal.index('$("copyWordPressLinkCode").addEventListener("click"')]
-    assert 'finally {\n      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential;' in wordpress_link
+    assert 'if (!credential && !sessionToken)' in wordpress_link
+    assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;' in wordpress_link
 
 
 def test_customer_portal_profile_update_accepts_verified_bearer_sessions():
