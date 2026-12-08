@@ -152,3 +152,19 @@ def test_usage_load_ignores_response_from_previous_account_session():
     assert loader.count("requestSessionVersion !== accountSessionVersion") == 2
     assert loader.index("requestSessionVersion !== accountSessionVersion") < loader.index("renderUsageHistory(usage.history)")
     assert loader.rindex("requestSessionVersion !== accountSessionVersion") < loader.index('$("usageSummary").textContent')
+
+
+
+def test_branding_mutations_do_not_update_a_different_account_after_switch():
+    source = PORTAL.read_text(encoding="utf-8")
+    for name, end in [
+        ("async function saveBranding()", "async function uploadBrandLogo()"),
+        ("async function uploadBrandLogo()", "async function removeBrandLogo()"),
+        ("async function removeBrandLogo()", "async function loadAgencyUsage("),
+    ]:
+        start = source.index(name)
+        finish = source.index(end, start + len(name))
+        handler = source[start:finish]
+        assert "const operationSessionVersion = accountSessionVersion;" in handler
+        assert "operationSessionVersion !== accountSessionVersion" in handler
+        assert "operationSessionVersion === accountSessionVersion" in handler
