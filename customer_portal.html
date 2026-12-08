@@ -2587,7 +2587,7 @@
   });
 
   $("generateWordPressLinkCode").addEventListener("click", async () => {
-    if (!credential) { setStatus("wordpressLinkCodeStatus", "Connect your customer account first.", "error"); return; }
+    if (!credential && !sessionToken) { setStatus("wordpressLinkCodeStatus", "Connect your customer account first.", "error"); return; }
     const operationSessionVersion = accountSessionVersion;
     const button = $("generateWordPressLinkCode"); button.disabled = true;
     try {
@@ -2602,7 +2602,7 @@
     } catch (error) {
       if (operationSessionVersion === accountSessionVersion) setStatus("wordpressLinkCodeStatus", error.message, "error");
     } finally {
-      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential;
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
     }
   });
   $("copyWordPressLinkCode").addEventListener("click", async () => {
@@ -2714,7 +2714,7 @@
   });
   $("auditForm").addEventListener("submit", async event => {
     event.preventDefault();
-    if (!credential) { setStatus("auditStatus", "Connect your license or API key first.", "error"); return; }
+    if (!credential && !sessionToken) { setStatus("auditStatus", "Connect your license, API key, or customer account first.", "error"); return; }
     const auditSessionVersion = accountSessionVersion;
     const button = $("runAudit"); button.disabled = true; setStatus("auditStatus", "Audit running. Please wait for the report response.");
     try {
