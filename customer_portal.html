@@ -915,8 +915,11 @@
     moreClientsButton.hidden = true;
     try {
     const provision = await api("/api/v1/account/agency", {method: "POST"});
+    if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     const agency = await provision.json();
+    if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     const response = await api("/api/v1/account/agency/clients?limit=100&offset=" + agencyClientOffset);
+    if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     const data = await response.json();
     if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     await loadAgencyUsage();
