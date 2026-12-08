@@ -139,3 +139,16 @@ def test_branding_and_logo_load_ignore_previous_account_session():
     assert loader.index("requestSessionVersion !== accountSessionVersion") < loader.index('$("brandName").value')
     assert loader.index("await api(\"/api/v1/account/branding/logo\")") < loader.rindex("requestSessionVersion !== accountSessionVersion")
     assert loader.rindex("requestSessionVersion !== accountSessionVersion") < loader.index("URL.createObjectURL(logoBlob)")
+
+
+
+def test_usage_load_ignores_response_from_previous_account_session():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadUsage()")
+    end = source.index("let activityRows", start)
+    loader = source[start:end]
+
+    assert "const requestSessionVersion = accountSessionVersion;" in loader
+    assert loader.count("requestSessionVersion !== accountSessionVersion") == 2
+    assert loader.index("requestSessionVersion !== accountSessionVersion") < loader.index("renderUsageHistory(usage.history)")
+    assert loader.rindex("requestSessionVersion !== accountSessionVersion") < loader.index('$("usageSummary").textContent')
