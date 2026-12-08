@@ -185,6 +185,8 @@
   let reportsTotal = 0;
   const reportPageSize = 50;
   let reportsLoading = false;
+  let reportsLoadingSessionVersion = -1;
+  let reportsRequestVersion = 0;
   let activeEvidenceReportId = null;
   let evidenceKind = "findings";
   let evidenceOffset = 0;
@@ -1528,8 +1530,12 @@
   }
 
   async function loadReports({reset = true} = {}) {
-    if (reportsLoading) return;
+    const requestSessionVersion = accountSessionVersion;
+    // A pending request from another account must not block this account's report list.
+    if (reportsLoading && reportsLoadingSessionVersion === requestSessionVersion) return;
+    const requestVersion = ++reportsRequestVersion;
     reportsLoading = true;
+    reportsLoadingSessionVersion = requestSessionVersion;
     const moreButton = $("loadMoreReports");
     moreButton.disabled = true;
     try {
@@ -1538,6 +1544,7 @@
       const params = new URLSearchParams({limit: String(reportPageSize), offset: String(offset), domain});
       const response = await api("/api/v1/reports?" + params.toString());
       const data = await response.json();
+      if (requestVersion !== reportsRequestVersion || requestSessionVersion !== accountSessionVersion) return;
       const page = Array.isArray(data.reports) ? data.reports : [];
       loadedReports = reset ? page : [...loadedReports, ...page];
       reportsTotal = Math.max(0, Number(data.total) || 0);
@@ -1547,11 +1554,16 @@
       moreButton.hidden = loadedReports.length >= reportsTotal;
       renderReports();
     } catch (error) {
-      $("reportPaginationStatus").textContent = "Unable to load saved reports. " + error.message;
-      moreButton.hidden = loadedReports.length >= reportsTotal;
+      if (requestVersion === reportsRequestVersion && requestSessionVersion === accountSessionVersion) {
+        $("reportPaginationStatus").textContent = "Unable to load saved reports. " + error.message;
+        moreButton.hidden = loadedReports.length >= reportsTotal;
+      }
     } finally {
-      reportsLoading = false;
-      moreButton.disabled = false;
+      if (requestVersion === reportsRequestVersion) {
+        reportsLoading = false;
+        reportsLoadingSessionVersion = -1;
+        moreButton.disabled = false;
+      }
     }
   }
   function renderReports() {
@@ -2262,6 +2274,9 @@
     deviceNote.className = "muted";
     deviceNote.textContent = "Connect with email sign-in to view active devices.";
     $("deviceSessions").append(deviceNote);
+    reportsRequestVersion += 1;
+    reportsLoading = false;
+    reportsLoadingSessionVersion = -1;
     loadedReports = [];
     reportsTotal = 0;
     activeEvidenceReportId = null;
@@ -2276,6 +2291,7 @@
     message.textContent = "Connect to load reports for this credential.";
     $("reports").append(message);
     $("loadMoreReports").hidden = true;
+    $("loadMoreReports").disabled = true;
     $("profileName").value = ""; $("profileTier").value = "—"; applyBranding(null); $("brandingPanel").hidden = true; $("brandName").value = ""; $("brandLogoUrl").value = ""; $("brandColor").value = "#155a8a"; setStatus("brandingStatus", "Connect your account to load white-label settings."); $("newAccountEmail").value = ""; $("emailChangeCode").value = ""; emailChangeChallengeId = ""; $("verifyEmailChange").disabled = true; $("requestEmailChange").disabled = true; setStatus("emailChangeStatus", "Sign in with email to change your account address."); $("profileMeta").textContent = "Connect your account to view profile details."; setStatus("profileStatus", "Account connection required.");
     $("usageSummary").textContent = "Connect your license to load monthly usage.";
     renderUsageHistory([]);
