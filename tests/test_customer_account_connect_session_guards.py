@@ -114,3 +114,28 @@ def test_selecting_another_report_supersedes_pending_evidence_request():
     assert "activeEvidenceReportId = item.id;" in opener
     assert "await loadEvidencePage();" in opener
     assert "requestVersion !== evidenceRequestVersion" in loader
+
+
+def test_profile_load_ignores_response_from_previous_account_session():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadProfile()")
+    end = source.index("async function loadBranding()", start)
+    loader = source[start:end]
+
+    assert "const requestSessionVersion = accountSessionVersion;" in loader
+    assert loader.count("requestSessionVersion !== accountSessionVersion") == 2
+    assert loader.index("requestSessionVersion !== accountSessionVersion") < loader.index('$("profileName").value')
+    assert loader.rindex("requestSessionVersion !== accountSessionVersion") < loader.index('$("profileMeta").textContent')
+
+
+def test_branding_and_logo_load_ignore_previous_account_session():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadBranding()")
+    end = source.index("async function saveBranding()", start)
+    loader = source[start:end]
+
+    assert "const requestSessionVersion = accountSessionVersion;" in loader
+    assert loader.count("requestSessionVersion !== accountSessionVersion") == 4
+    assert loader.index("requestSessionVersion !== accountSessionVersion") < loader.index('$("brandName").value')
+    assert loader.index("await api(\"/api/v1/account/branding/logo\")") < loader.rindex("requestSessionVersion !== accountSessionVersion")
+    assert loader.rindex("requestSessionVersion !== accountSessionVersion") < loader.index("URL.createObjectURL(logoBlob)")
