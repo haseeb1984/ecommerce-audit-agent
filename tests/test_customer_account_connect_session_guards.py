@@ -256,3 +256,27 @@ def test_agency_dashboard_stops_between_requests_after_account_switch():
     third_guard = loader.index("if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;", clients_request)
 
     assert provision < first_guard < provision_json < second_guard < clients_request < third_guard
+
+
+def test_agency_client_actions_are_scoped_to_the_originating_session():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadAgencyDashboard(")
+    end = source.index("async function loadAgencyClientAuditResults(", start)
+    dashboard = source[start:end]
+
+    assert dashboard.count("const operationSessionVersion = accountSessionVersion;") >= 4
+    assert dashboard.count("if (operationSessionVersion !== accountSessionVersion) return;") >= 8
+    assert 'if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");' in dashboard
+
+
+def test_website_inventory_actions_do_not_write_into_a_new_account_view():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadWebsites(")
+    end = source.index("const scanBatchPageSize", start)
+    loader = source[start:end]
+
+    assert loader.count("const operationSessionVersion = accountSessionVersion;") == 3
+    assert "if (operationSessionVersion !== accountSessionVersion) return;" in loader
+    assert "if (operationSessionVersion === accountSessionVersion) setStatus(\"connectStatus\", error.message || \"Website label update failed.\", \"error\");" in loader
+    assert "if (operationSessionVersion === accountSessionVersion) archive.disabled = false;" not in loader
+    assert "if (operationSessionVersion === accountSessionVersion) moreHistory.disabled = false;" in loader
