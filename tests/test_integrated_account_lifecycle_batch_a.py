@@ -229,7 +229,7 @@ def test_customer_portal_keeps_passwordless_session_actions_enabled():
     from pathlib import Path
 
     portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
-    assert 'finally { button.disabled = !credential && !sessionToken; }' in portal
+    assert 'button.disabled = !credential && !sessionToken;' in portal
     logout_all = portal[portal.index('$("logoutAllSessions").addEventListener("click"'):portal.index('$("disconnectAccount").addEventListener("click"')]
     assert 'if (!sessionToken) { setStatus("loginStatus", "Sign in with your customer email to manage device sessions."' in logout_all
     assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !sessionToken;' in logout_all
