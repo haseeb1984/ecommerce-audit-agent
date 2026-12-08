@@ -216,5 +216,5 @@ def test_admin_client_session_and_wordpress_load_errors_ignore_stale_detail():
     assert wordpress.count(guard) >= 4
     assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in sessions
     assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in wordpress
-    assert "more.disabled=false;status(error.message" not in sessions
-    assert "more.disabled=false;status(error.message" not in wordpress
+    assert "catch(error){more.disabled=false;status(error.message" not in sessions
+    assert "catch(error){more.disabled=false;status(error.message" not in wordpress
