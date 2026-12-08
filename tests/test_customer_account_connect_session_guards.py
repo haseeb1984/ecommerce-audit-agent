@@ -98,3 +98,19 @@ def test_closing_evidence_panel_invalidates_pending_request():
     assert "evidenceRequestVersion += 1;" in handler
     assert "evidenceLoading = false;" in handler
     assert "activeEvidenceReportId = null;" in handler
+
+
+def test_selecting_another_report_supersedes_pending_evidence_request():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadEvidencePage()")
+    end = source.index('$("previousEvidencePage").addEventListener', start)
+    loader = source[start:end]
+    open_start = source.index("const openEvidence = async (kind) =>")
+    open_end = source.index("const evidence =", open_start)
+    opener = source[open_start:open_end]
+
+    assert "const requestVersion = ++evidenceRequestVersion;" in loader
+    assert "evidenceLoading && evidenceLoadingSessionVersion" not in loader
+    assert "activeEvidenceReportId = item.id;" in opener
+    assert "await loadEvidencePage();" in opener
+    assert "requestVersion !== evidenceRequestVersion" in loader
