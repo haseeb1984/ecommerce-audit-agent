@@ -193,6 +193,8 @@
   let evidenceTotal = 0;
   const evidencePageSize = 20;
   let evidenceLoading = false;
+  let evidenceLoadingSessionVersion = -1;
+  let evidenceRequestVersion = 0;
   let apiKeyRows = [];
   let apiKeyLimit = 10;
   let apiKeyCreationAllowed = false;
@@ -1657,8 +1659,15 @@
     }
   }
   async function loadEvidencePage() {
-    if (evidenceLoading || activeEvidenceReportId === null) return;
+    const requestSessionVersion = accountSessionVersion;
+    if (activeEvidenceReportId === null) return;
+    if (evidenceLoading && evidenceLoadingSessionVersion === requestSessionVersion) return;
+    const requestVersion = ++evidenceRequestVersion;
+    const requestReportId = activeEvidenceReportId;
+    const requestKind = evidenceKind;
+    const requestOffset = evidenceOffset;
     evidenceLoading = true;
+    evidenceLoadingSessionVersion = requestSessionVersion;
     const previous = $("previousEvidencePage");
     const next = $("nextEvidencePage");
     previous.disabled = true; next.disabled = true;
@@ -1666,9 +1675,11 @@
     const loading = document.createElement("p"); loading.className = "muted"; loading.textContent = "Loading saved evidence…";
     $("savedEvidenceItems").append(loading);
     try {
-      const response = await api("/api/v1/reports/" + encodeURIComponent(activeEvidenceReportId) +
-        "/evidence?kind=" + encodeURIComponent(evidenceKind) + "&limit=" + evidencePageSize + "&offset=" + evidenceOffset);
+      const response = await api("/api/v1/reports/" + encodeURIComponent(requestReportId) +
+        "/evidence?kind=" + encodeURIComponent(requestKind) + "&limit=" + evidencePageSize + "&offset=" + requestOffset);
       const data = await response.json();
+      if (requestVersion !== evidenceRequestVersion || requestSessionVersion !== accountSessionVersion ||
+          activeEvidenceReportId !== requestReportId || evidenceKind !== requestKind) return;
       const items = Array.isArray(data.items) ? data.items : [];
       evidenceTotal = Math.max(0, Number(data.total) || 0);
       evidenceOffset = Math.max(0, Number(data.offset) || 0);
@@ -1719,14 +1730,20 @@
       previous.disabled = evidenceOffset <= 0;
       next.disabled = evidenceOffset + items.length >= evidenceTotal || items.length === 0;
     } catch (error) {
-      $("savedEvidenceItems").replaceChildren();
-      const failure = document.createElement("p"); failure.className = "error"; failure.textContent = error.message;
-      $("savedEvidenceItems").append(failure);
-      $("savedEvidenceSummary").textContent = "Unable to load this evidence page.";
+      if (requestVersion === evidenceRequestVersion && requestSessionVersion === accountSessionVersion &&
+          activeEvidenceReportId === requestReportId) {
+        $("savedEvidenceItems").replaceChildren();
+        const failure = document.createElement("p"); failure.className = "error"; failure.textContent = error.message;
+        $("savedEvidenceItems").append(failure);
+        $("savedEvidenceSummary").textContent = "Unable to load this evidence page.";
+      }
     } finally {
-      evidenceLoading = false;
-      previous.disabled = evidenceLoading || evidenceOffset <= 0;
-      next.disabled = evidenceLoading || evidenceOffset + evidencePageSize >= evidenceTotal;
+      if (requestVersion === evidenceRequestVersion) {
+        evidenceLoading = false;
+        evidenceLoadingSessionVersion = -1;
+        previous.disabled = evidenceOffset <= 0;
+        next.disabled = evidenceOffset + evidencePageSize >= evidenceTotal;
+      }
     }
   }
   $("previousEvidencePage").addEventListener("click", async () => {
@@ -1740,6 +1757,10 @@
     await loadEvidencePage();
   });
   $("closeEvidence").addEventListener("click", () => {
+    evidenceRequestVersion += 1;
+    evidenceLoading = false;
+    evidenceLoadingSessionVersion = -1;
+    activeEvidenceReportId = null;
     $("savedEvidence").hidden = true;
     $("agencyAuditWorkspaceField").hidden = true;
     $("agencyAuditWorkspace").replaceChildren(Object.assign(document.createElement("option"), {value:"", textContent:"Personal account (not assigned to a client)"}));
@@ -2279,7 +2300,12 @@
     reportsLoadingSessionVersion = -1;
     loadedReports = [];
     reportsTotal = 0;
+    evidenceRequestVersion += 1;
+    evidenceLoading = false;
+    evidenceLoadingSessionVersion = -1;
     activeEvidenceReportId = null;
+    evidenceOffset = 0;
+    evidenceTotal = 0;
     $("savedEvidence").hidden = true;
     $("savedEvidenceItems").replaceChildren();
     $("reportCount").textContent = "0 / 0";
