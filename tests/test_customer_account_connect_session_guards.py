@@ -67,3 +67,34 @@ def test_obsolete_report_request_cannot_clear_new_account_loading_state():
     assert "if (requestVersion === reportsRequestVersion)" in finally_block
     assert "reportsLoading = false;" in finally_block
     assert "reportsLoadingSessionVersion = -1;" in finally_block
+
+
+def test_saved_evidence_request_is_invalidated_on_account_switch():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadEvidencePage()")
+    end = source.index('$("previousEvidencePage").addEventListener', start)
+    loader = source[start:end]
+    clear_start = source.index("function clearAccountView()")
+    clear_end = source.index('  $("requestLoginCode").addEventListener', clear_start)
+    clear = source[clear_start:clear_end]
+
+    assert "const requestSessionVersion = accountSessionVersion;" in loader
+    assert "const requestVersion = ++evidenceRequestVersion;" in loader
+    assert "const requestReportId = activeEvidenceReportId;" in loader
+    assert "requestSessionVersion !== accountSessionVersion" in loader
+    assert "activeEvidenceReportId !== requestReportId" in loader
+    assert "if (requestVersion === evidenceRequestVersion)" in loader
+    assert "evidenceRequestVersion += 1;" in clear
+    assert "evidenceLoading = false;" in clear
+    assert "evidenceLoadingSessionVersion = -1;" in clear
+
+
+def test_closing_evidence_panel_invalidates_pending_request():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index('$("closeEvidence").addEventListener')
+    end = source.index('$("applyReportFilter").addEventListener', start)
+    handler = source[start:end]
+
+    assert "evidenceRequestVersion += 1;" in handler
+    assert "evidenceLoading = false;" in handler
+    assert "activeEvidenceReportId = null;" in handler
