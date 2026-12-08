@@ -279,3 +279,16 @@ def test_website_inventory_actions_do_not_write_into_a_new_account_view():
     assert "if (operationSessionVersion !== accountSessionVersion) return;" in loader
     assert "if (operationSessionVersion === accountSessionVersion) setStatus(\"connectStatus\", error.message || \"Website label update failed.\", \"error\");" in loader
     assert "if (operationSessionVersion === accountSessionVersion) moreHistory.disabled = false;" in loader
+
+
+def test_bulk_scan_cancellation_does_not_refresh_old_batch_in_new_account():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadScanBatches(")
+    end = source.index("async function loadScanBatchDetail(", start)
+    loader = source[start:end]
+
+    refresh = loader.index("await loadScanBatches();")
+    session_guard = loader.index("if (operationSessionVersion !== accountSessionVersion) return;", refresh)
+    detail_refresh = loader.index("await loadScanBatchDetail(batch.id);", session_guard)
+
+    assert refresh < session_guard < detail_refresh
