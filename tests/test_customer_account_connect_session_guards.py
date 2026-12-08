@@ -35,3 +35,35 @@ def test_final_connection_ui_mutations_require_current_session():
     assert "if (attemptSessionVersion !== accountSessionVersion) return;\n      const unavailable =" in handler
     assert "if (attemptSessionVersion !== accountSessionVersion) return;\n      clearAccountView();" in handler
     assert 'if (attemptSessionVersion === accountSessionVersion) $("connect").disabled = false;' in handler
+
+
+def test_report_list_request_is_invalidated_and_released_on_account_switch():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadReports({reset = true} = {})")
+    end = source.index("function renderReports()", start)
+    loader = source[start:end]
+    clear_start = source.index("function clearAccountView()")
+    clear_end = source.index('  $("requestLoginCode").addEventListener', clear_start)
+    clear = source[clear_start:clear_end]
+
+    assert "const requestSessionVersion = accountSessionVersion;" in loader
+    assert "reportsLoadingSessionVersion === requestSessionVersion" in loader
+    assert "const requestVersion = ++reportsRequestVersion;" in loader
+    assert "requestVersion !== reportsRequestVersion || requestSessionVersion !== accountSessionVersion" in loader
+    assert "if (requestVersion === reportsRequestVersion)" in loader
+    assert "reportsRequestVersion += 1;" in clear
+    assert "reportsLoading = false;" in clear
+    assert "reportsLoadingSessionVersion = -1;" in clear
+    assert '$("loadMoreReports").disabled = true;' in clear
+
+
+def test_obsolete_report_request_cannot_clear_new_account_loading_state():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("async function loadReports({reset = true} = {})")
+    end = source.index("function renderReports()", start)
+    loader = source[start:end]
+
+    finally_block = loader[loader.index("    } finally {"):]
+    assert "if (requestVersion === reportsRequestVersion)" in finally_block
+    assert "reportsLoading = false;" in finally_block
+    assert "reportsLoadingSessionVersion = -1;" in finally_block
