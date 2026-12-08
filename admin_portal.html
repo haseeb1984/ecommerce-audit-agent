@@ -102,7 +102,7 @@ async function loadClientSessions(id,expectedDetailVersion=clientDetailVersion){
    }catch(error){more.disabled=false;status(error.message,"error")}});
    container.append(more);
   }
- }catch(error){container.replaceChildren(el("p",error.message,"error"))}
+ }catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren(el("p",error.message,"error"))}
  finally{if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id){$("refreshClientSessions").disabled=false;$("revokeClientSessions").disabled=false;}}
 }
 async function revokeClientSessions(){
@@ -198,10 +198,10 @@ async function loadClientWordPressLinks(id,expectedDetailVersion=clientDetailVer
     if(expectedDetailVersion!==clientDetailVersion||currentHistoryId!==id)return;
     appendItems(next.items);data.offset=next.offset;data.has_more=next.has_more;
     if(!next.has_more)more.remove();else more.disabled=false;
-   }catch(error){more.disabled=false;status(error.message,"error")}});
+   }catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id){more.disabled=false;status(error.message,"error")}}});
    container.append(more);
   }
- }catch(error){container.replaceChildren(el("p",error.message,"error"))}
+ }catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren(el("p",error.message,"error"))}
  finally{if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)button.disabled=false}
 }
 async function adminDisconnectWordPressSite(id,siteUrl,button){
