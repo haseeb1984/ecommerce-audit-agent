@@ -751,8 +751,11 @@
 
 
   async function loadProfile() {
+    const requestSessionVersion = accountSessionVersion;
     const response = await api("/api/v1/account/profile");
+    if (requestSessionVersion !== accountSessionVersion) return null;
     const profile = await response.json();
+    if (requestSessionVersion !== accountSessionVersion) return null;
     $("profileName").value = profile.client_name || "";
     $("profileTier").value = profile.tier || "—";
     const created = profile.created_at ? new Date(profile.created_at).toLocaleDateString() : "unknown";
@@ -763,15 +766,20 @@
     return profile;
   }
   async function loadBranding() {
+    const requestSessionVersion = accountSessionVersion;
     const response = await api("/api/v1/account/branding");
+    if (requestSessionVersion !== accountSessionVersion) return null;
     const branding = await response.json();
+    if (requestSessionVersion !== accountSessionVersion) return null;
     $("brandName").value = branding.brand_name || "";
     $("brandLogoUrl").value = branding.logo_stored ? "" : (branding.logo_url || "");
     $("brandColor").value = /^#[0-9a-fA-F]{6}$/.test(branding.primary_color || "") ? branding.primary_color : "#155a8a";
     applyBranding(branding);
     if (branding.logo_stored) {
       const logoResponse = await api("/api/v1/account/branding/logo");
+      if (requestSessionVersion !== accountSessionVersion) return null;
       const logoBlob = await logoResponse.blob();
+      if (requestSessionVersion !== accountSessionVersion) return null;
       if (brandLogoObjectUrl) URL.revokeObjectURL(brandLogoObjectUrl);
       brandLogoObjectUrl = URL.createObjectURL(logoBlob);
       const logo = $("brandLogo");
