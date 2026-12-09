@@ -279,6 +279,12 @@ def test_website_inventory_actions_do_not_write_into_a_new_account_view():
     assert "if (operationSessionVersion !== accountSessionVersion) return;" in loader
     assert "if (operationSessionVersion === accountSessionVersion) setStatus(\"connectStatus\", error.message || \"Website label update failed.\", \"error\");" in loader
     assert "if (operationSessionVersion === accountSessionVersion) {\n              historyLoading = false;\n              moreHistory.disabled = false;\n              view.disabled = false;" in loader
+    history_loader = loader[loader.index("const loadHistoryPage"):loader.index("const moreHistory")]
+    response_guard = history_loader.index("if (operationSessionVersion !== accountSessionVersion) return;")
+    response_status = history_loader.index("if (!response.ok)")
+    json_parse = history_loader.index("const detailData = await response.json();")
+    json_guard = history_loader.index("if (operationSessionVersion !== accountSessionVersion) return;", response_guard + 1)
+    assert response_guard < response_status < json_parse < json_guard
 
 
 def test_bulk_scan_cancellation_does_not_refresh_old_batch_in_new_account():
