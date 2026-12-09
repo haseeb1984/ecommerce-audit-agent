@@ -298,3 +298,28 @@ def test_bulk_scan_cancellation_does_not_refresh_old_batch_in_new_account():
     detail_refresh = loader.index("await loadScanBatchDetail(batch.id);", session_guard)
 
     assert refresh < session_guard < detail_refresh
+
+def test_agency_audit_panels_ignore_stale_concurrent_requests():
+    source = PORTAL.read_text(encoding="utf-8")
+    results_start = source.index("async function loadAgencyClientAuditResults(")
+    history_start = source.index("async function loadAgencyClientAudits(", results_start)
+    team_start = source.index("async function loadAgencyTeam(", history_start)
+    results_loader = source[results_start:history_start]
+    history_loader = source[history_start:team_start]
+
+    for loader, marker in (
+        (results_loader, "auditResultsRequestVersion"),
+        (history_loader, "auditHistoryRequestVersion"),
+    ):
+        assert f"target.dataset.{marker}" in loader
+        assert "const sessionVersion = accountSessionVersion;" in loader
+        assert "const isCurrentRequest = () =>" in loader
+        assert "sessionVersion === accountSessionVersion" in loader
+        request = loader.index("const response = await api(")
+        response_guard = loader.index("if (!isCurrentRequest()) return;", request)
+        json_parse = loader.index("const data = await response.json();", response_guard)
+        json_guard = loader.index("if (!isCurrentRequest()) return;", json_parse)
+        assert request < response_guard < json_parse < json_guard
+
+    assert "if (isCurrentRequest()) {" in results_loader
+    assert "if (!isCurrentRequest()) return;" in history_loader
