@@ -1145,13 +1145,19 @@
     }
   }
   async function loadAgencyClientAuditResults(workspaceId, batchId, target) {
+    const requestVersion = (Number(target.dataset.auditResultsRequestVersion) || 0) + 1;
+    target.dataset.auditResultsRequestVersion = String(requestVersion);
+    const sessionVersion = accountSessionVersion;
+    const isCurrentRequest = () =>
+      requestVersion === Number(target.dataset.auditResultsRequestVersion) &&
+      sessionVersion === accountSessionVersion;
     const pageSize = 25;
     let offset = 0;
     let loadMore = null;
     let loadingPage = false;
     target.replaceChildren();
     async function loadPage(append) {
-      if (loadingPage) return;
+      if (loadingPage || !isCurrentRequest()) return;
       loadingPage = true;
       if (!append) { offset = 0; target.replaceChildren(); }
       if (loadMore) loadMore.disabled = true;
@@ -1161,7 +1167,9 @@
       try {
         const response = await api("/api/v1/account/agency/clients/" + encodeURIComponent(workspaceId) +
           "/audit-results?batch_id=" + encodeURIComponent(batchId) + "&limit=" + pageSize + "&offset=" + offset);
+        if (!isCurrentRequest()) return;
         const data = await response.json();
+        if (!isCurrentRequest()) return;
         loading.remove();
         const items = Array.isArray(data.items) ? data.items : [];
         if (!append && !items.length) {
@@ -1201,23 +1209,35 @@
           target.append(loadMore);
         }
       } catch (error) {
-        loading.remove();
-        const message = document.createElement("p"); message.className = "status error";
-        message.textContent = error.message; target.append(message);
+        if (isCurrentRequest()) {
+          loading.remove();
+          const message = document.createElement("p"); message.className = "status error";
+          message.textContent = error.message; target.append(message);
+        }
       } finally {
-        loadingPage = false;
-        if (loadMore) loadMore.disabled = false;
+        if (isCurrentRequest()) {
+          loadingPage = false;
+          if (loadMore) loadMore.disabled = false;
+        }
       }
     }
     await loadPage(false);
   }
   async function loadAgencyClientAudits(workspaceId, target) {
+    const requestVersion = (Number(target.dataset.auditHistoryRequestVersion) || 0) + 1;
+    target.dataset.auditHistoryRequestVersion = String(requestVersion);
+    const sessionVersion = accountSessionVersion;
+    const isCurrentRequest = () =>
+      requestVersion === Number(target.dataset.auditHistoryRequestVersion) &&
+      sessionVersion === accountSessionVersion;
     target.replaceChildren();
     const loading = document.createElement("p"); loading.className = "muted";
     loading.textContent = "Loading client audit history…"; target.append(loading);
     try {
       const response = await api("/api/v1/account/agency/clients/" + encodeURIComponent(workspaceId) + "/audits?limit=100");
+      if (!isCurrentRequest()) return;
       const data = await response.json();
+      if (!isCurrentRequest()) return;
       target.replaceChildren();
       const items = Array.isArray(data.items) ? data.items : [];
       if (!items.length) {
@@ -1237,6 +1257,7 @@
         row.append(label, detail, resultsButton, resultsPanel); target.append(row);
       }
     } catch (error) {
+      if (!isCurrentRequest()) return;
       target.replaceChildren();
       const message = document.createElement("p"); message.className = "status error";
       message.textContent = error.message; target.append(message);
