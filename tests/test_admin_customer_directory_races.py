@@ -234,3 +234,17 @@ def test_admin_customer_detail_pagination_and_notes_ignore_stale_refreshes():
     assert "if(noteDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==noteEmail)return;" in loader
     assert "await loadCustomerAccount(noteEmail);" in loader
     assert "if(noteDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===noteEmail)status(e.message,\"error\")" in loader
+
+def test_admin_customer_actions_refresh_only_the_confirmed_detail():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
+    start = source.index("async function runCustomerAccountAction(")
+    end = source.index("\n$(\"customerDirectoryPrev\")", start)
+    action = source[start:end]
+
+    assert "const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;" in action
+    assert 'confirm_email:targetEmail' in action
+    assert 'if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);' in action
+    assert 'labels[action]+" completed for "+targetEmail' in action
+    assert "loadCustomerAccount(selectedCustomerEmail)" not in action
