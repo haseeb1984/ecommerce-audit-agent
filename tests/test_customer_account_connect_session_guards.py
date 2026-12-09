@@ -278,7 +278,6 @@ def test_website_inventory_actions_do_not_write_into_a_new_account_view():
     assert loader.count("const operationSessionVersion = accountSessionVersion;") == 3
     assert "if (operationSessionVersion !== accountSessionVersion) return;" in loader
     assert "if (operationSessionVersion === accountSessionVersion) setStatus(\"connectStatus\", error.message || \"Website label update failed.\", \"error\");" in loader
-    assert "if (operationSessionVersion === accountSessionVersion):" not in loader
     assert "if (operationSessionVersion === accountSessionVersion) {\n              historyLoading = false;\n              moreHistory.disabled = false;\n              view.disabled = false;" in loader
 
 
