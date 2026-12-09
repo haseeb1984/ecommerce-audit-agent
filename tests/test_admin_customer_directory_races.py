@@ -218,3 +218,19 @@ def test_admin_client_session_and_wordpress_load_errors_ignore_stale_detail():
     assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in wordpress
     assert "catch(error){more.disabled=false;status(error.message" not in sessions
     assert "catch(error){more.disabled=false;status(error.message" not in wordpress
+
+def test_admin_customer_detail_pagination_and_notes_ignore_stale_refreshes():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
+    start = source.index("async function loadCustomerAccount(")
+    end = source.index("\nasync function ", start)
+    loader = source[start:end]
+
+    stale_guard = "if(requestVersion!==customerDetailRequestVersion||selectedCustomerEmail!==d.email)return;"
+    assert loader.count(stale_guard) == 5
+    assert loader.count("if(requestVersion===customerDetailRequestVersion&&selectedCustomerEmail===d.email){more.disabled=false;status(e.message,\"error\")}") == 5
+    assert "const noteEmail=d.email,noteDetailVersion=requestVersion;" in loader
+    assert "if(noteDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==noteEmail)return;" in loader
+    assert "await loadCustomerAccount(noteEmail);" in loader
+    assert "if(noteDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===noteEmail)status(e.message,\"error\")" in loader
