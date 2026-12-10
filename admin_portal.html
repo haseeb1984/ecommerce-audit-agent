@@ -311,6 +311,7 @@ async function loadCustomerAccount(email){
  notes.append(input,add);box.append(notes);box.scrollIntoView({behavior:"smooth",block:"start"});
 }
 async function reconcileCustomerSubscription(subscriptionId,button){
+ const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;
  const typed=window.prompt("Enter the exact Paddle subscription ID to confirm state reconciliation:\\n"+subscriptionId);
  if(typed===null)return;
  if(typed.trim()!==subscriptionId){status("Subscription confirmation did not match. No changes were made.","error");return}
@@ -321,19 +322,21 @@ async function reconcileCustomerSubscription(subscriptionId,button){
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(d.detail||"Subscription reconciliation failed ("+r.status+")");
   status("Paddle state reconciled: "+d.provider_status+" · License "+(d.license_active?"active":"inactive")+(d.plan_reconciled?" · Plan "+d.tier:" · plan unchanged"),"success");
-  await loadCustomerAccount(selectedCustomerEmail);await refreshActions(true);
+  if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);
+  await refreshActions(true);
  }catch(e){status(e.message,"error")}
  finally{button.disabled=false}
 }
 async function cancelCustomerSubscription(subscriptionId,effectiveFrom){
- const typed=window.prompt("Enter the exact Paddle subscription ID to confirm cancellation:\n"+subscriptionId);
+ const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;
+ const typed=window.prompt("Enter the exact Paddle subscription ID to confirm cancellation:\\n"+subscriptionId);
  if(typed===null)return;
  if(typed.trim()!==subscriptionId){status("Subscription confirmation did not match. No changes were made.","error");return}
  const reason=window.prompt("Enter the support reason for this cancellation request:");
  if(reason===null)return;
  if(reason.trim().length<3){status("A cancellation reason of at least 3 characters is required.","error");return}
  if(!window.confirm("Request Paddle cancellation at the next billing period for "+subscriptionId+"?"))return;
- try{const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");status(d.message||"Paddle accepted cancellation request.","success");await loadCustomerAccount(selectedCustomerEmail);await refreshActions(true)}catch(e){status(e.message,"error")}
+ try{const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");status(d.message||"Paddle accepted cancellation request.","success");if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);await refreshActions(true)}catch(e){status(e.message,"error")}
 }
 async function runCustomerAccountAction(action){
  if(!selectedCustomerEmail)return;
