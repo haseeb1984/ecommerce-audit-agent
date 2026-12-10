@@ -114,7 +114,8 @@ def test_admin_customer_detail_billing_load_more_control_is_scoped_to_selected_c
     portal = Path("admin_portal.html").read_text()
     assert '"Load more billing events"' in portal
     assert 'billing_offset="+(p.offset+p.limit)' in portal
-    assert "if(selectedCustomerEmail!==d.email)return;appendBilling(next.billing_events)" in portal
+    assert "if(requestVersion!==customerDetailRequestVersion||selectedCustomerEmail!==d.email)return;appendBilling(next.billing_events)" in portal
+    assert "catch(e){if(requestVersion===customerDetailRequestVersion&&selectedCustomerEmail===d.email)" in portal
 
 
 def test_admin_customer_history_exposes_only_retryable_license_email_states():
