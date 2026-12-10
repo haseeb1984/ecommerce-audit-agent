@@ -248,3 +248,21 @@ def test_admin_customer_actions_refresh_only_the_confirmed_detail():
     assert 'if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);' in action
     assert 'labels[action]+" completed for "+targetEmail' in action
     assert "loadCustomerAccount(selectedCustomerEmail)" not in action
+
+
+def test_admin_customer_subscription_actions_refresh_only_the_original_customer_detail():
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
+
+    reconcile_start = source.index("async function reconcileCustomerSubscription(")
+    cancel_start = source.index("async function cancelCustomerSubscription(", reconcile_start)
+    account_action_start = source.index("async function runCustomerAccountAction(", cancel_start)
+    reconcile = source[reconcile_start:cancel_start]
+    cancel = source[cancel_start:account_action_start]
+
+    guard = "if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail)"
+    assert "const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;" in reconcile
+    assert "const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;" in cancel
+    assert guard in reconcile
+    assert guard in cancel
+    assert "loadCustomerAccount(selectedCustomerEmail)" not in reconcile
+    assert "loadCustomerAccount(selectedCustomerEmail)" not in cancel
