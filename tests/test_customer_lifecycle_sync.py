@@ -366,5 +366,8 @@ def test_admin_customer_reactivation_respects_expiry_and_defers_operational_acti
     assert "Expired licenses remain suspended until their expiry is extended." in source
     from pathlib import Path
     portal_source = Path("admin_portal.html").read_text()
-    assert 'status(d.message||labels[action]+" completed for "+selectedCustomerEmail+".","success")' in portal_source
+    assert "const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;" in portal_source
+    assert 'confirm_email:targetEmail' in portal_source
+    assert 'status(d.message||labels[action]+" completed for "+targetEmail+".","success")' in portal_source
+    assert "if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);" in portal_source
 
