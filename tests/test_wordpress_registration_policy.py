@@ -1,7 +1,7 @@
 import pytest
 from fastapi import HTTPException
 
-from main import _ensure_wordpress_site_capacity
+from main import _ensure_wordpress_site_capacity, _normalize_wordpress_registration_url
 
 
 def test_first_wordpress_site_can_be_connected():
@@ -23,10 +23,6 @@ def test_second_active_wordpress_site_is_rejected():
     assert "Disconnect it before connecting another site" in exc.value.detail
 
 
-import pytest
-from fastapi import HTTPException
-
-from main import _normalize_wordpress_registration_url
 
 
 def test_wordpress_registration_url_rejects_non_numeric_port():
