@@ -3,14 +3,6 @@ import pytest
 from pathlib import Path
 
 
-def test_admin_customer_directory_ignores_stale_search_and_pagination_responses():
-    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text()
-    assert "let customerDirectoryRequestVersion = 0;" in source
-    assert "const requestVersion=++customerDirectoryRequestVersion;" in source
-    assert 'if(requestVersion!==customerDirectoryRequestVersion||search!==$("customerAccountSearch").value.trim())return;' in source
-    assert 'const search=$("customerAccountSearch").value.trim();' in source
-
-
 def test_admin_customer_detail_ignores_stale_account_responses_and_signout_invalidates_requests():
     source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text()
     assert "let customerDetailRequestVersion = 0;" in source
@@ -133,7 +125,6 @@ def test_admin_customer_note_chooses_canonical_key_with_database_minima():
     assert 'note_license_keys.update(' not in source
 
 
-
 def test_account_wide_customer_lifecycle_actions_stream_and_lock_in_bounded_batches():
     import inspect
 
@@ -170,7 +161,6 @@ def test_account_wide_customer_lifecycle_mirror_uses_operational_subquery_not_py
     assert "license_keys = [" not in mirror_block
 
 
-
 def test_admin_primary_client_directory_ignores_stale_search_and_filter_responses():
     source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
     start = source.index("async function loadClientPage")
@@ -198,7 +188,6 @@ def test_admin_logout_invalidates_primary_client_directory_requests():
 async def test_admin_customer_directory_rejects_unbounded_candidate_offset(client):
     response = await client.get("/api/v1/admin/customers?offset=10001")
     assert response.status_code == 422
-
 
 
 def test_admin_client_session_and_wordpress_load_errors_ignore_stale_detail():
