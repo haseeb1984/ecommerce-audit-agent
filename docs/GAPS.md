@@ -2,6 +2,9 @@
 
 ## Current verification snapshot — 2026-12-18
 
+- Implementation branch: `feat/customer-portal-completion`, based on `main` at handover commit `f8cb5b1`.
+- Latest merge commit is `a8e9d2d5b2cedb396f38dbfda21aa55d904e2aa2`; PR #364 is merged and must not be redone.
+
 - Latest code commit with full repository CI evidence: `de7a2b89b48d8deb0f58a3cec218dddbaa2c0388`, GitHub Actions run [#50143767278](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50143767278): **1,645 passed, 216 warnings**.
 - All required workflow steps passed: dependency pin/hash verification, development dependency installation, vulnerability audit, resolved-version recording, Python compilation, PHP lint, embedded frontend JavaScript syntax, synthetic PDF generation/upload, and WordPress theme/customer-plugin package builds/uploads.
 - The six dependency upgrades (SQLAlchemy 2.1.10, asyncmy 0.3.0, FastAPI 0.167.0, Uvicorn 0.56.0, Playwright 1.66.0 and ReportLab 5.1.3) are integrated on the active branch. The vulnerability audit passed on this exact commit.

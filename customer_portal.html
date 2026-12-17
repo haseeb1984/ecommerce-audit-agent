@@ -172,6 +172,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   let credential = "";
+  let auditAccess = false;
   let pendingBulkScanFingerprint = "";
   let pendingBulkScanRequestId = "";
   let sessionToken = "";
@@ -2335,7 +2336,7 @@
     } catch (error) {
       if (operationSessionVersion === accountSessionVersion) setStatus("bulkScanStatus", error.message, "error");
     } finally {
-      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !auditAccess;
     }
   }
   $("submitBulkScans").addEventListener("click", submitBulkScans);
@@ -2352,6 +2353,7 @@
   });
 
   function clearAccountView() {
+    auditAccess = false;
     pendingBulkScanFingerprint = "";
     pendingBulkScanRequestId = "";
     // Invalidate in-flight API-key list requests before clearing account-owned data.
@@ -2540,7 +2542,7 @@
       }
       if (attemptSessionVersion !== accountSessionVersion) return;
       const unavailable = results.map((result, index) => result.status === "rejected" ? names[index] : null).filter(Boolean);
-      const auditAccess = results[0].status === "fulfilled" && results[1].status === "fulfilled";
+      auditAccess = results[0].status === "fulfilled" && results[1].status === "fulfilled";
       $("credential").value = "";
       setAccountControls(true);
       $("requestEmailChange").disabled = !sessionToken;
@@ -2822,7 +2824,7 @@
     } catch (e) {
       if (auditSessionVersion === accountSessionVersion) setStatus("auditStatus", e.message, "error");
     } finally {
-      if (auditSessionVersion === accountSessionVersion) button.disabled = false;
+      if (auditSessionVersion === accountSessionVersion) button.disabled = !auditAccess;
     }
   });
 })();

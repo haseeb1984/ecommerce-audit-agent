@@ -93,3 +93,13 @@ def test_customer_account_switch_clears_pending_bulk_scan_idempotency_key():
 
     assert 'pendingBulkScanFingerprint = "";' in source
     assert 'pendingBulkScanRequestId = "";' in source
+
+
+def test_customer_portal_preserves_audit_access_entitlement_after_async_requests():
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+
+    assert "let auditAccess = false;" in portal
+    assert "auditAccess = false;" in portal
+    assert "auditAccess = results[0].status === \"fulfilled\" && results[1].status === \"fulfilled\";" in portal
+    assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !auditAccess;' in portal
+    assert 'if (auditSessionVersion === accountSessionVersion) button.disabled = !auditAccess;' in portal
