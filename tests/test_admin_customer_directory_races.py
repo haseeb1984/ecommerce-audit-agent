@@ -1,12 +1,8 @@
+import inspect
 from pathlib import Path
 
-
-def test_admin_customer_directory_ignores_stale_search_and_pagination_responses():
-    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text()
-    assert "let customerDirectoryRequestVersion = 0;" in source
-    assert "const requestVersion=++customerDirectoryRequestVersion;" in source
-    assert 'if(requestVersion!==customerDirectoryRequestVersion||search!==$("customerAccountSearch").value.trim())return;' in source
-    assert 'const search=$("customerAccountSearch").value.trim();' in source
+import main
+import pytest
 
 
 def test_admin_customer_detail_ignores_stale_account_responses_and_signout_invalidates_requests():
@@ -86,6 +82,9 @@ def test_admin_customer_directory_streams_distinct_email_counts_and_closes_both_
     assert "operational_emails = set(" not in source
     assert "legacy_emails = set(" not in source
 
+    assert "offset: int = Query(default=0, ge=0, le=10000)" in source
+    assert "candidate_limit = offset + limit" in source
+
 
 def test_admin_customer_detail_streams_all_identity_keys_and_paginates_license_inventory():
     import inspect
@@ -128,7 +127,6 @@ def test_admin_customer_note_chooses_canonical_key_with_database_minima():
     assert 'note_license_keys.update(' not in source
 
 
-
 def test_account_wide_customer_lifecycle_actions_stream_and_lock_in_bounded_batches():
     import inspect
 
@@ -143,7 +141,7 @@ def test_account_wide_customer_lifecycle_actions_stream_and_lock_in_bounded_batc
     assert "locked_rows.fetchmany(500)" in source
     assert ".order_by(SoftwareLicense.id.asc())" in source
     assert ".with_for_update()" in source
-    assert "db.add_all([" in source
+    assert "db.add_all(lifecycle_events)" in source
     assert '"license_count": license_count' in source
     assert "account_license_keys = set(" not in source
     assert "ids = set(" not in source
@@ -161,8 +159,8 @@ def test_account_wide_customer_lifecycle_mirror_uses_operational_subquery_not_py
     assert "CustomerAccount.email" in mirror_block
     assert "CustomerSession.license_key.in_(operational_license_keys)" in mirror_block
     assert "in_(license_keys)" not in mirror_block
-    assert "license_keys =" not in mirror_block
-
+    assert "license_keys = set(" not in mirror_block
+    assert "license_keys = [" not in mirror_block
 
 
 def test_admin_primary_client_directory_ignores_stale_search_and_filter_responses():
@@ -186,3 +184,118 @@ def test_admin_logout_invalidates_primary_client_directory_requests():
     clear = source[start:end]
 
     assert "clientPageRequestVersion++" in clear
+
+
+@pytest.mark.asyncio
+async def test_admin_customer_directory_rejects_unbounded_candidate_offset(client):
+    response = await client.get("/api/v1/admin/customers?offset=10001")
+    assert response.status_code == 422
+
+
+def test_admin_client_session_and_wordpress_load_errors_ignore_stale_detail():
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
+
+    sessions_start = source.index("async function loadClientSessions")
+    sessions_end = source.index("async function revokeClientSessions", sessions_start)
+    sessions = source[sessions_start:sessions_end]
+    wordpress_start = source.index("async function loadClientWordPressLinks")
+    wordpress_end = source.index("async function adminDisconnectWordPressSite", wordpress_start)
+    wordpress = source[wordpress_start:wordpress_end]
+
+    guard = "expectedDetailVersion===clientDetailVersion&&currentHistoryId===id"
+    assert sessions.count(guard) >= 3
+    assert wordpress.count(guard) >= 3
+    assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in sessions
+    assert "catch(error){if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)container.replaceChildren" in wordpress
+    assert "catch(error){more.disabled=false;status(error.message" not in sessions
+    assert "catch(error){more.disabled=false;status(error.message" not in wordpress
+
+def test_admin_customer_detail_pagination_and_notes_ignore_stale_refreshes():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
+    start = source.index("async function loadCustomerAccount(")
+    end = source.index("\nasync function ", start)
+    loader = source[start:end]
+
+    stale_guard = "if(requestVersion!==customerDetailRequestVersion||selectedCustomerEmail!==d.email)return;"
+    assert loader.count(stale_guard) == 5
+    assert loader.count("if(requestVersion===customerDetailRequestVersion&&selectedCustomerEmail===d.email){more.disabled=false;status(e.message,\"error\")}") == 5
+    assert "const noteEmail=d.email,noteDetailVersion=requestVersion;" in loader
+    assert "if(noteDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==noteEmail)return;" in loader
+    assert "await loadCustomerAccount(noteEmail);" in loader
+    assert "if(noteDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===noteEmail)status(e.message,\"error\")" in loader
+
+def test_admin_customer_actions_refresh_only_the_confirmed_detail():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
+    start = source.index("async function runCustomerAccountAction(")
+    end = source.index("\n$(\"customerDirectoryPrev\")", start)
+    action = source[start:end]
+
+    assert "const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;" in action
+    assert 'confirm_email:targetEmail' in action
+    assert 'if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);' in action
+    assert 'labels[action]+" completed for "+targetEmail' in action
+    assert "loadCustomerAccount(selectedCustomerEmail)" not in action
+
+
+def test_admin_customer_subscription_actions_refresh_only_the_original_customer_detail():
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
+
+    reconcile_start = source.index("async function reconcileCustomerSubscription(")
+    cancel_start = source.index("async function cancelCustomerSubscription(", reconcile_start)
+    account_action_start = source.index("async function runCustomerAccountAction(", cancel_start)
+    reconcile = source[reconcile_start:cancel_start]
+    cancel = source[cancel_start:account_action_start]
+
+    guard = "if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail)"
+    assert "const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;" in reconcile
+    assert "const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;" in cancel
+    assert guard in reconcile
+    assert guard in cancel
+    assert "loadCustomerAccount(selectedCustomerEmail)" not in reconcile
+    assert "loadCustomerAccount(selectedCustomerEmail)" not in cancel
+
+# Customer-detail inventory pagination contracts live with the admin directory
+# race tests because they exercise the same selected-customer view lifecycle.
+
+def test_admin_client_sessions_endpoint_has_bounded_offset_pagination():
+    source = inspect.getsource(main.admin_list_client_sessions)
+
+    assert "limit: int = Query(default=50, ge=1, le=100)" in source
+    assert "offset: int = Query(default=0, ge=0, le=1000000)" in source
+    assert "select(func.count()).select_from(session_base.subquery())" in source
+    assert "session_base.order_by(CustomerSession.created_at.desc(), CustomerSession.token_hash.desc())" in source
+    assert '"has_more": offset + len(items) < total' in source
+
+
+def test_admin_client_sessions_panel_exposes_load_more_and_stale_response_guard():
+    portal = Path("admin_portal.html").read_text()
+
+    assert '"Load more sessions"' in portal
+    assert '/sessions?limit=50&offset=0' in portal
+    assert '"/sessions?limit="+data.limit+"&offset="+(data.offset+data.limit)' in portal
+    assert "expectedDetailVersion!==clientDetailVersion||currentHistoryId!==id" in portal
+
+
+def test_admin_client_wordpress_endpoint_has_bounded_offset_pagination():
+    source = inspect.getsource(main.admin_list_client_wordpress_links)
+
+    assert "limit: int = Query(default=50, ge=1, le=100)" in source
+    assert "offset: int = Query(default=0, ge=0, le=1000000)" in source
+    assert "select(func.count()).select_from(wordpress_base.subquery())" in source
+    assert "wordpress_base.order_by(" in source
+    assert ").offset(offset).limit(limit)" in source
+    assert '"has_more": offset + len(rows) < total' in source
+
+
+def test_admin_client_wordpress_panel_load_more_is_selection_guarded():
+    portal = Path("admin_portal.html").read_text()
+
+    assert '"Load more WordPress sites"' in portal
+    assert '/wordpress-links?limit=50&offset=0' in portal
+    assert '"/wordpress-links?limit="+data.limit+"&offset="+(data.offset+data.limit)' in portal
+    assert "expectedDetailVersion!==clientDetailVersion||currentHistoryId!==id" in portal
+

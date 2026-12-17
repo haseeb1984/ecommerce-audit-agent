@@ -178,9 +178,16 @@ def normalize_target(value: str) -> str:
         raise ValueError("Only public HTTP and HTTPS websites can be audited.")
     if not parsed.hostname or parsed.username is not None or parsed.password is not None:
         raise ValueError("The website URL must contain a hostname and no embedded credentials.")
-    if parsed.port not in (None, 80, 443):
+    allowed_port = 443 if parsed.scheme.lower() == "https" else 80
+    if parsed.port not in (None, allowed_port):
         raise ValueError("Non-standard ports are not supported by this public audit.")
-    host = parsed.hostname.rstrip(".").lower()
+    host = parsed.hostname.lower()
+    # A single terminal dot is a valid DNS absolute-name spelling. Reject
+    # multiple terminal dots instead of silently collapsing malformed labels.
+    if host.endswith("."):
+        host = host[:-1]
+    if not host or host.endswith("."):
+        raise ValueError("The website URL contains a malformed hostname.")
     if host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
         raise ValueError("Local and private network hosts cannot be audited.")
     try:
@@ -274,6 +281,12 @@ async def _safe_get(
     If allowed_origin is supplied, redirect targets must remain on that origin.
     """
     current = normalize_target(url)
+    # Enforce the crawl boundary for the first request as well as redirects.
+    # Callers normally validate discovered URLs before calling us, but keeping
+    # the invariant here prevents a future caller from fetching an off-origin
+    # initial URL with an otherwise pinned redirect policy.
+    if allowed_origin and not _same_origin(current, allowed_origin):
+        raise ValueError("Initial request left the permitted same-origin crawl boundary.")
     for redirect_count in range(MAX_REDIRECTS + 1):
         async with client.get(current, allow_redirects=False) as response:
             headers = {key.lower(): value for key, value in response.headers.items()}
@@ -2034,13 +2047,28 @@ async def crawl_same_origin_pages(
             ))
         return checked, findings, ["Same-origin crawling was skipped because homepage links could not be parsed safely."]
     # Sitemap URLs are lower-priority seeds; the same origin, URL, and page
-    # budgets apply to them as to ordinary homepage links.
+    # budgets apply to them as to ordinary homepage links. Count the homepage
+    # in the global discovered-URL budget so the initial seed/link queues cannot
+    # each independently consume MAX_DISCOVERED_LINKS.
+    discovery_budget_reported = False
     for seed in (seed_urls or [])[:MAX_DISCOVERED_LINKS]:
+        if len(seen) >= MAX_DISCOVERED_LINKS:
+            limitations.append(
+                f"Same-origin URL discovery was capped at {MAX_DISCOVERED_LINKS} total URLs including the homepage; additional seeds and links were not queued."
+            )
+            discovery_budget_reported = True
+            break
         candidate = _crawl_candidate(seed, homepage_url, origin)
         if candidate and candidate not in seen:
             seen.add(candidate)
             queue.append((candidate, "sitemap"))
     for href in parser.link_hrefs[:MAX_DISCOVERED_LINKS]:
+        if len(seen) >= MAX_DISCOVERED_LINKS:
+            if not discovery_budget_reported:
+                limitations.append(
+                    f"Same-origin URL discovery was capped at {MAX_DISCOVERED_LINKS} total URLs including the homepage; additional seeds and links were not queued."
+                )
+            break
         candidate = _crawl_candidate(href, homepage_url, origin)
         if candidate and candidate not in seen:
             seen.add(candidate)
@@ -2365,7 +2393,12 @@ async def run_phase_one_checks(target: str) -> AuditCheckResult:
                 if filename == "sitemap.xml" and sitemap_cache is not None:
                     status, body, _, final_url = sitemap_cache
                 else:
-                    status, body, _, final_url = await _safe_get(client, file_url)
+                    # Discovery endpoints are part of the audited site's
+                    # origin. Do not let their redirects turn a site audit
+                    # into requests to an unrelated public host.
+                    status, body, _, final_url = await _safe_get(
+                        client, file_url, allowed_origin=origin
+                    )
                 observed_at_utc = datetime.now(timezone.utc).isoformat()
                 check_id = "discovery." + category + ".availability"
                 if 200 <= status < 300:

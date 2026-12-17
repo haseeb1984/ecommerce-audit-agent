@@ -1,7 +1,8 @@
-"""Hostinger MySQL connection for SaaS operational data.
+"""Connection to SaaS operational tables in the existing Hostinger WordPress MySQL database.
 
+HOSTINGER_DATABASE_URL must point to the same physical database used by WordPress.
 Supabase/PostgreSQL remains isolated in database.py for licensing and audit-engine
-records. This module deliberately owns a separate SQLAlchemy metadata registry.
+records. This module owns a separate SQLAlchemy metadata registry, not a separate DB.
 """
 import os
 import ssl
@@ -35,7 +36,16 @@ if HOSTINGER_DATABASE_URL:
             "(mysql+asyncmy:// or mysql+aiomysql://)."
         )
     hostinger_ssl_enabled = os.getenv("HOSTINGER_DB_SSL", "true").strip().lower() not in {"0", "false", "no"}
-    hostinger_connect_args = {"ssl": ssl.create_default_context()} if hostinger_ssl_enabled else {}
+    hostinger_allow_public_key_retrieval = os.getenv(
+        "HOSTINGER_DB_ALLOW_PUBLIC_KEY_RETRIEVAL", "false"
+    ).strip().lower() in {"1", "true", "yes"}
+    hostinger_connect_args = (
+        {"ssl": ssl.create_default_context()} if hostinger_ssl_enabled else {}
+    )
+    # asyncmy 0.3.0 disables unauthenticated RSA key retrieval by default.
+    # Permit it only through an explicit opt-in for isolated, non-TLS test MySQL.
+    if not hostinger_ssl_enabled and hostinger_allow_public_key_retrieval:
+        hostinger_connect_args["allow_public_key_retrieval"] = True
     hostinger_engine = create_async_engine(
         HOSTINGER_DATABASE_URL,
         connect_args=hostinger_connect_args,

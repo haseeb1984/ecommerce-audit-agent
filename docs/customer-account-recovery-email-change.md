@@ -23,14 +23,16 @@ The customer must already be signed in with a verified bearer session.
 - Email-change challenges are limited to one request per minute and five per hour for the existing email.
 - The new address cannot take over licenses already linked to another customer identity. Collision checks run both when issuing and consuming the challenge.
 - Until successful verification, the existing email and access remain unchanged.
-- On success, the checkout-email identity on all payment provisioning records for the existing verified email is updated atomically, pending sign-in codes are invalidated, the current browser session is retained under the new email, and other active sessions are revoked.
+- On verification success, the Hostinger operational account, billing-history projection, WordPress customer identity, pending sign-in codes, and existing device sessions are updated in one Hostinger transaction. The current browser session is retained under the new email; other active sessions are revoked.
+- A durable `customer_email_identity_sync_outbox` record is written in that same transaction. The worker then updates the canonical PostgreSQL payment-provisioning records for that license and retires completed billing-mirror markers. This cross-database projection is eventual, not a single atomic transaction; pending billing-mirror retries remain eligible and use the updated recipient when replayed.
+- The worker processes identity changes in per-license order and retries transient failures with backoff. Keep the worker running so PostgreSQL billing history converges after an email change.
 - Paddle customer records and billing-provider login identity are not modified; this is the SaaS customer account identity used by license linking and passwordless sign-in.
 
 The customer portal exposes the workflow in Account profile. The verification code is delivered only to the proposed new address.
 
 ## Database rollout
 
-Apply `migrations/20261031_customer_email_change.sql` before deploying this revision. The migration creates the durable challenge table and its lookup, rate-limit, expiry, and license indexes.
+Back up the existing Hostinger WordPress/SaaS MySQL database before applying migrations. Apply both `migrations/20261031_customer_email_change.sql` and `migrations/20261105_customer_email_identity_outbox.sql` to that same existing Hostinger database before deploying this revision. The first migration creates the durable challenge table and its lookup, rate-limit, expiry, and license indexes; the second creates the cross-database identity-sync outbox. Do not create a separate database, and do not apply either migration from WordPress plugin activation. The worker validates the schema but does not create or alter tables.
 
 ## Recovery when the old mailbox is inaccessible
 

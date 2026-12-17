@@ -52,7 +52,11 @@ def _set_complete_configuration(monkeypatch):
         "GROQ_API_KEY": "groq-test",
         "ACCOUNT_AUTH_SECRET": "a" * 40,
         "HOSTINGER_DATABASE_URL": "mysql+asyncmy://test:test@localhost/test",
+        "HOSTINGER_STORAGE_BASE_URL": "https://storage.example.com/eaa-storage/api/index.php",
+        "HOSTINGER_STORAGE_HMAC_SECRET": "s" * 48,
         "PUBLIC_APP_URL": "https://app.example.com",
+        "EAA_CONTACT_FORM_SECRET": "contact-test-secret",
+        "EAA_CONTACT_TO_EMAIL": "contact@example.com",
         "PADDLE_ENVIRONMENT": "sandbox",
         "SMTP_PORT": "587",
         "SMTP_TLS_MODE": "starttls",
@@ -95,3 +99,102 @@ def test_direct_worker_token_does_not_mask_missing_scheduler_secret(monkeypatch)
 
     assert "scheduled_scan_worker" in failed
     assert any("CRON_SECRET" in detail for detail in details)
+
+
+def test_hostinger_private_storage_url_requires_secure_credential_free_endpoint():
+    from scripts.check_production_readiness import _valid_hostinger_storage_url
+
+    assert _valid_hostinger_storage_url("https://storage.example.com/eaa-storage/api/index.php")
+    assert not _valid_hostinger_storage_url("http://storage.example.com/eaa-storage/api/index.php")
+    assert not _valid_hostinger_storage_url("https:///eaa-storage/api/index.php")
+    assert not _valid_hostinger_storage_url("https://user:password@storage.example.com/api")
+    assert not _valid_hostinger_storage_url("https://storage.example.com/api?token=secret")
+    assert not _valid_hostinger_storage_url("https://storage.example.com/api#fragment")
+    assert not _valid_hostinger_storage_url("https://:443/eaa-storage/api/index.php")
+    assert not _valid_hostinger_storage_url("https://storage.example.com:70000/eaa-storage/api/index.php")
+    assert not _valid_hostinger_storage_url("https://storage.example.com:bad/eaa-storage/api/index.php")
+    assert not _valid_hostinger_storage_url("https://storage.example.com/")
+    assert not _valid_hostinger_storage_url("https://storage.example.com/other/api/index.php")
+
+
+def test_readiness_requires_hostinger_private_storage_url_and_hmac_secret(monkeypatch):
+    _set_complete_configuration(monkeypatch)
+    monkeypatch.delenv("HOSTINGER_STORAGE_BASE_URL")
+    monkeypatch.setenv("HOSTINGER_STORAGE_HMAC_SECRET", "short")
+
+    failed, details = _configuration_status()
+
+    assert "hostinger_private_storage" in failed
+    assert any("HOSTINGER_STORAGE_BASE_URL" in detail for detail in details)
+    assert any("HOSTINGER_STORAGE_HMAC_SECRET" in detail for detail in details)
+
+
+def test_readiness_accepts_valid_hostinger_private_storage_configuration(monkeypatch):
+    _set_complete_configuration(monkeypatch)
+
+    failed, details = _configuration_status()
+
+    assert "hostinger_private_storage" not in failed
+    assert not any("HOSTINGER_STORAGE_" in detail for detail in details)
+
+def test_production_readiness_requires_browser_worker_isolation_and_burst_acceptance():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs" / "production-readiness.md").read_text(encoding="utf-8")
+    assert "exactly one instance until replay protection is shared" in guide
+    assert "container/network egress blocks private, loopback, link-local and metadata destinations" in guide
+    assert "two-slot concurrency limit" in guide
+    assert "not_assessed" in guide
+
+
+def test_production_readiness_docs_match_backend_ci_triggers():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs" / "production-readiness.md").read_text(encoding="utf-8")
+    workflow = (root / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    assert "pull requests targeting `main`" in guide
+    assert "A push to a feature/fix branch by itself does not trigger" in guide
+    assert 'branches: ["main"]' in workflow
+    assert "workflow_dispatch" in workflow
+
+
+def test_env_example_documents_the_required_scan_worker_endpoint():
+    from pathlib import Path
+
+    example = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
+
+    assert "SCAN_WORKER_URL=https://your-public-app-domain.example/internal/scan-worker/run" in example
+
+
+
+def test_readiness_requires_public_contact_form_secret_and_valid_recipient(monkeypatch):
+    _set_complete_configuration(monkeypatch)
+    monkeypatch.delenv("EAA_CONTACT_FORM_SECRET")
+    monkeypatch.setenv("EAA_CONTACT_TO_EMAIL", "not-an-email")
+
+    failed, details = _configuration_status()
+
+    assert "public_contact_form" in failed
+    assert any("EAA_CONTACT_FORM_SECRET" in detail for detail in details)
+    assert any("EAA_CONTACT_TO_EMAIL" in detail for detail in details)
+
+
+def test_readiness_accepts_valid_public_contact_form_configuration(monkeypatch):
+    _set_complete_configuration(monkeypatch)
+
+    failed, details = _configuration_status()
+
+    assert "public_contact_form" not in failed
+    assert not any("EAA_CONTACT_" in detail for detail in details)
+
+
+
+def test_env_example_documents_public_contact_form_settings():
+    from pathlib import Path
+
+    example = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
+
+    assert "EAA_CONTACT_FORM_SECRET=replace-with-a-unique-random-contact-form-secret" in example
+    assert "EAA_CONTACT_TO_EMAIL=contact@example.com" in example

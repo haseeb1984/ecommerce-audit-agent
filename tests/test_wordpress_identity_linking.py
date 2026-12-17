@@ -1,9 +1,23 @@
 import hashlib
+from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
 from hostinger_models import WordPressInstallation, WordPressSiteLinkChallenge
 from wordpress_identity_api import _normalize_site_url, _token_digest, WordPressLinkClaim
+
+
+PORTAL = Path(__file__).resolve().parents[1] / "customer_portal.html"
+
+
+def _portal():
+    return PORTAL.read_text(encoding="utf-8")
+
+
+def _handler(source, start_marker, end_marker):
+    start = source.index(start_marker)
+    end = source.index(end_marker, start)
+    return source[start:end]
 
 
 def test_wordpress_link_challenge_schema_is_license_scoped_and_single_use():
@@ -33,6 +47,25 @@ def test_wordpress_site_url_is_normalized_to_https_origin_and_path():
 def test_wordpress_link_rejects_unsafe_site_urls(url):
     with pytest.raises(HTTPException):
         _normalize_site_url(url)
+
+
+@pytest.mark.parametrize("url", [
+    "https://-example.com/",
+    "https://example-.com/",
+    "https://example..com/",
+    "https://example.com../",
+    "https://exa_mple.com/",
+    "https://" + ("a" * 64) + ".com/",
+])
+def test_wordpress_link_rejects_invalid_dns_hostnames(url):
+    with pytest.raises(HTTPException):
+        _normalize_site_url(url)
+
+
+def test_wordpress_link_accepts_valid_hyphenated_multilabel_hostname():
+    assert _normalize_site_url("https://Shop-2.Example.co.uk/") == (
+        "https://shop-2.example.co.uk/", "shop-2.example.co.uk"
+    )
 
 
 def test_wordpress_link_token_is_stored_as_sha256_digest():
@@ -153,7 +186,9 @@ def test_remote_agency_disconnect_clears_identity_and_cached_status_metadata():
     agency_sync = plugin[start:end]
 
     assert "agency/sites/status" in agency_sync
-    assert "unset($settings['last_status']);" in agency_sync
+    unset_start = agency_sync.index("unset(")
+    unset_end = agency_sync.index(");", unset_start)
+    assert "$settings['last_status']" in agency_sync[unset_start:unset_end]
     assert "eaa_wp_clear_identity_link_settings($settings);" in agency_sync
 
 
@@ -168,3 +203,9 @@ def test_remote_customer_disconnect_clears_linked_identity_metadata():
                                      customer_sync.index("This site was disconnected from your SaaS account")]
 
     assert "eaa_wp_clear_identity_link_settings($settings);" in remote_disconnect
+
+def test_copy_wordpress_code_does_not_update_status_after_account_switch():
+    source = _portal()
+    handler = _handler(source, '  $("copyWordPressLinkCode").addEventListener', '  $("hideWordPressLinkCode").addEventListener')
+    assert "const operationSessionVersion = accountSessionVersion;" in handler
+    assert handler.count("if (operationSessionVersion === accountSessionVersion) setStatus") == 2

@@ -60,6 +60,43 @@ def _migration_email(value: str | None, maximum: int = 254) -> str | None:
     return normalized
 
 
+def _customer_account_status(is_active: bool, expires_at, now=None) -> str:
+    """Project canonical effective license access into the operational account status."""
+    if not is_active:
+        return "suspended"
+    if expires_at is None:
+        return "active"
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    current_time = now or datetime.now(timezone.utc)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=timezone.utc)
+    return "active" if expires_at > current_time else "suspended"
+
+
+def _wordpress_installation_payload(row, license_key_by_id):
+    """Map a WordPress installation only when its required admin email is representable."""
+    license_key = license_key_by_id.get(row.license_id)
+    admin_email = _migration_email(row.admin_email)
+    if not license_key or not admin_email:
+        return None
+    return {
+        "id": row.id,
+        "license_key": license_key,
+        "site_url": row.site_url,
+        "site_host": row.site_host,
+        "admin_email": admin_email,
+        "customer_email": _migration_email(row.customer_email),
+        "wordpress_version": row.wordpress_version,
+        "woocommerce_version": row.woocommerce_version,
+        "plugin_version": row.plugin_version,
+        "status": row.status,
+        "created_at": row.created_at,
+        "last_seen_at": row.last_seen_at,
+        "disconnected_at": row.disconnected_at,
+    }
+
+
 async def _stream_rows(source: AsyncSession, model):
     """Yield source ORM rows without materializing the complete table."""
     result = await source.stream_scalars(
@@ -158,6 +195,8 @@ def _account_candidate_statement():
         select(SoftwareLicense.license_key.label("license_key"),
             func.lower(func.trim(AccountSession.email)).label("email"),
             SoftwareLicense.client_name.label("display_name"),
+            SoftwareLicense.is_active.label("license_is_active"),
+            SoftwareLicense.expires_at.label("license_expires_at"),
             AccountSession.created_at.label("candidate_created_at"),
             AccountSession.created_at.label("candidate_updated_at"),
             literal(0).label("source_priority"),
@@ -170,6 +209,8 @@ def _account_candidate_statement():
         select(SoftwareLicense.license_key.label("license_key"),
             func.lower(site_email).label("email"),
             SoftwareLicense.client_name.label("display_name"),
+            SoftwareLicense.is_active.label("license_is_active"),
+            SoftwareLicense.expires_at.label("license_expires_at"),
             WordPressSite.created_at.label("candidate_created_at"),
             WordPressSite.created_at.label("candidate_updated_at"),
             literal(1).label("source_priority"),
@@ -180,6 +221,8 @@ def _account_candidate_statement():
         select(SoftwareLicense.license_key.label("license_key"),
             func.lower(func.trim(PaymentWebhookEvent.recipient_email)).label("email"),
             SoftwareLicense.client_name.label("display_name"),
+            SoftwareLicense.is_active.label("license_is_active"),
+            SoftwareLicense.expires_at.label("license_expires_at"),
             PaymentWebhookEvent.created_at.label("candidate_created_at"),
             func.coalesce(PaymentWebhookEvent.updated_at, PaymentWebhookEvent.created_at).label("candidate_updated_at"),
             literal(2).label("source_priority"),
@@ -188,6 +231,7 @@ def _account_candidate_statement():
     )
     candidates = union_all(sessions, sites, billing).subquery("legacy_account_candidates")
     ranked = select(candidates.c.license_key, candidates.c.email, candidates.c.display_name,
+        candidates.c.license_is_active, candidates.c.license_expires_at,
         candidates.c.candidate_created_at, candidates.c.candidate_updated_at,
         func.row_number().over(partition_by=(candidates.c.license_key, candidates.c.email),
             order_by=(candidates.c.source_priority.asc(), candidates.c.candidate_updated_at.desc(),
@@ -195,6 +239,7 @@ def _account_candidate_statement():
     ).subquery("ranked_legacy_account_candidates")
     return (
         select(ranked.c.license_key, ranked.c.email, ranked.c.display_name,
+            ranked.c.license_is_active, ranked.c.license_expires_at,
             ranked.c.candidate_created_at, ranked.c.candidate_updated_at)
         .where(ranked.c.candidate_rank == 1)
         .order_by(ranked.c.license_key.asc(), ranked.c.email.asc())
@@ -315,6 +360,7 @@ async def migrate(apply_changes: bool, verify_only: bool = False) -> bool:
         account_mismatch_fields = set()
         account_candidate_count = 0
         account_overlength_email_count = 0
+        account_migration_now = datetime.now(timezone.utc)
         candidate_result = await source.stream(_account_candidate_statement())
         account_batch = []
 
@@ -332,7 +378,9 @@ async def migrate(apply_changes: bool, verify_only: bool = False) -> bool:
                     "license_key": row.license_key,
                     "email": normalized_email,
                     "display_name": row.display_name,
-                    "status": "active",
+                    "status": _customer_account_status(
+                        row.license_is_active, row.license_expires_at, account_migration_now
+                    ),
                     "created_at": row.candidate_created_at,
                     "updated_at": row.candidate_updated_at,
                 }
@@ -435,21 +483,7 @@ async def migrate(apply_changes: bool, verify_only: bool = False) -> bool:
         )
         reports["wordpress_installations"] = await _copy_rows(
             source, target, WordPressSite, WordPressInstallation,
-            lambda row, license_key_by_id: ({
-                "id": row.id,
-                "license_key": license_key_by_id.get(row.license_id),
-                "site_url": row.site_url,
-                "site_host": row.site_host,
-                "admin_email": row.admin_email,
-                "customer_email": row.customer_email,
-                "wordpress_version": row.wordpress_version,
-                "woocommerce_version": row.woocommerce_version,
-                "plugin_version": row.plugin_version,
-                "status": row.status,
-                "created_at": row.created_at,
-                "last_seen_at": row.last_seen_at,
-                "disconnected_at": row.disconnected_at,
-            } if license_key_by_id.get(row.license_id) else None),
+            _wordpress_installation_payload,
             "id",
             stage_missing=apply_changes,
             resolve_license_keys=True,
@@ -635,7 +669,20 @@ async def migrate(apply_changes: bool, verify_only: bool = False) -> bool:
             logger.info("Operational migration verification PASSED. All mapped source rows are present and field-matched in Hostinger.")
             return True
 
-        logger.info("Dry run only. No Hostinger records were written.")
+        blockers = _apply_blockers(reports)
+        if blockers:
+            for name, details in blockers.items():
+                logger.error(
+                    "%s: migration preflight requires manual reconciliation: %s",
+                    name, details,
+                )
+            logger.error(
+                "Dry run found migration blockers. No Hostinger records were written; "
+                "resolve the reported issues before applying."
+            )
+            return False
+
+        logger.info("Dry run only. No Hostinger records were written; no migration blockers detected.")
         return True
 
 
@@ -653,7 +700,20 @@ def main() -> None:
         help="Read-only check that every mappable PostgreSQL source record already exists in Hostinger.",
     )
     args = parser.parse_args()
-    verified = asyncio.run(migrate(apply_changes=args.apply, verify_only=args.verify))
+    if args.apply:
+        # Run the complete source-to-target reconciliation before the first
+        # INSERT. This prevents known mapping/mismatch blockers from producing
+        # an avoidable partially applied migration. Keep source writes frozen
+        # between preflight and apply so the reviewed snapshot does not drift.
+        logger.info("Running read-only preflight before any Hostinger writes.")
+        preflight_ok = asyncio.run(migrate(apply_changes=False))
+        if not preflight_ok:
+            logger.error("Apply aborted before writes. Resolve preflight blockers and rerun.")
+            raise SystemExit(1)
+        verified = asyncio.run(migrate(apply_changes=True))
+    else:
+        verified = asyncio.run(migrate(apply_changes=False, verify_only=args.verify))
+
     if (args.apply or args.verify) and not verified:
         raise SystemExit(1)
 

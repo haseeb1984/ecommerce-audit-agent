@@ -80,7 +80,14 @@ class AgencyArchiveSession:
         return self.rows.pop(0)
 
     async def execute(self, _statement):
-        return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: self.challenges))
+        now = datetime.now(timezone.utc)
+        pending = [item for item in self.challenges if item.consumed_at is None]
+        for item in pending:
+            item.consumed_at = now
+        return SimpleNamespace(
+            rowcount=len(pending),
+            scalars=lambda: SimpleNamespace(all=lambda: self.challenges),
+        )
 
     async def commit(self):
         self.committed = True
@@ -199,7 +206,7 @@ def test_agency_wordpress_connection_ui_supports_health_refresh_and_token_replac
     assert 'connectWebsite.textContent = "Generate replacement token";' in section
     assert 'window.confirm("Generate a replacement token?' in section
     assert 'Generating another token invalidates this one.' in section
-    assert 'refreshWebsiteStatus();' in section
+    assert 'refreshWebsite.addEventListener("click", () => refreshWebsiteStatus())' in section
 
 
 
@@ -222,13 +229,14 @@ def test_customer_portal_keeps_passwordless_session_actions_enabled():
     from pathlib import Path
 
     portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
-    assert 'finally { button.disabled = !credential && !sessionToken; }' in portal
+    assert 'button.disabled = !credential && !sessionToken;' in portal
     logout_all = portal[portal.index('$("logoutAllSessions").addEventListener("click"'):portal.index('$("disconnectAccount").addEventListener("click"')]
     assert 'if (!sessionToken) { setStatus("loginStatus", "Sign in with your customer email to manage device sessions."' in logout_all
     assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !sessionToken;' in logout_all
-    # WordPress identity-link challenge generation remains license/API-key credential gated.
+    # WordPress identity-link challenge generation accepts verified bearer sessions.
     wordpress_link = portal[portal.index('$("generateWordPressLinkCode").addEventListener("click"'):portal.index('$("copyWordPressLinkCode").addEventListener("click"')]
-    assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !credential;' in wordpress_link
+    assert 'if (!credential && !sessionToken)' in wordpress_link
+    assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;' in wordpress_link
 
 
 

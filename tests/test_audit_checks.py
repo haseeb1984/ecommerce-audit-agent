@@ -6,6 +6,21 @@ import pytest
 import audit_checks
 
 
+def test_normalize_target_accepts_one_dns_terminal_dot():
+    assert audit_checks.normalize_target("https://Example.COM./products") == (
+        "https://example.com/products"
+    )
+
+
+@pytest.mark.parametrize("target", [
+    "https://example.com../products",
+    "https://example.com.../products",
+])
+def test_normalize_target_rejects_multiple_dns_terminal_dots(target):
+    with pytest.raises(ValueError, match="malformed hostname"):
+        audit_checks.normalize_target(target)
+
+
 def test_normalize_target_adds_https_and_drops_fragment():
     assert audit_checks.normalize_target("Example.COM/path#section") == "https://example.com/path"
 
@@ -44,6 +59,18 @@ def test_finding_ids_are_stable_and_distinguish_affected_urls():
 )
 def test_normalize_target_rejects_unsafe_or_unsupported_targets(target):
     with pytest.raises(ValueError):
+        audit_checks.normalize_target(target)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "http://example.com:443/",
+        "https://example.com:80/",
+    ],
+)
+def test_normalize_target_rejects_default_port_for_wrong_scheme(target):
+    with pytest.raises(ValueError, match="Non-standard ports"):
         audit_checks.normalize_target(target)
 
 
@@ -465,6 +492,33 @@ async def test_safe_get_rejects_redirect_to_localhost():
         await audit_checks._safe_get(client, "https://shop.example/")
     assert len(client.urls) == 1
 
+@pytest.mark.asyncio
+async def test_safe_get_rejects_cross_origin_redirect_when_origin_is_pinned():
+    client = FakeSession(lambda url: FakeResponse(
+        302, {"Location": "https://other.example/robots.txt"}
+    ))
+    with pytest.raises(ValueError, match="same-origin crawl boundary"):
+        await audit_checks._safe_get(
+            client,
+            "https://shop.example/robots.txt",
+            allowed_origin="https://shop.example/",
+        )
+    assert len(client.urls) == 1
+
+
+@pytest.mark.asyncio
+async def test_safe_get_rejects_off_origin_initial_url_when_origin_is_pinned():
+    client = FakeSession(lambda url: (_ for _ in ()).throw(
+        AssertionError(f"Unexpected request: {url}")
+    ))
+    with pytest.raises(ValueError, match="Initial request left the permitted same-origin crawl boundary"):
+        await audit_checks._safe_get(
+            client,
+            "https://other.example/robots.txt",
+            allowed_origin="https://shop.example/",
+        )
+    assert client.urls == []
+
 
 @pytest.mark.asyncio
 async def test_safe_get_follows_relative_redirect():
@@ -659,6 +713,18 @@ async def test_public_resolver_rejects_dns_resolution_failure(monkeypatch):
     monkeypatch.setattr(audit_checks.asyncio, "get_running_loop", lambda: FakeLoop())
     with pytest.raises(OSError, match="Could not resolve target host"):
         await audit_checks.PublicOnlyResolver().resolve("dns-failure.example", 443)
+
+
+@pytest.mark.asyncio
+async def test_safe_get_rejects_redirect_with_multiple_trailing_host_dots():
+    client = FakeSession(lambda url: FakeResponse(
+        302, {"Location": "https://shop.example../admin"}
+    ))
+    with pytest.raises(ValueError, match="malformed hostname"):
+        await audit_checks._safe_get(
+            client, "https://shop.example/", allowed_origin="https://shop.example/"
+        )
+    assert len(client.urls) == 1
 
 
 @pytest.mark.asyncio
@@ -1165,6 +1231,33 @@ def test_homepage_outcomes_record_jsonld_parseability(jsonld, expected):
     assert outcome.method
     assert outcome.evidence_ref
 
+
+
+def test_crawl_applies_one_global_discovery_budget_to_sitemap_and_homepage_links(monkeypatch):
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        return 404, "not found", {"content-type": "text/plain"}, url
+
+    monkeypatch.setattr(audit_checks, "_safe_get", fake_safe_get)
+    sitemap_seeds = [f"https://shop.example/sitemap/{index}" for index in range(250)]
+    homepage_links = "".join(
+        f'<a href="/product/{index}">Product</a>' for index in range(250)
+    )
+    checked, findings, limitations = asyncio.run(audit_checks.crawl_same_origin_pages(
+        client=object(),
+        homepage_url="https://shop.example/",
+        homepage_html=f"<html><body>{homepage_links}</body></html>",
+        max_pages=300,
+        seed_urls=sitemap_seeds,
+    ))
+
+    # The homepage counts as one of the 250 admitted URLs, leaving 249
+    # discovery slots. Sitemap seeds retain priority over homepage links.
+    assert len(requested) == audit_checks.MAX_DISCOVERED_LINKS - 1
+    assert requested == sitemap_seeds[:audit_checks.MAX_DISCOVERED_LINKS - 1]
+    assert any("discovery was capped at 250 total URLs" in item for item in limitations)
 
 
 def test_sitemap_seed_http_failure_records_explicit_url_status(monkeypatch):

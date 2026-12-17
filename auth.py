@@ -12,6 +12,16 @@ from hostinger_database import HostingerAsyncSessionLocal
 from hostinger_models import CustomerSession
 from plan_features import plan_features
 
+
+def _license_is_expired(license_obj, now=None) -> bool:
+    """Return whether a license has passed its explicit expiry timestamp."""
+    expires_at = getattr(license_obj, "expires_at", None)
+    if expires_at is None:
+        return False
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at <= (now or datetime.now(timezone.utc))
+
 # Define explicit scheme_names to prevent Swagger UI schema collisions
 API_KEY_HEADER = APIKeyHeader(
     name="X-API-Key",
@@ -63,9 +73,10 @@ async def verify_license_or_api_key(
         if HostingerAsyncSessionLocal is None:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Customer session storage is unavailable.")
         async with HostingerAsyncSessionLocal() as operational_db:
+            # Serialize authorization with concurrent logout/revocation updates.
             session = (await operational_db.execute(select(CustomerSession).where(
                 CustomerSession.token_hash == token_hash
-            ))).scalar_one_or_none()
+            ).with_for_update())).scalar_one_or_none()
             if session is not None:
                 session.last_seen_at = datetime.now(timezone.utc)
                 await operational_db.commit()
@@ -223,8 +234,9 @@ async def verify_customer_account(
         if HostingerAsyncSessionLocal is None:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Customer session storage is unavailable.")
         async with HostingerAsyncSessionLocal() as operational_db:
+            # Serialize authorization with concurrent logout/revocation updates.
             session = (await operational_db.execute(
-                select(CustomerSession).where(CustomerSession.token_hash == token_hash)
+                select(CustomerSession).where(CustomerSession.token_hash == token_hash).with_for_update()
             )).scalar_one_or_none()
             if session is not None:
                 session.last_seen_at = datetime.now(timezone.utc)
@@ -244,6 +256,8 @@ async def verify_customer_account(
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Customer account is unavailable.")
         if not license_obj.is_active:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Customer account is suspended or inactive.")
+        if _license_is_expired(license_obj):
+            raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="License expired. Renewal required.")
         return license_obj
 
     # Backward compatibility for existing license-key and API-key customers.
@@ -260,6 +274,8 @@ async def verify_customer_account(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid account credentials.")
     if not license_obj.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Customer account is suspended or inactive.")
+    if _license_is_expired(license_obj):
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="License expired. Renewal required.")
     return license_obj
 
 
@@ -283,8 +299,10 @@ async def verify_customer_account_for_management(
         if HostingerAsyncSessionLocal is None:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Customer session storage is unavailable.")
         async with HostingerAsyncSessionLocal() as operational_db:
+            # Lock before reading authorization state so a concurrent logout
+            # cannot commit revocation between this read and last_seen_at update.
             session = (await operational_db.execute(
-                select(CustomerSession).where(CustomerSession.token_hash == token_hash)
+                select(CustomerSession).where(CustomerSession.token_hash == token_hash).with_for_update()
             )).scalar_one_or_none()
             if session is not None:
                 session.last_seen_at = datetime.now(timezone.utc)
@@ -320,4 +338,17 @@ async def verify_customer_account_for_management(
     is_expired = expires_at is not None and expires_at <= now
     if not license_obj.is_active and not is_expired:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Customer account is suspended or inactive.")
+    return license_obj
+
+
+def verify_customer_account_for_usage(
+    license_obj: SoftwareLicense = Depends(verify_customer_account_for_management),
+    api_key: str = Security(API_KEY_HEADER),
+) -> SoftwareLicense:
+    """Allow expired customers to inspect usage while preserving API-key entitlements."""
+    if api_key and not plan_features(license_obj.tier)["direct_api_access"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Direct API access is not included in the current plan.",
+        )
     return license_obj

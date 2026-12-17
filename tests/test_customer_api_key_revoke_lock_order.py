@@ -30,3 +30,17 @@ def test_customer_api_key_revocation_is_tenant_scoped_and_rolls_back_missing_key
     assert "APIKey.license_id == client.id" in source[key_lookup:missing_key]
     assert "await db.rollback()" in source[missing_key:delete_key]
     assert 'detail="API key not found for this account."' in source[missing_key:delete_key]
+
+
+from pathlib import Path
+
+
+def test_customer_api_key_clipboard_feedback_cannot_cross_account_switch():
+    portal = Path("customer_portal.html").read_text(encoding="utf-8")
+    start = portal.index('  $("copyApiKey").addEventListener')
+    end = portal.index('  $("hideApiKey").addEventListener', start)
+    source = portal[start:end]
+
+    assert "const operationSessionVersion = accountSessionVersion;" in source
+    assert "const keyToCopy = newlyCreatedApiKey;" in source
+    assert "if (operationSessionVersion === accountSessionVersion)" in source

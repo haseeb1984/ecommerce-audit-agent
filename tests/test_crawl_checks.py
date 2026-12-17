@@ -479,6 +479,81 @@ async def test_bounded_crawl_uses_same_origin_sitemap_urls(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_sitemap_image_extension_locations_are_not_crawled_as_pages(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    product = "https://shop.example/products/widget"
+    media = "https://shop.example/media/image-without-file-extension"
+    requested = []
+    sitemap = (
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
+        f'<url><loc>{product}</loc><image:image><image:loc>{media}</image:loc>'
+        '</image:image></url></urlset>'
+    )
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        if url == "https://shop.example/sitemap.xml":
+            return 200, sitemap, {"content-type": "application/xml"}, url
+        if url == product:
+            return 200, '<html><head><title>Widget</title></head><body><h1>Widget</h1></body></html>', {"content-type": "text/html"}, url
+        if url == media:
+            raise AssertionError("Image extension location must not be fetched as a page")
+        if url in {"https://shop.example/llms.txt"}:
+            return 404, "", {"content-type": "text/plain"}, url
+        return 404, "", {"content-type": "text/plain"}, url
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert product in checked
+    assert media not in requested
+
+
+@pytest.mark.asyncio
+async def test_crawl_interleaves_homepage_links_and_sitemap_urls_within_page_budget(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    homepage_pages = [f"https://shop.example/collections/{i}" for i in range(20)]
+    sitemap_pages = [f"https://shop.example/products/{i}" for i in range(20)]
+    anchors = "".join(
+        f'<a href="{url}">Collection</a>' for url in homepage_pages
+    )
+    sitemap = (
+        "<urlset>" + "".join(
+            f"<url><loc>{url}</loc></url>" for url in sitemap_pages
+        ) + "</urlset>"
+    )
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        if url == homepage:
+            return 200, f"<html><head><title>Store</title></head><body>{anchors}</body></html>", {"content-type": "text/html"}, homepage
+        if url == "https://shop.example/sitemap.xml":
+            return 200, sitemap, {"content-type": "application/xml"}, url
+        if url == "https://shop.example/robots.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        return 200, "<html><head><title>Page</title></head><body></body></html>", {"content-type": "text/html"}, url
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl(homepage)
+
+    checked_products = [url for url in checked if "/products/" in url]
+    checked_collections = [url for url in checked if "/collections/" in url]
+    assert len(checked) <= crawl_checks.MAX_CRAWL_PAGES
+    assert checked_products
+    assert checked_collections
+
+
+@pytest.mark.asyncio
 async def test_product_jsonld_reports_missing_common_properties_for_review(monkeypatch):
     monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
 
@@ -1416,6 +1491,40 @@ def test_meta_refresh_redacts_userinfo_query_and_fragment_from_external_destinat
     assert "account" not in evidence
 
 
+def test_same_origin_rejects_malformed_authorities_without_raising():
+    assert not crawl_checks._same_origin(
+        "https://[2001:db8::1/path", "https://[2001:db8::1]/"
+    )
+    assert not crawl_checks._same_origin(
+        "https://shop.example:invalid/", "https://shop.example/"
+    )
+    assert not crawl_checks._same_origin(
+        "https://user@shop.example/", "https://shop.example/"
+    )
+
+
+def test_same_origin_accepts_valid_bracketed_ipv6_and_default_port():
+    assert crawl_checks._same_origin(
+        "https://[2001:db8::1]:443/products",
+        "https://[2001:db8::1]/",
+    )
+
+
+def test_same_origin_normalizes_one_dns_trailing_dot_and_rejects_multiple():
+    assert crawl_checks._same_origin(
+        "https://shop.example./products", "https://shop.example/"
+    )
+    assert crawl_checks._same_origin(
+        "https://shop.example/products", "https://shop.example./"
+    )
+    assert not crawl_checks._same_origin(
+        "https://shop.example../products", "https://shop.example/"
+    )
+    assert not crawl_checks._same_origin(
+        "https://other.example./products", "https://shop.example/"
+    )
+
+
 def test_meta_refresh_default_ports_are_same_origin():
     findings = crawl_checks.inspect_meta_refresh(
         '<meta http-equiv="refresh" content="0; url=https://shop.example:443/next">',
@@ -1463,6 +1572,18 @@ def test_canonical_page_url_normalizes_default_ports_and_tracking_queries():
     ) == "http://shop.example/products/one"
 
 
+def test_canonical_page_url_normalizes_unreserved_escapes_but_preserves_reserved_escapes():
+    assert crawl_checks._canonical_page_url(
+        "https://shop.example/products/%7euser"
+    ) == "https://shop.example/products/~user"
+    assert crawl_checks._canonical_page_url(
+        "https://shop.example/private%2fitem"
+    ) == "https://shop.example/private%2Fitem"
+    assert crawl_checks._canonical_page_url(
+        "https://shop.example/path%3fvalue"
+    ) == "https://shop.example/path%3Fvalue"
+
+
 def test_canonical_page_url_preserves_non_default_ports_and_ipv6_authorities():
     assert crawl_checks._canonical_page_url(
         "https://shop.example:8443/products/one"
@@ -1470,6 +1591,27 @@ def test_canonical_page_url_preserves_non_default_ports_and_ipv6_authorities():
     assert crawl_checks._canonical_page_url(
         "https://[2001:db8::1]:443/products/one"
     ) == "https://[2001:db8::1]/products/one"
+
+
+def test_canonical_page_url_redacts_userinfo_for_invalid_port_fallback():
+    canonical = crawl_checks._canonical_page_url(
+        "https://alice:secret@shop.example:invalid/private?token=hidden"
+    )
+    assert canonical == "https://shop.example:invalid/private"
+    assert "alice" not in canonical
+    assert "secret" not in canonical
+    assert "hidden" not in canonical
+
+
+def test_canonical_page_url_does_not_collapse_multiple_trailing_host_dots():
+    assert crawl_checks._canonical_page_url(
+        "https://shop.example../products"
+    ) == "https://shop.example./products"
+
+
+def test_canonical_page_url_rejects_malformed_bracketed_authority():
+    with pytest.raises(ValueError):
+        crawl_checks._canonical_page_url("https://[2001:db8::1/products")
 
 
 def test_canonical_page_url_does_not_preserve_userinfo_in_normalized_authority():
@@ -1654,6 +1796,53 @@ def test_discovered_sitemap_accepts_valid_absolute_http_locations():
         "https://shop.example/catalog.xml",
     )
     assert findings == []
+
+
+def test_discovered_sitemap_reports_off_origin_page_locations():
+    findings = crawl_checks.inspect_crawl_sitemap(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url><loc>https://outside.example/products/one</loc></url></urlset>",
+        "https://shop.example/catalog.xml",
+    )
+    assert len(findings) == 1
+    assert findings[0].title == "Discovered sitemap contains invalid location entries"
+    assert "off-origin locations: 1" in findings[0].evidence
+
+
+def test_discovered_sitemap_ignores_off_origin_extension_media_locations():
+    findings = crawl_checks.inspect_crawl_sitemap(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
+        '<url><loc>https://shop.example/products/widget</loc>'
+        '<image:image><image:loc>https://cdn.example/images/widget.jpg</image:loc>'
+        '</image:image></url></urlset>',
+        "https://shop.example/sitemap.xml",
+    )
+    assert findings == []
+
+
+def test_sitemap_protocol_loc_is_not_confused_with_extension_loc():
+    findings = crawl_checks.inspect_crawl_sitemap(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:custom="https://example.com/custom">'
+        '<url><custom:loc>https://cdn.example/not-a-page</custom:loc>'
+        '<loc>https://shop.example/products/widget</loc></url></urlset>',
+        "https://shop.example/sitemap.xml",
+    )
+    assert findings == []
+    root = crawl_checks.ET.fromstring(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:custom="https://example.com/custom">'
+        '<url><custom:loc>https://cdn.example/not-a-page</custom:loc>'
+        '<loc>https://shop.example/products/widget</loc></url></urlset>'
+    )
+    namespace = crawl_checks._sitemap_namespace(root.tag)
+    entry = next(iter(root))
+    loc = next(
+        item.text for item in entry
+        if crawl_checks._is_sitemap_element(item.tag, "loc", namespace)
+    )
+    assert loc == "https://shop.example/products/widget"
 
 
 @pytest.mark.asyncio
@@ -2409,6 +2598,9 @@ async def test_sitemap_discovered_url_status_records_fetch_exception_as_error(mo
         ("User-agent: *\\nDisallow: /*?preview=*", "https://shop.example/item?preview=yes", False),
         ("User-agent: OtherBot\\nDisallow: /\\nUser-agent: *\\nDisallow: /private", "https://shop.example/products/1", True),
         ("User-agent: EcommerceAuditBot\\nDisallow: /special", "https://shop.example/special", False),
+        ("User-agent: EcommerceAuditBot\\nCrawl-delay: 5\\nUser-agent: *\\nDisallow: /", "https://shop.example/products/1", True),
+        ("User-agent: *\\nDisallow: /~customer", "https://shop.example/%7ecustomer/orders", False),
+        ("User-agent: *\\nDisallow: /private/item", "https://shop.example/private%2Fitem", True),
     ],
 )
 def test_robots_rules_are_respected_with_longest_match_and_agent_groups(robots, url, expected):
@@ -2559,6 +2751,50 @@ async def test_crawl_expands_bounded_children_of_secondary_sitemap_indexes(monke
     assert nested_product in checked
     assert requested.count(child_sitemap) == 1
     assert len(checked) <= crawl_checks.MAX_CRAWL_PAGES
+
+
+@pytest.mark.asyncio
+async def test_secondary_sitemap_relative_children_use_redirected_final_url(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    homepage = "https://shop.example/"
+    primary = "https://shop.example/sitemap.xml"
+    secondary = "https://shop.example/legacy/index.xml"
+    secondary_final = "https://shop.example/redirected/catalog/index.xml"
+    expected_child = "https://shop.example/redirected/catalog/products.xml"
+    stale_child = "https://shop.example/legacy/products.xml"
+    product = "https://shop.example/products/from-redirected-sitemap.html"
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, homepage
+        if url == "https://shop.example/robots.txt":
+            return 200, f"User-agent: *\nSitemap: {primary}\nSitemap: {secondary}\n", {"content-type": "text/plain"}, url
+        if url == primary:
+            return 404, "", {"content-type": "text/plain"}, url
+        if url == secondary:
+            return 200, (
+                '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                '<sitemap><loc>products.xml</loc></sitemap></sitemapindex>'
+            ), {"content-type": "application/xml"}, secondary_final
+        if url == expected_child:
+            return 200, (
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                f'<url><loc>{product}</loc></url></urlset>'
+            ), {"content-type": "application/xml"}, expected_child
+        if url == product:
+            return 200, '<html><head><title>Product</title></head><body><h1>Product</h1></body></html>', {"content-type": "text/html"}, product
+        if url in {"https://shop.example/llms.txt"}:
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert expected_child in requested
+    assert stale_child not in requested
+    assert product in checked
 
 
 @pytest.mark.asyncio
@@ -2859,7 +3095,7 @@ async def test_bounded_crawl_reports_parameterized_catalog_links_without_persist
     outcome = next(item for item in outcomes if item.check_id == "ecommerce_catalog.parameterized_internal_urls")
     assert outcome.outcome == "warning"
     assert "Query values are intentionally omitted" in outcome.evidence
-    assert any("Query values were not stored" in item for item in limitations)
+    assert any("Query values were omitted" in item for item in limitations)
 
 
 @pytest.mark.asyncio
@@ -2903,3 +3139,193 @@ async def test_bounded_crawl_passes_query_inventory_only_after_sampling_catalog_
     outcome = next(item for item in outcomes if item.check_id == "ecommerce_catalog.parameterized_internal_urls")
     assert outcome.outcome == "pass"
     assert "No recognized variant, filter, pagination, sorting or search query patterns" in outcome.evidence
+
+@pytest.mark.asyncio
+async def test_sitemap_index_global_duplicates_do_not_consume_child_candidate_limit(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    sitemap = "https://shop.example/sitemap.xml"
+    children = [
+        "https://shop.example/sitemaps/a.xml",
+        "https://shop.example/sitemaps/b.xml",
+        "https://shop.example/sitemaps/c.xml",
+    ]
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        if url == sitemap:
+            entries = f'<sitemap><loc>{sitemap}</loc></sitemap>' + ''.join(f'<sitemap><loc>{child}</loc></sitemap>' for child in children)
+            return 200, '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</sitemapindex>', {"content-type": "application/xml"}, url
+        if url in children:
+            return 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', {"content-type": "application/xml"}, url
+        if url == "https://shop.example/llms.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert all(requested.count(child) == 1 for child in children)
+
+@pytest.mark.asyncio
+async def test_sitemap_redirect_final_url_is_deduplicated_across_robots_seeds(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    requested_seed = "https://shop.example/legacy/sitemap.xml"
+    redirected_final = "https://shop.example/catalog/sitemap.xml"
+    product = "https://shop.example/products/from-sitemap"
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 200, f"User-agent: *\nSitemap: {requested_seed}\nSitemap: {redirected_final}\n", {"content-type": "text/plain"}, url
+        if url == requested_seed:
+            return 200, (
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                f'<url><loc>{product}</loc></url></urlset>'
+            ), {"content-type": "application/xml"}, redirected_final
+        if url == product:
+            return 200, '<html><head><title>Product</title></head><body><h1>Product</h1></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/llms.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert requested.count(requested_seed) == 1
+    assert redirected_final not in requested
+    assert product in checked
+
+@pytest.mark.asyncio
+async def test_sitemap_duplicate_page_urls_do_not_consume_discovery_budget(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    duplicate = "https://shop.example/products/repeated"
+    unique = "https://shop.example/products/unique"
+    sitemap_entries = (
+        ("<url><loc>" + duplicate + "</loc></url>") * 100
+        + f"<url><loc>{unique}</loc></url>"
+    )
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == "https://shop.example/":
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/sitemap.xml":
+            return 200, (
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                + sitemap_entries + '</urlset>'
+            ), {"content-type": "application/xml"}, url
+        if url in {duplicate, unique}:
+            return 200, '<html><head><title>Product</title></head><body><h1>Product</h1></body></html>', {"content-type": "text/html"}, url
+        if url in {"https://shop.example/robots.txt", "https://shop.example/llms.txt"}:
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    _, checked, _ = await crawl_checks.run_bounded_site_crawl("https://shop.example/")
+
+    assert duplicate in checked
+    assert unique in checked
+    assert requested.count(duplicate) == 1
+    assert requested.count(unique) == 1
+
+
+@pytest.mark.asyncio
+async def test_redirected_primary_sitemap_alias_does_not_consume_additional_seed_limit(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    primary = "https://shop.example/legacy/sitemap.xml"
+    redirected_final = "https://shop.example/catalog/sitemap.xml"
+    extra_a = "https://shop.example/sitemaps/a.xml"
+    extra_b = "https://shop.example/sitemaps/b.xml"
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 200, (
+                f"User-agent: *\nSitemap: {primary}\nSitemap: {redirected_final}\n"
+                f"Sitemap: {extra_a}\nSitemap: {extra_b}\n"
+            ), {"content-type": "text/plain"}, url
+        if url == primary:
+            return 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', {"content-type": "application/xml"}, redirected_final
+        if url in {extra_a, extra_b}:
+            return 200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', {"content-type": "application/xml"}, url
+        if url == "https://shop.example/llms.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert requested.count(primary) == 1
+    assert redirected_final not in requested
+    assert requested.count(extra_a) == 1
+    assert requested.count(extra_b) == 1
+
+
+
+@pytest.mark.asyncio
+async def test_redirected_secondary_sitemap_aliases_do_not_consume_unique_seed_limit(monkeypatch):
+    monkeypatch.setattr(crawl_checks.aiohttp, "ClientSession", FakeClientSession)
+    monkeypatch.setattr(crawl_checks, "probe_common_exposure_paths", _empty_exposure)
+    monkeypatch.setattr(crawl_checks, "inspect_transport_security", _empty_transport)
+    homepage = "https://shop.example/"
+    primary = "https://shop.example/legacy/sitemap.xml"
+    redirected_final = "https://shop.example/catalog/sitemap.xml"
+    alias_a = "https://shop.example/legacy/alias-a.xml"
+    alias_b = "https://shop.example/legacy/alias-b.xml"
+    extra_a = "https://shop.example/sitemaps/a.xml"
+    extra_b = "https://shop.example/sitemaps/b.xml"
+    requested = []
+
+    async def fake_safe_get(client, url, allowed_origin=None):
+        requested.append(url)
+        if url == homepage:
+            return 200, '<html><head><title>Store</title></head><body></body></html>', {"content-type": "text/html"}, url
+        if url == "https://shop.example/robots.txt":
+            return 200, (
+                f"User-agent: *\nSitemap: {primary}\nSitemap: {redirected_final}\n"
+                f"Sitemap: {alias_a}\nSitemap: {alias_b}\n"
+                f"Sitemap: {extra_a}\nSitemap: {extra_b}\n"
+            ), {"content-type": "text/plain"}, url
+        empty_sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>'
+        if url == primary:
+            return 200, empty_sitemap, {"content-type": "application/xml"}, redirected_final
+        if url in {alias_a, alias_b}:
+            return 200, empty_sitemap, {"content-type": "application/xml"}, redirected_final
+        if url in {extra_a, extra_b}:
+            return 200, empty_sitemap, {"content-type": "application/xml"}, url
+        if url == "https://shop.example/llms.txt":
+            return 404, "", {"content-type": "text/plain"}, url
+        raise AssertionError(f"Unexpected request: {url}")
+
+    monkeypatch.setattr(crawl_checks, "_safe_get", fake_safe_get)
+    await crawl_checks.run_bounded_site_crawl(homepage)
+
+    assert requested.count(primary) == 1
+    assert redirected_final not in requested
+    assert requested.count(alias_a) == 1
+    assert requested.count(alias_b) == 1
+    assert requested.count(extra_a) == 1
+    assert requested.count(extra_b) == 1

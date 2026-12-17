@@ -53,6 +53,22 @@ MAX_SITEMAP_DOCUMENTS = 8
 
 PRODUCT_DETAIL_PATH = re.compile(r"(?:^|/)(?:products?|items?)(?:/|$)", re.I)
 
+SITEMAP_XML_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
+
+
+def _sitemap_namespace(tag: str) -> str:
+    """Return an XML element's namespace URI, or an empty string."""
+    return tag[1:].split("}", 1)[0] if tag.startswith("{") and "}" in tag else ""
+
+
+def _is_sitemap_element(tag: str, local_name: str, namespace: str) -> bool:
+    """Match sitemap protocol elements without mistaking extension tags for them."""
+    return (
+        namespace in {"", SITEMAP_XML_NAMESPACE}
+        and tag.rsplit("}", 1)[-1].lower() == local_name
+        and _sitemap_namespace(tag) == namespace
+    )
+
 def _parse_robots_rules(body: str, user_agent: str) -> list[tuple[str, str]]:
     """Return the applicable Allow/Disallow rules for this crawler's product token."""
     groups: list[tuple[list[str], list[tuple[str, str]]]] = []
@@ -80,11 +96,16 @@ def _parse_robots_rules(body: str, user_agent: str) -> list[tuple[str, str]]:
             if saw_rule:
                 finish_group()
             agents.append(value.lower())
-        elif key in {"allow", "disallow"} and agents:
+        elif agents:
+            # Any directive ends the consecutive User-agent header block, even
+            # when this crawler does not implement that directive (for example,
+            # Crawl-delay). Otherwise the next User-agent group can be merged
+            # into this one and inherit its Allow/Disallow rules.
             saw_rule = True
-            # Empty Disallow means no restriction; empty Allow is ignored.
-            if value or key == "disallow":
-                rules.append((key, value))
+            if key in {"allow", "disallow"}:
+                # Empty Disallow means no restriction; empty Allow is ignored.
+                if value or key == "disallow":
+                    rules.append((key, value))
 
     finish_group()
     exact_groups = [
@@ -107,10 +128,23 @@ def _robots_path_allowed(url: str, rules: list[tuple[str, str]]) -> bool:
     path = parts.path or "/"
     if parts.query:
         path += "?" + parts.query
+
+    def normalize_percent_encoding(value: str) -> str:
+        # RFC 9309 requires decoding percent-encoded unreserved ASCII octets
+        # before comparison, while reserved octets (notably %2F) stay encoded.
+        unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+        def replace(match):
+            octet = int(match.group(1), 16)
+            character = chr(octet)
+            return character if character in unreserved else f"%{octet:02X}"
+        return re.sub(r"%([0-9a-fA-F]{2})", replace, value)
+
+    path = normalize_percent_encoding(path)
     matched: list[tuple[int, bool]] = []
     for directive, pattern in rules:
         if not pattern:
             continue
+        pattern = normalize_percent_encoding(pattern)
         anchored = pattern.endswith("$")
         pattern_body = pattern[:-1] if anchored else pattern
         expression = re.escape(pattern_body).replace(r"\*", ".*")
@@ -881,35 +915,66 @@ def _canonical_page_url(url: str) -> str:
     """Normalize crawl keys so equivalent default-port URLs do not consume extra page slots."""
     parts = urlsplit(urldefrag(url)[0])
     scheme = parts.scheme.lower()
-    host = (parts.hostname or "").rstrip(".").lower()
+    host = (parts.hostname or "").lower()
+    # Normalize exactly one DNS absolute-name dot. Do not collapse malformed
+    # multi-dot suffixes into a valid hostname.
+    if host.endswith("."):
+        host = host[:-1]
     try:
         port = parts.port
     except ValueError:
-        # Keep malformed values distinct and query-free; URL validation happens before fetch.
-        return urlunsplit((scheme, parts.netloc.lower(), parts.path or "/", "", ""))
+        # Invalid ports are never fetched; keep their key distinct without
+        # retaining potentially sensitive URL userinfo.
+        safe_netloc = parts.netloc.rsplit("@", 1)[-1].lower()
+        return urlunsplit((scheme, safe_netloc, parts.path or "/", "", ""))
     if not host or scheme not in {"http", "https"}:
         return urlunsplit((scheme, parts.netloc.lower(), parts.path or "/", "", ""))
     default_port = 443 if scheme == "https" else 80
     display_host = f"[{host}]" if ":" in host else host
     authority = display_host if port is None or port == default_port else f"{display_host}:{port}"
+    # RFC 3986 treats percent-encoded unreserved octets as equivalent to
+    # their literal characters. Normalize them in crawl keys, while keeping
+    # reserved octets encoded so path separators and delimiters retain meaning.
+    unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+
+    def normalize_path_escape(match: re.Match[str]) -> str:
+        octet = int(match.group(1), 16)
+        character = chr(octet)
+        return character if character in unreserved else f"%{octet:02X}"
+
+    normalized_path = re.sub(r"%([0-9a-fA-F]{2})", normalize_path_escape, parts.path or "/")
     # Avoid multiplying the crawl through tracking and filter query parameters.
-    return urlunsplit((scheme, authority, parts.path or "/", "", ""))
+    return urlunsplit((scheme, authority, normalized_path, "", ""))
 
 
 def _same_origin(left_url: str, right_url: str) -> bool:
-    """Compare origins while treating explicit default ports as their defaults."""
-    left = urlsplit(left_url)
-    right = urlsplit(right_url)
+    """Compare valid HTTP(S) origins, failing closed for malformed authorities."""
     try:
+        left = urlsplit(left_url)
+        right = urlsplit(right_url)
         left_explicit_port = left.port
         right_explicit_port = right.port
         left_port = left_explicit_port if left_explicit_port is not None else (443 if left.scheme.lower() == "https" else 80)
         right_port = right_explicit_port if right_explicit_port is not None else (443 if right.scheme.lower() == "https" else 80)
     except ValueError:
         return False
+    def normalized_host(parts) -> str | None:
+        host = (parts.hostname or "").lower()
+        # A single terminal dot is the DNS absolute-name form of the same
+        # hostname. More than one terminal dot is malformed; fail closed.
+        if host.endswith("."):
+            host = host[:-1]
+        if not host or host.endswith("."):
+            return None
+        return host
+
+    left_host = normalized_host(left)
+    right_host = normalized_host(right)
     return (
-        left.scheme.lower() == right.scheme.lower()
-        and (left.hostname or "").lower() == (right.hostname or "").lower()
+        left.scheme.lower() in {"http", "https"}
+        and left.scheme.lower() == right.scheme.lower()
+        and left_host is not None
+        and left_host == right_host
         and left_port == right_port
         and left.username is None and left.password is None
         and right.username is None and right.password is None
@@ -943,10 +1008,20 @@ def inspect_crawl_sitemap(body: str, sitemap_url: str) -> list[AuditFinding]:
             sitemap_url,
         )]
 
-    loc_elements = [
-        element for element in root.iter()
-        if element.tag.rsplit("}", 1)[-1].lower() == "loc"
-    ]
+    # Only the sitemap protocol's direct <url><loc> and
+    # <sitemap><loc> fields identify pages or child sitemap documents.
+    # Extension locations (for example image:loc/video:content_loc) may
+    # legitimately point to a CDN or another host and are not page URLs.
+    namespace = _sitemap_namespace(root.tag)
+    entry_type = "url" if root_type == "urlset" else "sitemap"
+    loc_elements = []
+    for entry in root:
+        if not _is_sitemap_element(entry.tag, entry_type, namespace):
+            continue
+        for element in entry:
+            if _is_sitemap_element(element.tag, "loc", namespace):
+                loc_elements.append(element)
+                break
     invalid = 0
     empty = 0
     for element in loc_elements:
@@ -966,14 +1041,17 @@ def inspect_crawl_sitemap(body: str, sitemap_url: str) -> list[AuditFinding]:
             )
         except (ValueError, UnicodeError):
             valid = False
-        if not valid:
+        # Sitemap protocol locations are expected to belong to the sitemap's
+        # origin. The crawler independently refuses off-origin fetches; report
+        # those entries here instead of silently losing them during discovery.
+        if not valid or not _same_origin(value, sitemap_url):
             invalid += 1
 
     if not loc_elements or invalid:
         return [_finding(
             "sitemap_xml", "Discovered sitemap contains invalid location entries",
             "manual_review_required", "medium",
-            f"Root element: {root_type}; loc entries: {len(loc_elements)}; empty or invalid absolute HTTP(S) locations: {invalid}; empty locations: {empty}. Source: {sitemap_url}",
+            f"Root element: {root_type}; loc entries: {len(loc_elements)}; empty, malformed, or off-origin locations: {invalid}; empty locations: {empty}. Source: {sitemap_url}",
             "Sitemap entries should contain absolute HTTP(S) locations. Empty or malformed entries can reduce reliable discovery. Valid syntax alone does not prove that URLs are canonical or indexable.",
             "Remove empty or malformed loc entries, then verify listed URLs resolve to the intended canonical pages.",
             ["Inspect each loc element.", "Validate representative listed URLs and the sitemap with search-engine tools."],
@@ -1349,7 +1427,7 @@ async def run_bounded_site_crawl(
                         continue
                     # Keep parsing bounded, but retain off-origin declarations for
                     # reporting instead of silently discarding them.
-                    if len(robots_declared_sitemap_urls) >= MAX_CHILD_SITEMAPS:
+                    if len(robots_declared_sitemap_urls) >= MAX_CHILD_SITEMAPS * 2:
                         break
             elif robots_status == 404:
                 # A missing robots.txt is an unavailable file, not a server failure.
@@ -1461,7 +1539,24 @@ async def run_bounded_site_crawl(
         # index is expanded only one level, with a strict child-sitemap and URL cap.
         # Every child sitemap must remain on the audited origin before it is fetched.
         sitemap_urls: list[str] = []
+        seen_sitemap_page_urls: set[str] = set()
         sitemap_documents_fetched = 0
+
+        def add_sitemap_page_urls(values: list[str]) -> None:
+            """Keep a bounded, canonical, same-origin set of page URLs from sitemaps."""
+            for value in values:
+                if len(sitemap_urls) >= MAX_URLS_FROM_SITEMAP:
+                    break
+                if not _same_origin_http_url(value, final_home):
+                    continue
+                try:
+                    key = _canonical_page_url(value)
+                except (ValueError, UnicodeError):
+                    continue
+                if key in seen_sitemap_page_urls:
+                    continue
+                seen_sitemap_page_urls.add(key)
+                sitemap_urls.append(value)
         conventional_sitemap_url = urljoin(f"{final_origin.scheme}://{final_origin.netloc}/", "sitemap.xml")
 
         def _same_origin_http_url(value: str, base: str) -> bool:
@@ -1493,8 +1588,9 @@ async def run_bounded_site_crawl(
                 continue
             seen_declared_sitemaps.add(normalized_sitemap)
             same_origin_sitemaps.append(value)
-            if len(same_origin_sitemaps) >= MAX_CHILD_SITEMAPS:
-                break
+            # robots.txt parsing is already bounded to 5,000 lines. Keep all
+            # distinct same-origin seeds here so redirect aliases cannot hide
+            # later unique sitemap documents from the additional-seed scan.
         for declared_sitemap in robots_declared_sitemap_urls:
             if not _same_origin_http_url(declared_sitemap, final_home):
                 findings.append(_finding(
@@ -1508,6 +1604,15 @@ async def run_bounded_site_crawl(
                 ))
         sitemap_url = same_origin_sitemaps[0] if same_origin_sitemaps else conventional_sitemap_url
         seen_sitemap_documents = {_canonical_page_url(sitemap_url)}
+        def _remember_sitemap_document(value: str) -> None:
+            # A same-origin redirect target is the same fetched document for
+            # discovery purposes. Remember it so a later seed/index reference
+            # does not spend the global fetch budget on the final URL again.
+            try:
+                if _same_origin(value, final_home):
+                    seen_sitemap_documents.add(_canonical_page_url(value))
+            except (ValueError, UnicodeError):
+                return
 
         def _safe_sitemap_label(value: str) -> str:
             try:
@@ -1526,15 +1631,29 @@ async def run_bounded_site_crawl(
             return "(malformed or unsupported sitemap URL omitted)"
 
         def _loc_values(root):
-            return [
-                element.text.strip()
-                for element in root.iter()
-                if element.tag.rsplit("}", 1)[-1].lower() == "loc" and element.text and element.text.strip()
-            ]
+            # Only the sitemap protocol's direct <url><loc> and
+            # <sitemap><loc> fields are page/child-sitemap locations.
+            # Extension elements such as image:loc and video:content_loc
+            # describe media assets, not crawlable page URLs.
+            root_type = root.tag.rsplit("}", 1)[-1].lower()
+            namespace = _sitemap_namespace(root.tag)
+            entry_type = "url" if root_type == "urlset" else "sitemap" if root_type == "sitemapindex" else ""
+            if not entry_type:
+                return []
+            values: list[str] = []
+            for entry in root:
+                if not _is_sitemap_element(entry.tag, entry_type, namespace):
+                    continue
+                for element in entry:
+                    if _is_sitemap_element(element.tag, "loc", namespace) and element.text and element.text.strip():
+                        values.append(element.text.strip())
+                        break
+            return values
 
         try:
             sitemap_documents_fetched += 1
             sitemap_status, sitemap_body, sitemap_headers, sitemap_final_url = await _safe_get(client, sitemap_url, allowed_origin=final_home)
+            _remember_sitemap_document(sitemap_final_url)
             if 200 <= sitemap_status < 300 and _same_origin(sitemap_final_url, final_home) and (
                 "xml" in sitemap_headers.get("content-type", "").lower()
                 or sitemap_body.lstrip().startswith("<")
@@ -1546,18 +1665,19 @@ async def run_bounded_site_crawl(
                 root = ET.fromstring(sitemap_body)
                 root_type = root.tag.rsplit("}", 1)[-1].lower()
                 if root_type == "urlset":
-                    sitemap_urls.extend(_loc_values(root)[:MAX_URLS_FROM_SITEMAP])
+                    add_sitemap_page_urls(_loc_values(root))
                 elif root_type == "sitemapindex":
+                    sitemap_namespace = _sitemap_namespace(root.tag)
                     child_sitemaps = []
                     seen_child_sitemaps: set[str] = set()
                     rejected_child_sitemaps: list[str] = []
                     for child in root:
-                        if child.tag.rsplit("}", 1)[-1].lower() != "sitemap":
+                        if not _is_sitemap_element(child.tag, "sitemap", sitemap_namespace):
                             continue
                         child_loc = next((
                             (loc.text or "").strip()
                             for loc in child
-                            if loc.tag.rsplit("}", 1)[-1].lower() == "loc"
+                            if _is_sitemap_element(loc.tag, "loc", sitemap_namespace)
                         ), "")
                         if not child_loc:
                             rejected_child_sitemaps.append("(missing or empty loc)")
@@ -1571,7 +1691,7 @@ async def run_bounded_site_crawl(
                         except (ValueError, UnicodeError):
                             rejected_child_sitemaps.append(_safe_sitemap_label(child_loc))
                             continue
-                        if normalized_child in seen_child_sitemaps:
+                        if normalized_child in seen_child_sitemaps or normalized_child in seen_sitemap_documents:
                             continue
                         seen_child_sitemaps.add(normalized_child)
                         child_sitemaps.append(resolved_child)
@@ -1596,13 +1716,14 @@ async def run_bounded_site_crawl(
                         child_key = _canonical_page_url(child_sitemap_url)
                         if child_key in seen_sitemap_documents:
                             continue
-                        seen_sitemap_documents.add(child_key)
                         if sitemap_documents_fetched >= MAX_SITEMAP_DOCUMENTS:
                             limitations.append(f"Sitemap document inspection stopped at the global limit of {MAX_SITEMAP_DOCUMENTS} documents.")
                             break
+                        seen_sitemap_documents.add(child_key)
                         try:
                             sitemap_documents_fetched += 1
                             child_status, child_body, child_headers, child_final_url = await _safe_get(client, child_sitemap_url, allowed_origin=final_home)
+                            _remember_sitemap_document(child_final_url)
                             if not _same_origin(child_final_url, final_home):
                                 findings.append(_finding(
                                     "indexing", "Child sitemap redirect left the audited origin",
@@ -1643,8 +1764,7 @@ async def run_bounded_site_crawl(
                             child_root = ET.fromstring(child_body)
                             if child_root.tag.rsplit("}", 1)[-1].lower() != "urlset":
                                 continue
-                            remaining = MAX_URLS_FROM_SITEMAP - len(sitemap_urls)
-                            sitemap_urls.extend(_loc_values(child_root)[:remaining])
+                            add_sitemap_page_urls(_loc_values(child_root))
                         except Exception as child_exc:
                             findings.append(_finding(
                                 "indexing", "Child sitemap could not be inspected",
@@ -1698,25 +1818,38 @@ async def run_bounded_site_crawl(
         # Inspect additional same-origin Sitemap directives rather than silently
         # ignoring every directive after the first. Keep the total number of
         # sitemap documents small and the URL discovery budget bounded.
-        additional_sitemaps = [
-            value for value in same_origin_sitemaps
-            if _canonical_page_url(value) != _canonical_page_url(sitemap_url)
-        ][:max(0, MAX_CHILD_SITEMAPS - 1)]
-        for extra_sitemap_url in additional_sitemaps:
+        additional_sitemaps_inspected = 0
+        additional_sitemap_limit = max(0, MAX_CHILD_SITEMAPS - 1)
+        for extra_sitemap_url in same_origin_sitemaps:
+            if additional_sitemaps_inspected >= additional_sitemap_limit:
+                break
             if len(sitemap_urls) >= MAX_URLS_FROM_SITEMAP:
                 break
             extra_key = _canonical_page_url(extra_sitemap_url)
             if extra_key in seen_sitemap_documents:
                 continue
-            seen_sitemap_documents.add(extra_key)
             if sitemap_documents_fetched >= MAX_SITEMAP_DOCUMENTS:
                 limitations.append(f"Sitemap document inspection stopped at the global limit of {MAX_SITEMAP_DOCUMENTS} documents.")
                 break
+            seen_sitemap_documents.add(extra_key)
             try:
                 sitemap_documents_fetched += 1
                 extra_status, extra_body, extra_headers, extra_final_url = await _safe_get(
                     client, extra_sitemap_url, allowed_origin=final_home
                 )
+                duplicate_final_document = False
+                if _same_origin(extra_final_url, final_home):
+                    final_key = _canonical_page_url(extra_final_url)
+                    duplicate_final_document = (
+                        final_key in seen_sitemap_documents and final_key != extra_key
+                    )
+                _remember_sitemap_document(extra_final_url)
+                if duplicate_final_document:
+                    # This request was only an alias for a sitemap document
+                    # already inspected. It must not consume an additional
+                    # unique-document slot; continue looking for a new seed.
+                    continue
+                additional_sitemaps_inspected += 1
                 if not _same_origin(extra_final_url, final_home):
                     findings.append(_finding(
                         "indexing", "Additional robots-declared sitemap redirected off-origin",
@@ -1749,31 +1882,34 @@ async def run_bounded_site_crawl(
                 extra_root = ET.fromstring(extra_body)
                 extra_type = extra_root.tag.rsplit("}", 1)[-1].lower()
                 if extra_type == "urlset":
-                    remaining = MAX_URLS_FROM_SITEMAP - len(sitemap_urls)
-                    sitemap_urls.extend(_loc_values(extra_root)[:remaining])
+                    add_sitemap_page_urls(_loc_values(extra_root))
                 elif extra_type == "sitemapindex":
                     # Expand a bounded number of children from secondary sitemap
                     # indexes too; every candidate is validated before any request.
+                    extra_namespace = _sitemap_namespace(extra_root.tag)
                     nested_children: list[str] = []
                     seen_nested: set[str] = set()
                     for nested_node in extra_root:
-                        if nested_node.tag.rsplit("}", 1)[-1].lower() != "sitemap":
+                        if not _is_sitemap_element(nested_node.tag, "sitemap", extra_namespace):
                             continue
                         nested_loc = next((
                             (loc.text or "").strip()
                             for loc in nested_node
-                            if loc.tag.rsplit("}", 1)[-1].lower() == "loc"
+                            if _is_sitemap_element(loc.tag, "loc", extra_namespace)
                         ), "")
                         if not nested_loc:
                             continue
                         try:
-                            resolved_nested = urljoin(extra_sitemap_url, nested_loc)
-                            if not _same_origin_http_url(resolved_nested, extra_sitemap_url):
+                            # A robots-declared sitemap may redirect within the
+                            # audited origin. Resolve relative child locations against
+                            # the final response URL, not the pre-redirect request URL.
+                            resolved_nested = urljoin(extra_final_url, nested_loc)
+                            if not _same_origin_http_url(resolved_nested, extra_final_url):
                                 continue
                             normalized_nested = _canonical_page_url(resolved_nested)
                         except (ValueError, UnicodeError):
                             continue
-                        if normalized_nested in seen_nested:
+                        if normalized_nested in seen_nested or normalized_nested in seen_sitemap_documents:
                             continue
                         seen_nested.add(normalized_nested)
                         nested_children.append(resolved_nested)
@@ -1786,15 +1922,16 @@ async def run_bounded_site_crawl(
                         nested_key = _canonical_page_url(nested_url)
                         if nested_key in seen_sitemap_documents:
                             continue
-                        seen_sitemap_documents.add(nested_key)
                         if sitemap_documents_fetched >= MAX_SITEMAP_DOCUMENTS:
                             limitations.append(f"Sitemap document inspection stopped at the global limit of {MAX_SITEMAP_DOCUMENTS} documents.")
                             break
+                        seen_sitemap_documents.add(nested_key)
                         try:
                             sitemap_documents_fetched += 1
                             nested_status, nested_body, nested_headers, nested_final = await _safe_get(
                                 client, nested_url, allowed_origin=final_home
                             )
+                            _remember_sitemap_document(nested_final)
                             if not _same_origin(nested_final, final_home):
                                 continue
                             if nested_status < 200 or nested_status >= 300:
@@ -1807,8 +1944,7 @@ async def run_bounded_site_crawl(
                             findings.extend(inspect_crawl_sitemap(nested_body, nested_url))
                             nested_root = ET.fromstring(nested_body)
                             if nested_root.tag.rsplit("}", 1)[-1].lower() == "urlset":
-                                remaining = MAX_URLS_FROM_SITEMAP - len(sitemap_urls)
-                                sitemap_urls.extend(_loc_values(nested_root)[:remaining])
+                                add_sitemap_page_urls(_loc_values(nested_root))
                             elif nested_root.tag.rsplit("}", 1)[-1].lower() == "sitemapindex":
                                 limitations.append(
                                     f"Nested sitemap index {nested_url} was not expanded beyond the configured depth."
@@ -1818,6 +1954,9 @@ async def run_bounded_site_crawl(
                             # fail the whole audit when one nested file is unusable.
                             continue
             except Exception as extra_exc:
+                # A failed unique request still consumes one bounded inspection
+                # slot; there is no redirect destination to deduplicate.
+                additional_sitemaps_inspected += 1
                 findings.append(_finding(
                     "indexing", "Additional robots-declared sitemap could not be inspected",
                     "not_tested", "info",
@@ -1853,10 +1992,16 @@ async def run_bounded_site_crawl(
             except (ValueError, UnicodeError):
                 link_resolution_base = None
 
-        discovery_hrefs = [
-            *link_parser.links[:MAX_LINKS_FROM_HOME],
-            *sitemap_urls,
-        ]
+        # Interleave homepage links and sitemap entries so a navigation-heavy
+        # homepage cannot consume the entire page budget before sitemap-listed
+        # product/category URLs receive any page-level inspection.
+        homepage_discovery_links = link_parser.links[:MAX_LINKS_FROM_HOME]
+        discovery_hrefs: list[str] = []
+        for index in range(max(len(homepage_discovery_links), len(sitemap_urls))):
+            if index < len(homepage_discovery_links):
+                discovery_hrefs.append(homepage_discovery_links[index])
+            if index < len(sitemap_urls):
+                discovery_hrefs.append(sitemap_urls[index])
         for href in discovery_hrefs:
             # Reserve one slot for the homepage; a one-page budget must not
             # accidentally admit one additional discovered URL.
@@ -2896,14 +3041,14 @@ async def run_bounded_site_crawl(
             "Parameterized internal catalog URLs detected",
             "manual_review_required",
             "low",
-            f"Observed {len(parameterized_url_signatures)} unique same-origin internal URL pattern(s) with recognized ecommerce query parameters in the bounded link sample. Parameter classes: {kinds or 'not classified'}. Parameter names: {names or 'not available'}. Query values were not stored; query variants were normalized away from crawl keys and were not fetched as separate pages.",
+            f"Observed {len(parameterized_url_signatures)} unique same-origin internal URL pattern(s) with recognized ecommerce query parameters in the bounded link sample. Parameter classes: {kinds or 'not classified'}. Parameter names: {names or 'not available'}. Query values were omitted; query variants were normalized away from crawl keys and were not fetched as separate pages.",
             "Variant, pagination, sorting, search, and faceted-filter parameters can represent useful catalog states or create duplicate crawl paths. Their presence alone does not prove duplicate indexing, crawl-budget waste, or an incorrect canonical strategy.",
             "Review representative parameterized product and category URLs. Confirm that pagination and variants expose the intended products, filtered/sorted states have an intentional canonical or noindex strategy, and important products remain reachable through ordinary links.",
             ["Inspect representative URLs using the listed parameter names without sharing session or tracking values.", "Compare visible product sets and canonical/noindex directives for the base and parameterized states.", "Confirm pagination changes the product set and that variant URLs identify the intended variant."],
             normalized,
         ))
         limitations.append(
-            "Parameterized ecommerce URL signals come from the bounded same-origin link sample. Query values were not stored and query variants were not fetched as separate crawl pages."
+            "Parameterized ecommerce URL signals come from the bounded same-origin link sample. Query values were omitted and query variants were not fetched as separate crawl pages."
         )
     if outcome_records is not None:
         catalog_page_sampled = any(

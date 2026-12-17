@@ -61,8 +61,9 @@
   <div><label for="brandName">Brand name</label><input id="brandName" type="text" maxlength="100" placeholder="Your agency name"></div>
   <div><label for="brandColor">Primary brand color</label><input id="brandColor" type="color" value="#155a8a" style="width:100%;min-height:44px"></div>
 </div>
-<label for="brandLogoUrl">Logo URL (HTTPS)</label><input id="brandLogoUrl" type="url" maxlength="2048" placeholder="https://example.com/logo.png">
-<div class="report-actions" style="margin-top:12px"><button id="saveBranding" type="button" disabled>Save branding</button><button id="refreshBranding" class="secondary" type="button" disabled>Refresh branding</button></div>
+<label for="brandLogoFile">Upload logo (PNG, JPEG, or WebP; max 5 MB)</label><input id="brandLogoFile" type="file" accept="image/png,image/jpeg,image/webp">
+<label for="brandLogoUrl">Or use an external HTTPS logo URL</label><input id="brandLogoUrl" type="url" maxlength="2048" placeholder="https://example.com/logo.png">
+<div class="report-actions" style="margin-top:12px"><button id="saveBranding" type="button" disabled>Save branding</button><button id="uploadBrandLogo" class="secondary" type="button" disabled>Upload logo</button><button id="removeBrandLogo" class="secondary" type="button" disabled>Remove logo</button><button id="refreshBranding" class="secondary" type="button" disabled>Refresh branding</button></div>
 <div id="brandingStatus" class="status" role="status" aria-live="polite">Connect your account to load white-label settings.</div>
 </section>
 <section class="panel" id="agencyPanel" aria-labelledby="agencyHeading" hidden>
@@ -174,6 +175,7 @@
   let pendingBulkScanFingerprint = "";
   let pendingBulkScanRequestId = "";
   let sessionToken = "";
+  let brandLogoObjectUrl = "";
   let headerName = "X-License-Key";
   // Invalidate in-flight authenticated requests whenever the connected identity changes
   // or the user disconnects, so late responses cannot repopulate another account's view.
@@ -183,12 +185,16 @@
   let reportsTotal = 0;
   const reportPageSize = 50;
   let reportsLoading = false;
+  let reportsLoadingSessionVersion = -1;
+  let reportsRequestVersion = 0;
   let activeEvidenceReportId = null;
   let evidenceKind = "findings";
   let evidenceOffset = 0;
   let evidenceTotal = 0;
   const evidencePageSize = 20;
   let evidenceLoading = false;
+  let evidenceLoadingSessionVersion = -1;
+  let evidenceRequestVersion = 0;
   let apiKeyRows = [];
   let apiKeyLimit = 10;
   let apiKeyCreationAllowed = false;
@@ -225,12 +231,16 @@
     const node = $(id); node.textContent = message; node.className = "status" + (kind ? " " + kind : "");
   };
   function applyBranding(branding) {
+    if (!branding?.logo_stored && brandLogoObjectUrl) {
+      URL.revokeObjectURL(brandLogoObjectUrl);
+      brandLogoObjectUrl = "";
+    }
     const color = /^#[0-9a-fA-F]{6}$/.test(branding?.primary_color || "") ? branding.primary_color : "#155a8a";
     const name = typeof branding?.brand_name === "string" && branding.brand_name.trim() ? branding.brand_name.trim() : "E-commerce Audit Dashboard";
     document.documentElement.style.setProperty("--brand-primary", color);
     $("portalBrandName").textContent = name;
     const logo = $("brandLogo");
-    const logoUrl = typeof branding?.logo_url === "string" && /^https:\/\/[^\s]+$/i.test(branding.logo_url) ? branding.logo_url : "";
+    const logoUrl = !branding?.logo_stored && typeof branding?.logo_url === "string" && /^https:\/\/[^\s]+$/i.test(branding.logo_url) ? branding.logo_url : "";
     logo.alt = name + " logo";
     logo.onerror = () => { logo.removeAttribute("src"); logo.style.display = "none"; };
     if (logoUrl) { logo.src = logoUrl; logo.style.display = "block"; }
@@ -238,7 +248,7 @@
   }
   const authHeaders = () => sessionToken ? {Authorization: "Bearer " + sessionToken} : ({[headerName]: credential});
   function setAccountControls(connected) {
-    for (const id of ["disconnectAccount", "saveProfile", "saveBranding", "refreshBranding", "createAgencyClient", "refreshAgencyClients", "inviteAgencyTeam", "refreshAgencyTeam", "loadMoreAgencyUsage", "loadMoreAgencyClients", "loadMoreAgencyTeam", "createApiKey", "refreshApiKeys", "openBillingPortal", "refreshBillingHistory", "generateWordPressLinkCode", "submitBulkScans", "refreshScanBatches"]) $(id).disabled = !connected;
+    for (const id of ["disconnectAccount", "saveProfile", "saveBranding", "uploadBrandLogo", "removeBrandLogo", "brandLogoFile", "refreshBranding", "createAgencyClient", "refreshAgencyClients", "inviteAgencyTeam", "refreshAgencyTeam", "loadMoreAgencyUsage", "loadMoreAgencyClients", "loadMoreAgencyTeam", "createApiKey", "refreshApiKeys", "openBillingPortal", "refreshBillingHistory", "generateWordPressLinkCode", "submitBulkScans", "refreshScanBatches"]) $(id).disabled = !connected;
     $("logoutOtherSessions").disabled = !connected || !sessionToken;
     $("logoutAllSessions").disabled = !connected || !sessionToken;
   }
@@ -741,8 +751,11 @@
 
 
   async function loadProfile() {
+    const requestSessionVersion = accountSessionVersion;
     const response = await api("/api/v1/account/profile");
+    if (requestSessionVersion !== accountSessionVersion) return null;
     const profile = await response.json();
+    if (requestSessionVersion !== accountSessionVersion) return null;
     $("profileName").value = profile.client_name || "";
     $("profileTier").value = profile.tier || "—";
     const created = profile.created_at ? new Date(profile.created_at).toLocaleDateString() : "unknown";
@@ -753,12 +766,26 @@
     return profile;
   }
   async function loadBranding() {
+    const requestSessionVersion = accountSessionVersion;
     const response = await api("/api/v1/account/branding");
+    if (requestSessionVersion !== accountSessionVersion) return null;
     const branding = await response.json();
+    if (requestSessionVersion !== accountSessionVersion) return null;
     $("brandName").value = branding.brand_name || "";
-    $("brandLogoUrl").value = branding.logo_url || "";
+    $("brandLogoUrl").value = branding.logo_stored ? "" : (branding.logo_url || "");
     $("brandColor").value = /^#[0-9a-fA-F]{6}$/.test(branding.primary_color || "") ? branding.primary_color : "#155a8a";
     applyBranding(branding);
+    if (branding.logo_stored) {
+      const logoResponse = await api("/api/v1/account/branding/logo");
+      if (requestSessionVersion !== accountSessionVersion) return null;
+      const logoBlob = await logoResponse.blob();
+      if (requestSessionVersion !== accountSessionVersion) return null;
+      if (brandLogoObjectUrl) URL.revokeObjectURL(brandLogoObjectUrl);
+      brandLogoObjectUrl = URL.createObjectURL(logoBlob);
+      const logo = $("brandLogo");
+      logo.src = brandLogoObjectUrl;
+      logo.style.display = "block";
+    }
     setStatus("brandingStatus", branding.configured ? "Saved white-label settings loaded." : "No custom branding saved yet. Set your brand details and save.", "success");
     return branding;
   }
@@ -772,20 +799,59 @@
       setStatus("brandingStatus", "Logo URL must be a valid HTTPS URL.", "error"); return;
     }
     const button = $("saveBranding"); button.disabled = true;
+    const operationSessionVersion = accountSessionVersion;
     try {
       const response = await api("/api/v1/account/branding", {
         method: "PUT", headers: {"Content-Type":"application/json"},
         body: JSON.stringify({brand_name: brandName, logo_url: logoUrl || null, primary_color: primaryColor})
       });
       const saved = await response.json();
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("brandName").value = saved.brand_name || brandName;
-      $("brandLogoUrl").value = saved.logo_url || "";
+      $("brandLogoUrl").value = saved.logo_stored ? "" : (saved.logo_url || "");
       $("brandColor").value = saved.primary_color || primaryColor;
-      applyBranding(saved);
+      await loadBranding();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("brandingStatus", "White-label branding saved and applied to this portal.", "success");
     } catch (error) {
-      setStatus("brandingStatus", error.message, "error");
-    } finally { button.disabled = !credential && !sessionToken; }
+      if (operationSessionVersion === accountSessionVersion) setStatus("brandingStatus", error.message, "error");
+    } finally { if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken; }
+  }
+  async function uploadBrandLogo() {
+    const file = $("brandLogoFile").files && $("brandLogoFile").files[0];
+    if (!file) { setStatus("brandingStatus", "Choose a PNG, JPEG, or WebP logo first.", "error"); return; }
+    if (file.size > 5 * 1024 * 1024) { setStatus("brandingStatus", "Logo must be 5 MB or smaller.", "error"); return; }
+    const button = $("uploadBrandLogo"); button.disabled = true;
+    const operationSessionVersion = accountSessionVersion;
+    try {
+      const response = await api("/api/v1/account/branding/logo", {
+        method: "POST", headers: {"Content-Type": file.type}, body: file
+      });
+      await response.json();
+      if (operationSessionVersion !== accountSessionVersion) return;
+      $("brandLogoFile").value = "";
+      $("brandLogoUrl").value = "";
+      await loadBranding();
+      if (operationSessionVersion !== accountSessionVersion) return;
+      setStatus("brandingStatus", "Logo uploaded to private storage and applied.", "success");
+    } catch (error) {
+      if (operationSessionVersion === accountSessionVersion) setStatus("brandingStatus", error.message, "error");
+    } finally { if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken; }
+  }
+  async function removeBrandLogo() {
+    const button = $("removeBrandLogo"); button.disabled = true;
+    const operationSessionVersion = accountSessionVersion;
+    try {
+      await api("/api/v1/account/branding/logo", {method: "DELETE"});
+      if (operationSessionVersion !== accountSessionVersion) return;
+      $("brandLogoFile").value = "";
+      $("brandLogoUrl").value = "";
+      await loadBranding();
+      if (operationSessionVersion !== accountSessionVersion) return;
+      setStatus("brandingStatus", "Logo removed.", "success");
+    } catch (error) {
+      if (operationSessionVersion === accountSessionVersion) setStatus("brandingStatus", error.message, "error");
+    } finally { if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken; }
   }
   async function loadAgencyUsage(append = false) {
     if (append && agencyUsageLoading) return;
@@ -849,8 +915,11 @@
     moreClientsButton.hidden = true;
     try {
     const provision = await api("/api/v1/account/agency", {method: "POST"});
+    if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     const agency = await provision.json();
+    if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     const response = await api("/api/v1/account/agency/clients?limit=100&offset=" + agencyClientOffset);
+    if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     const data = await response.json();
     if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     await loadAgencyUsage();
@@ -885,6 +954,7 @@
     }
     $("agencyAuditWorkspaceField").hidden = false;
     await loadAgencyTeam();
+    if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
     const container = $("agencyClients");
     if (!append) container.replaceChildren();
     const items = Array.isArray(data.items) ? data.items : [];
@@ -913,6 +983,7 @@
       const rename = document.createElement("button");
       rename.type = "button"; rename.className = "secondary"; rename.textContent = "Rename client";
       rename.addEventListener("click", async () => {
+        const operationSessionVersion = accountSessionVersion;
         const proposedName = window.prompt("Enter a new name for this client workspace:", item.display_name);
         if (proposedName === null) return;
         const displayName = proposedName.trim();
@@ -924,11 +995,15 @@
             method: "PATCH", headers: {"Content-Type":"application/json"},
             body: JSON.stringify({display_name: displayName})
           });
+          if (operationSessionVersion !== accountSessionVersion) return;
           await loadAgencyDashboard();
+          if (operationSessionVersion !== accountSessionVersion) return;
           setStatus("agencyStatus", "Client workspace renamed.", "success");
         } catch (error) {
-          setStatus("agencyStatus", error.message, "error");
-        } finally { rename.disabled = false; }
+          if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+        } finally {
+          if (operationSessionVersion === accountSessionVersion) rename.disabled = false;
+        }
       });
       actions.append(rename);
       const toggle = document.createElement("button");
@@ -936,6 +1011,7 @@
       toggle.className = "secondary";
       toggle.textContent = item.status === "active" ? "Archive client" : "Reactivate client";
       toggle.addEventListener("click", async () => {
+        const operationSessionVersion = accountSessionVersion;
         const archiving = item.status === "active";
         const confirmation = archiving
           ? "Archive " + item.display_name + "? The workspace will leave active client operations and cannot receive new team scans until reactivated. Existing audit history is retained."
@@ -947,14 +1023,19 @@
             method: "PATCH", headers: {"Content-Type":"application/json"},
             body: JSON.stringify({status: archiving ? "archived" : "active"})
           });
+          if (operationSessionVersion !== accountSessionVersion) return;
           const updated = await response.json();
+          if (operationSessionVersion !== accountSessionVersion) return;
           await loadAgencyDashboard();
+          if (operationSessionVersion !== accountSessionVersion) return;
           if (updated.status === "archived" && updated.connection_revoked) {
             setStatus("agencyStatus", "Client archived. Its WordPress credential and unused connection codes were revoked; reconnect the site after reactivation.", "success");
           }
         } catch (error) {
-          setStatus("agencyStatus", error.message, "error");
-        } finally { toggle.disabled = false; }
+          if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+        } finally {
+          if (operationSessionVersion === accountSessionVersion) toggle.disabled = false;
+        }
       });
       actions.append(toggle);
       const websitePanel = document.createElement("div"); websitePanel.className = "reports";
@@ -975,6 +1056,7 @@
             const websiteResponse = await api("/api/v1/account/agency/clients/" + encodeURIComponent(item.id) + "/website");
             website = await websiteResponse.json();
           }
+          if (requestVersion !== agencyClientRequestVersion || sessionVersion !== accountSessionVersion) return;
           if (website.connected) {
             const health = website.connection_health === "healthy" ? "Healthy heartbeat"
               : website.connection_health === "stale" ? "Heartbeat stale — check the WordPress plugin"
@@ -991,15 +1073,20 @@
         } catch (error) {
           websiteStatus.textContent = error.message;
         } finally {
-          refreshWebsite.disabled = false;
+          if (requestVersion === agencyClientRequestVersion && sessionVersion === accountSessionVersion) {
+            refreshWebsite.disabled = false;
+          }
         }
       }
       connectWebsite.addEventListener("click", async () => {
         if (tokenIssued && !window.confirm("Generate a replacement token? This invalidates the previously issued connection token.")) return;
+        const operationSessionVersion = accountSessionVersion;
         connectWebsite.disabled = true;
         try {
           const tokenResponse = await api("/api/v1/account/agency/clients/" + encodeURIComponent(item.id) + "/website-connection-token", {method:"POST"});
+          if (operationSessionVersion !== accountSessionVersion) return;
           const tokenData = await tokenResponse.json();
+          if (operationSessionVersion !== accountSessionVersion) return;
           tokenPanel.replaceChildren();
           const instruction = document.createElement("p");
           instruction.textContent = "Copy this one-time token into the Ecommerce Audit Agent plugin on the client's WordPress site. It expires " + tokenData.expires_at + " and is shown only once. Generating another token invalidates this one.";
@@ -1015,20 +1102,27 @@
           websiteStatus.textContent = "Connection token generated; awaiting WordPress plugin registration. Refresh connection status after activation.";
           connectWebsite.textContent = "Generate replacement token";
         } catch (error) {
-          setStatus("agencyStatus", error.message, "error");
-        } finally { connectWebsite.disabled = item.status !== "active"; }
+          if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+        } finally {
+          if (operationSessionVersion === accountSessionVersion) connectWebsite.disabled = item.status !== "active";
+        }
       });
       const disconnectWebsite = document.createElement("button"); disconnectWebsite.type = "button";
       disconnectWebsite.className = "secondary"; disconnectWebsite.textContent = "Disconnect website"; disconnectWebsite.hidden = true;
       disconnectWebsite.addEventListener("click", async () => {
+        const operationSessionVersion = accountSessionVersion;
         disconnectWebsite.disabled = true;
         try {
           await api("/api/v1/account/agency/clients/" + encodeURIComponent(item.id) + "/website/disconnect", {method:"POST"});
+          if (operationSessionVersion !== accountSessionVersion) return;
           websiteStatus.textContent = "Website disconnected. Generate a new token to connect a replacement.";
           disconnectWebsite.hidden = true; connectWebsite.hidden = false; tokenPanel.replaceChildren(); tokenIssued = false;
           connectWebsite.textContent = "Generate WordPress connection token";
-        } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-        finally { disconnectWebsite.disabled = false; }
+        } catch (error) {
+          if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+        } finally {
+          if (operationSessionVersion === accountSessionVersion) disconnectWebsite.disabled = false;
+        }
       });
       websitePanel.append(websiteStatus, connectWebsite, disconnectWebsite, refreshWebsite, tokenPanel);
       if (item.status !== "active") connectWebsite.disabled = true;
@@ -1051,13 +1145,19 @@
     }
   }
   async function loadAgencyClientAuditResults(workspaceId, batchId, target) {
+    const requestVersion = (Number(target.dataset.auditResultsRequestVersion) || 0) + 1;
+    target.dataset.auditResultsRequestVersion = String(requestVersion);
+    const sessionVersion = accountSessionVersion;
+    const isCurrentRequest = () =>
+      requestVersion === Number(target.dataset.auditResultsRequestVersion) &&
+      sessionVersion === accountSessionVersion;
     const pageSize = 25;
     let offset = 0;
     let loadMore = null;
     let loadingPage = false;
     target.replaceChildren();
     async function loadPage(append) {
-      if (loadingPage) return;
+      if (loadingPage || !isCurrentRequest()) return;
       loadingPage = true;
       if (!append) { offset = 0; target.replaceChildren(); }
       if (loadMore) loadMore.disabled = true;
@@ -1067,7 +1167,9 @@
       try {
         const response = await api("/api/v1/account/agency/clients/" + encodeURIComponent(workspaceId) +
           "/audit-results?batch_id=" + encodeURIComponent(batchId) + "&limit=" + pageSize + "&offset=" + offset);
+        if (!isCurrentRequest()) return;
         const data = await response.json();
+        if (!isCurrentRequest()) return;
         loading.remove();
         const items = Array.isArray(data.items) ? data.items : [];
         if (!append && !items.length) {
@@ -1107,23 +1209,35 @@
           target.append(loadMore);
         }
       } catch (error) {
-        loading.remove();
-        const message = document.createElement("p"); message.className = "status error";
-        message.textContent = error.message; target.append(message);
+        if (isCurrentRequest()) {
+          loading.remove();
+          const message = document.createElement("p"); message.className = "status error";
+          message.textContent = error.message; target.append(message);
+        }
       } finally {
-        loadingPage = false;
-        if (loadMore) loadMore.disabled = false;
+        if (isCurrentRequest()) {
+          loadingPage = false;
+          if (loadMore) loadMore.disabled = false;
+        }
       }
     }
     await loadPage(false);
   }
   async function loadAgencyClientAudits(workspaceId, target) {
+    const requestVersion = (Number(target.dataset.auditHistoryRequestVersion) || 0) + 1;
+    target.dataset.auditHistoryRequestVersion = String(requestVersion);
+    const sessionVersion = accountSessionVersion;
+    const isCurrentRequest = () =>
+      requestVersion === Number(target.dataset.auditHistoryRequestVersion) &&
+      sessionVersion === accountSessionVersion;
     target.replaceChildren();
     const loading = document.createElement("p"); loading.className = "muted";
     loading.textContent = "Loading client audit history…"; target.append(loading);
     try {
       const response = await api("/api/v1/account/agency/clients/" + encodeURIComponent(workspaceId) + "/audits?limit=100");
+      if (!isCurrentRequest()) return;
       const data = await response.json();
+      if (!isCurrentRequest()) return;
       target.replaceChildren();
       const items = Array.isArray(data.items) ? data.items : [];
       if (!items.length) {
@@ -1143,6 +1257,7 @@
         row.append(label, detail, resultsButton, resultsPanel); target.append(row);
       }
     } catch (error) {
+      if (!isCurrentRequest()) return;
       target.replaceChildren();
       const message = document.createElement("p"); message.className = "status error";
       message.textContent = error.message; target.append(message);
@@ -1203,16 +1318,22 @@
         saveAgencyRole.title = "Updates grants that still use the previous agency role; custom workspace roles are preserved.";
         saveAgencyRole.addEventListener("click", async () => {
           if (agencyRole.value === item.role) return;
+          const operationSessionVersion = accountSessionVersion;
           saveAgencyRole.disabled = true;
           try {
             await api("/api/v1/account/agency/team/" + encodeURIComponent(item.id), {
               method:"PUT", headers:{"Content-Type":"application/json"},
               body:JSON.stringify({role:agencyRole.value})
             });
+            if (operationSessionVersion !== accountSessionVersion) return;
             await loadAgencyTeam();
+            if (operationSessionVersion !== accountSessionVersion) return;
             setStatus("agencyStatus", "Agency role updated for " + item.email + ". Custom workspace roles were preserved.", "success");
-          } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-          finally { saveAgencyRole.disabled = false; }
+          } catch (error) {
+            if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+          } finally {
+            if (operationSessionVersion === accountSessionVersion) saveAgencyRole.disabled = false;
+          }
         });
         accessEditor.append(agencyRoleLabel, agencyRole, saveAgencyRole);
         const accessLabel = document.createElement("label"); accessLabel.textContent = "Assigned client workspaces";
@@ -1236,6 +1357,7 @@
         const saveAccess = document.createElement("button"); saveAccess.type = "button";
         saveAccess.className = "secondary"; saveAccess.textContent = "Save workspace access";
         saveAccess.addEventListener("click", async () => {
+          const operationSessionVersion = accountSessionVersion;
           saveAccess.disabled = true;
           try {
             const selected = new Set(Array.from(accessSelect.selectedOptions).map(option => option.value));
@@ -1251,6 +1373,7 @@
               if (visibleWorkspaceIds.has(workspace.workspace_id) && !selected.has(workspace.workspace_id)) {
                 await api("/api/v1/account/agency/team/" + encodeURIComponent(item.id) +
                   "/workspaces/" + encodeURIComponent(workspace.workspace_id), {method:"DELETE"});
+                if (operationSessionVersion !== accountSessionVersion) return;
               }
             }
             for (const workspaceId of selected) {
@@ -1259,11 +1382,16 @@
                   method:"PUT", headers:{"Content-Type":"application/json"},
                   body:JSON.stringify({role:accessRole.value})
                 });
+              if (operationSessionVersion !== accountSessionVersion) return;
             }
             await loadAgencyTeam();
+            if (operationSessionVersion !== accountSessionVersion) return;
             setStatus("agencyStatus", "Workspace access updated for " + item.email + ".", "success");
-          } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-          finally { saveAccess.disabled = false; }
+          } catch (error) {
+            if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+          } finally {
+            if (operationSessionVersion === accountSessionVersion) saveAccess.disabled = false;
+          }
         });
         accessEditor.append(accessLabel, accessSelect, roleLabel, accessRole, saveAccess);
       }
@@ -1290,13 +1418,19 @@
         revoke.title = "Immediately revoke this member’s sessions and client workspace access.";
         revoke.addEventListener("click", async () => {
           if (!window.confirm("Revoke access for " + item.email + "? Their active sessions will be invalidated and client workspace grants removed.")) return;
+          const operationSessionVersion = accountSessionVersion;
           revoke.disabled = true;
           try {
             await api("/api/v1/account/agency/team/" + encodeURIComponent(item.id), {method:"DELETE"});
+            if (operationSessionVersion !== accountSessionVersion) return;
             await loadAgencyTeam();
+            if (operationSessionVersion !== accountSessionVersion) return;
             setStatus("agencyStatus", "Access revoked for " + item.email + ".", "success");
-          } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-          finally { revoke.disabled = false; }
+          } catch (error) {
+            if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+          } finally {
+            if (operationSessionVersion === accountSessionVersion) revoke.disabled = false;
+          }
         });
         actions.append(revoke);
       }
@@ -1316,6 +1450,7 @@
     }
   }
   async function inviteAgencyTeam() {
+    const operationSessionVersion = accountSessionVersion;
     const email = $("agencyTeamEmail").value.trim();
     const role = $("agencyTeamRole").value;
     if (!email) { setStatus("agencyStatus", "Enter a team member email address.", "error"); return; }
@@ -1328,13 +1463,19 @@
           workspace_ids:Array.from($("agencyTeamWorkspaces").selectedOptions).map(option => option.value).filter(Boolean)
         })
       });
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("agencyTeamEmail").value = "";
       await loadAgencyTeam();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("agencyStatus", "Invitation email sent to " + email + ".", "success");
-    } catch (error) { setStatus("agencyStatus", error.message, "error"); }
-    finally { button.disabled = !credential && !sessionToken; }
+    } catch (error) {
+      if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+    } finally {
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
+    }
   }
   async function createAgencyClient() {
+    const operationSessionVersion = accountSessionVersion;
     const name = $("agencyClientName").value.trim();
     const reference = $("agencyClientReference").value.trim();
     if (!name) { setStatus("agencyStatus", "Enter a client or workspace name.", "error"); return; }
@@ -1345,13 +1486,17 @@
         method: "POST", headers: {"Content-Type":"application/json"},
         body: JSON.stringify({display_name: name, external_reference: reference || null})
       });
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("agencyClientName").value = "";
       $("agencyClientReference").value = "";
       await loadAgencyDashboard();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("agencyStatus", "Client workspace created.", "success");
     } catch (error) {
-      setStatus("agencyStatus", error.message, "error");
-    } finally { button.disabled = !credential && !sessionToken; }
+      if (operationSessionVersion === accountSessionVersion) setStatus("agencyStatus", error.message, "error");
+    } finally {
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
+    }
   }
   function renderUsageHistory(events) {
     const container = $("usageHistory");
@@ -1386,8 +1531,11 @@
     container.append(note);
   }
   async function loadUsage() {
+    const requestSessionVersion = accountSessionVersion;
     const response = await api("/api/v1/account/usage");
+    if (requestSessionVersion !== accountSessionVersion) return null;
     const usage = await response.json();
+    if (requestSessionVersion !== accountSessionVersion) return null;
     renderUsageHistory(usage.history);
     const used = Math.max(0, Number(usage.used) || 0);
     const pending = Math.max(0, Number(usage.in_progress) || 0);
@@ -1480,8 +1628,12 @@
   }
 
   async function loadReports({reset = true} = {}) {
-    if (reportsLoading) return;
+    const requestSessionVersion = accountSessionVersion;
+    // A pending request from another account must not block this account's report list.
+    if (reportsLoading && reportsLoadingSessionVersion === requestSessionVersion) return;
+    const requestVersion = ++reportsRequestVersion;
     reportsLoading = true;
+    reportsLoadingSessionVersion = requestSessionVersion;
     const moreButton = $("loadMoreReports");
     moreButton.disabled = true;
     try {
@@ -1490,6 +1642,7 @@
       const params = new URLSearchParams({limit: String(reportPageSize), offset: String(offset), domain});
       const response = await api("/api/v1/reports?" + params.toString());
       const data = await response.json();
+      if (requestVersion !== reportsRequestVersion || requestSessionVersion !== accountSessionVersion) return;
       const page = Array.isArray(data.reports) ? data.reports : [];
       loadedReports = reset ? page : [...loadedReports, ...page];
       reportsTotal = Math.max(0, Number(data.total) || 0);
@@ -1499,11 +1652,16 @@
       moreButton.hidden = loadedReports.length >= reportsTotal;
       renderReports();
     } catch (error) {
-      $("reportPaginationStatus").textContent = "Unable to load saved reports. " + error.message;
-      moreButton.hidden = loadedReports.length >= reportsTotal;
+      if (requestVersion === reportsRequestVersion && requestSessionVersion === accountSessionVersion) {
+        $("reportPaginationStatus").textContent = "Unable to load saved reports. " + error.message;
+        moreButton.hidden = loadedReports.length >= reportsTotal;
+      }
     } finally {
-      reportsLoading = false;
-      moreButton.disabled = false;
+      if (requestVersion === reportsRequestVersion) {
+        reportsLoading = false;
+        reportsLoadingSessionVersion = -1;
+        moreButton.disabled = false;
+      }
     }
   }
   function renderReports() {
@@ -1521,6 +1679,16 @@
       const detail = document.createElement("small");
       detail.textContent = new Date(item.created_at).toLocaleString() + " · " + item.finding_count + " findings · report #" + item.id;
       meta.append(name, detail);
+      const expiry = document.createElement("small");
+      if (item.pdf_available && item.pdf_expires_at) {
+        const expiryDate = new Date(item.pdf_expires_at);
+        const remaining = Math.max(0, Number(item.pdf_days_remaining) || 0);
+        expiry.textContent = "PDF expires " + expiryDate.toLocaleString() + " · " + remaining + " day(s) remaining. Download and save it before expiry.";
+      } else {
+        expiry.textContent = "PDF expired or unavailable. Report summary and history remain available.";
+      }
+      expiry.className = "muted";
+      meta.append(expiry);
       const outcomeSummary = item.check_outcome_summary;
       if (outcomeSummary && Number(outcomeSummary.denominator) > 0 && outcomeSummary.counts) {
         const outcomeLine = document.createElement("small");
@@ -1543,6 +1711,8 @@
       }
       const actions = document.createElement("div"); actions.className = "report-actions";
       const download = document.createElement("button"); download.type = "button"; download.textContent = "Download PDF";
+      download.disabled = item.pdf_available !== true;
+      download.title = download.disabled ? "This PDF has expired or is unavailable." : "Download and save this PDF before its expiry date.";
       download.addEventListener("click", async () => {
         try { const r = await api(item.download_url); const blob = await r.blob(); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "ecommerce-audit-" + item.id + ".pdf"; a.hidden = true; document.body.append(a); a.click(); a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 30000); }
         catch (e) { setStatus("connectStatus", e.message, "error"); }
@@ -1585,8 +1755,15 @@
     }
   }
   async function loadEvidencePage() {
-    if (evidenceLoading || activeEvidenceReportId === null) return;
+    const requestSessionVersion = accountSessionVersion;
+    if (activeEvidenceReportId === null) return;
+    // New report selections supersede pending requests, even within the same account.
+    const requestVersion = ++evidenceRequestVersion;
+    const requestReportId = activeEvidenceReportId;
+    const requestKind = evidenceKind;
+    const requestOffset = evidenceOffset;
     evidenceLoading = true;
+    evidenceLoadingSessionVersion = requestSessionVersion;
     const previous = $("previousEvidencePage");
     const next = $("nextEvidencePage");
     previous.disabled = true; next.disabled = true;
@@ -1594,9 +1771,11 @@
     const loading = document.createElement("p"); loading.className = "muted"; loading.textContent = "Loading saved evidence…";
     $("savedEvidenceItems").append(loading);
     try {
-      const response = await api("/api/v1/reports/" + encodeURIComponent(activeEvidenceReportId) +
-        "/evidence?kind=" + encodeURIComponent(evidenceKind) + "&limit=" + evidencePageSize + "&offset=" + evidenceOffset);
+      const response = await api("/api/v1/reports/" + encodeURIComponent(requestReportId) +
+        "/evidence?kind=" + encodeURIComponent(requestKind) + "&limit=" + evidencePageSize + "&offset=" + requestOffset);
       const data = await response.json();
+      if (requestVersion !== evidenceRequestVersion || requestSessionVersion !== accountSessionVersion ||
+          activeEvidenceReportId !== requestReportId || evidenceKind !== requestKind) return;
       const items = Array.isArray(data.items) ? data.items : [];
       evidenceTotal = Math.max(0, Number(data.total) || 0);
       evidenceOffset = Math.max(0, Number(data.offset) || 0);
@@ -1647,14 +1826,20 @@
       previous.disabled = evidenceOffset <= 0;
       next.disabled = evidenceOffset + items.length >= evidenceTotal || items.length === 0;
     } catch (error) {
-      $("savedEvidenceItems").replaceChildren();
-      const failure = document.createElement("p"); failure.className = "error"; failure.textContent = error.message;
-      $("savedEvidenceItems").append(failure);
-      $("savedEvidenceSummary").textContent = "Unable to load this evidence page.";
+      if (requestVersion === evidenceRequestVersion && requestSessionVersion === accountSessionVersion &&
+          activeEvidenceReportId === requestReportId) {
+        $("savedEvidenceItems").replaceChildren();
+        const failure = document.createElement("p"); failure.className = "error"; failure.textContent = error.message;
+        $("savedEvidenceItems").append(failure);
+        $("savedEvidenceSummary").textContent = "Unable to load this evidence page.";
+      }
     } finally {
-      evidenceLoading = false;
-      previous.disabled = evidenceLoading || evidenceOffset <= 0;
-      next.disabled = evidenceLoading || evidenceOffset + evidencePageSize >= evidenceTotal;
+      if (requestVersion === evidenceRequestVersion) {
+        evidenceLoading = false;
+        evidenceLoadingSessionVersion = -1;
+        previous.disabled = evidenceOffset <= 0;
+        next.disabled = evidenceOffset + evidencePageSize >= evidenceTotal;
+      }
     }
   }
   $("previousEvidencePage").addEventListener("click", async () => {
@@ -1668,6 +1853,10 @@
     await loadEvidencePage();
   });
   $("closeEvidence").addEventListener("click", () => {
+    evidenceRequestVersion += 1;
+    evidenceLoading = false;
+    evidenceLoadingSessionVersion = -1;
+    activeEvidenceReportId = null;
     $("savedEvidence").hidden = true;
     $("agencyAuditWorkspaceField").hidden = true;
     $("agencyAuditWorkspace").replaceChildren(Object.assign(document.createElement("option"), {value:"", textContent:"Personal account (not assigned to a client)"}));
@@ -1746,6 +1935,7 @@
       const view = document.createElement("button"); view.type = "button";
       view.className = "secondary"; view.textContent = "Site scan history";
       view.addEventListener("click", async () => {
+        const operationSessionVersion = accountSessionVersion;
         view.disabled = true;
         const panel = $("scanBatchDetail");
         panel.replaceChildren();
@@ -1759,14 +1949,16 @@
         let historyHasMore = true;
         let historyLoading = false;
         const loadHistoryPage = async () => {
-          if (historyLoading || !historyHasMore) return;
+          if (historyLoading || !historyHasMore || operationSessionVersion !== accountSessionVersion) return;
           historyLoading = true;
           moreHistory.disabled = true;
           try {
             const response = await api("/api/v1/websites/" + encodeURIComponent(site.id) +
               "?limit=" + pageSize + "&offset=" + historyOffset);
+            if (operationSessionVersion !== accountSessionVersion) return;
             if (!response.ok) throw new Error("Website scan history could not be loaded.");
             const detailData = await response.json();
+            if (operationSessionVersion !== accountSessionVersion) return;
             const jobs = Array.isArray(detailData.scan_history) ? detailData.scan_history : [];
             if (!historyOffset && !jobs.length) {
               const empty = document.createElement("p"); empty.className = "muted";
@@ -1783,11 +1975,13 @@
             historyHasMore = Boolean(detailData.history_page && detailData.history_page.has_more);
             moreHistory.hidden = !historyHasMore;
           } catch (error) {
-            setStatus("connectStatus", error.message || "Website scan history could not be loaded.", "error");
+            if (operationSessionVersion === accountSessionVersion) setStatus("connectStatus", error.message || "Website scan history could not be loaded.", "error");
           } finally {
-            historyLoading = false;
-            moreHistory.disabled = false;
-            view.disabled = false;
+            if (operationSessionVersion === accountSessionVersion) {
+              historyLoading = false;
+              moreHistory.disabled = false;
+              view.disabled = false;
+            }
           }
         };
         const moreHistory = document.createElement("button");
@@ -1798,7 +1992,7 @@
         moreHistory.addEventListener("click", loadHistoryPage);
         panel.append(moreHistory);
         await loadHistoryPage();
-        panel.scrollIntoView({behavior:"smooth", block:"nearest"});
+        if (operationSessionVersion === accountSessionVersion) panel.scrollIntoView({behavior:"smooth", block:"nearest"});
       });
       const label = document.createElement("input");
       label.type = "text";
@@ -1810,6 +2004,7 @@
       save.className = "secondary";
       save.textContent = "Save label";
       save.addEventListener("click", async () => {
+        const operationSessionVersion = accountSessionVersion;
         save.disabled = true;
         try {
           const result = await api("/api/v1/websites/" + encodeURIComponent(site.id), {
@@ -1817,40 +2012,49 @@
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({label: label.value})
           });
+          if (operationSessionVersion !== accountSessionVersion) return;
           if (!result.ok) {
             let message = "Website label update failed.";
             try { const body = await result.json(); if (typeof body.detail === "string") message = body.detail; } catch (_) {}
             throw new Error(message);
           }
+          if (operationSessionVersion !== accountSessionVersion) return;
           setStatus("connectStatus", "Website label saved.", "success");
           await loadWebsites();
         } catch (error) {
-          setStatus("connectStatus", error.message || "Website label update failed.", "error");
+          if (operationSessionVersion === accountSessionVersion) setStatus("connectStatus", error.message || "Website label update failed.", "error");
         } finally {
-          save.disabled = false;
+          if (operationSessionVersion === accountSessionVersion) save.disabled = false;
         }
       });
       const archive = document.createElement("button");
       archive.type = "button";
       archive.className = "secondary";
-      archive.textContent = "Archive";
-      archive.disabled = site.status === "archived";
+      archive.textContent = site.status === "archived" ? "Reactivate" : "Archive";
       archive.addEventListener("click", async () => {
-        if (!window.confirm("Archive this website from your inventory? Existing scan history will be preserved.")) return;
+        const isArchived = site.status === "archived";
+        if (isArchived && !window.confirm("Reactivate this website in your inventory? Existing scan history will be preserved.")) return;
+        if (!isArchived && !window.confirm("Archive this website from your inventory? Existing scan history will be preserved.")) return;
+        const operationSessionVersion = accountSessionVersion;
         archive.disabled = true;
         try {
-          const result = await api("/api/v1/websites/" + encodeURIComponent(site.id), {method: "DELETE"});
+          const result = isArchived
+            ? await api("/api/v1/websites/" + encodeURIComponent(site.id) + "/reactivate", {method: "POST"})
+            : await api("/api/v1/websites/" + encodeURIComponent(site.id), {method: "DELETE"});
+          if (operationSessionVersion !== accountSessionVersion) return;
           if (!result.ok) {
-            let message = "Website archive failed.";
+            let message = isArchived ? "Website reactivation failed." : "Website archive failed.";
             try { const body = await result.json(); if (typeof body.detail === "string") message = body.detail; } catch (_) {}
             throw new Error(message);
           }
-          setStatus("connectStatus", "Website archived. Existing scan history is preserved.", "success");
+          if (operationSessionVersion !== accountSessionVersion) return;
+          setStatus("connectStatus", isArchived ? "Website reactivated." : "Website archived. Existing scan history is preserved.", "success");
           await loadWebsites();
         } catch (error) {
-          setStatus("connectStatus", error.message || "Website archive failed.", "error");
-        } finally {
-          archive.disabled = site.status === "archived";
+          if (operationSessionVersion === accountSessionVersion) {
+            setStatus("connectStatus", error.message || (site.status === "archived" ? "Website reactivation failed." : "Website archive failed."), "error");
+            archive.disabled = false;
+          }
         }
       });
       card.append(label, view, save, archive);
@@ -1948,6 +2152,7 @@
               if (operationSessionVersion !== accountSessionVersion) return;
               setStatus("bulkScanStatus", "Cancellation request recorded. In-progress jobs may finish before the batch settles.", "success");
               await loadScanBatches();
+              if (operationSessionVersion !== accountSessionVersion) return;
               if ($("scanBatchDetail").childElementCount) await loadScanBatchDetail(batch.id);
             } catch (error) {
               if (operationSessionVersion === accountSessionVersion) {
@@ -2089,10 +2294,11 @@
   }
 
   async function submitBulkScans() {
-    if (!credential) { setStatus("bulkScanStatus", "Connect your license, API key, or customer account first.", "error"); return; }
+    if (!credential && !sessionToken) { setStatus("bulkScanStatus", "Connect your license, API key, or customer account first.", "error"); return; }
     const urls = $("bulkUrls").value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
     if (!urls.length) { setStatus("bulkScanStatus", "Enter at least one website URL, one per line.", "error"); return; }
     if (urls.length > 1000) { setStatus("bulkScanStatus", "A single submission can contain at most 1,000 URLs.", "error"); return; }
+    const operationSessionVersion = accountSessionVersion;
     const button = $("submitBulkScans"); button.disabled = true;
     try {
       const batchSize=Number($("bulkBatchSize").value);
@@ -2114,6 +2320,7 @@
         })
       });
       const result = await response.json();
+      if (operationSessionVersion !== accountSessionVersion) return;
       setStatus("bulkScanStatus",
         result.new_jobs + " new website scan job(s) queued in " + result.batch_count +
         " batch(es). Request ID: " + result.request_id +
@@ -2122,12 +2329,13 @@
       // Keep the key until the post-submit refresh completes. If refresh fails,
       // retrying the form must replay this accepted request rather than enqueue it again.
       await loadScanBatches();
+      if (operationSessionVersion !== accountSessionVersion) return;
       pendingBulkScanFingerprint="";
       pendingBulkScanRequestId="";
     } catch (error) {
-      setStatus("bulkScanStatus", error.message, "error");
+      if (operationSessionVersion === accountSessionVersion) setStatus("bulkScanStatus", error.message, "error");
     } finally {
-      button.disabled = !credential;
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
     }
   }
   $("submitBulkScans").addEventListener("click", submitBulkScans);
@@ -2200,9 +2408,17 @@
     deviceNote.className = "muted";
     deviceNote.textContent = "Connect with email sign-in to view active devices.";
     $("deviceSessions").append(deviceNote);
+    reportsRequestVersion += 1;
+    reportsLoading = false;
+    reportsLoadingSessionVersion = -1;
     loadedReports = [];
     reportsTotal = 0;
+    evidenceRequestVersion += 1;
+    evidenceLoading = false;
+    evidenceLoadingSessionVersion = -1;
     activeEvidenceReportId = null;
+    evidenceOffset = 0;
+    evidenceTotal = 0;
     $("savedEvidence").hidden = true;
     $("savedEvidenceItems").replaceChildren();
     $("reportCount").textContent = "0 / 0";
@@ -2214,6 +2430,7 @@
     message.textContent = "Connect to load reports for this credential.";
     $("reports").append(message);
     $("loadMoreReports").hidden = true;
+    $("loadMoreReports").disabled = true;
     $("profileName").value = ""; $("profileTier").value = "—"; applyBranding(null); $("brandingPanel").hidden = true; $("brandName").value = ""; $("brandLogoUrl").value = ""; $("brandColor").value = "#155a8a"; setStatus("brandingStatus", "Connect your account to load white-label settings."); $("newAccountEmail").value = ""; $("emailChangeCode").value = ""; emailChangeChallengeId = ""; $("verifyEmailChange").disabled = true; $("requestEmailChange").disabled = true; setStatus("emailChangeStatus", "Sign in with email to change your account address."); $("profileMeta").textContent = "Connect your account to view profile details."; setStatus("profileStatus", "Account connection required.");
     $("usageSummary").textContent = "Connect your license to load monthly usage.";
     renderUsageHistory([]);
@@ -2462,7 +2679,7 @@
   });
 
   $("generateWordPressLinkCode").addEventListener("click", async () => {
-    if (!credential) { setStatus("wordpressLinkCodeStatus", "Connect your customer account first.", "error"); return; }
+    if (!credential && !sessionToken) { setStatus("wordpressLinkCodeStatus", "Connect your customer account first.", "error"); return; }
     const operationSessionVersion = accountSessionVersion;
     const button = $("generateWordPressLinkCode"); button.disabled = true;
     try {
@@ -2477,7 +2694,7 @@
     } catch (error) {
       if (operationSessionVersion === accountSessionVersion) setStatus("wordpressLinkCodeStatus", error.message, "error");
     } finally {
-      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential;
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
     }
   });
   $("copyWordPressLinkCode").addEventListener("click", async () => {
@@ -2516,6 +2733,8 @@
     catch (error) { setStatus("agencyStatus", error.message, "error"); }
   });
   $("saveBranding").addEventListener("click", saveBranding);
+  $("uploadBrandLogo").addEventListener("click", uploadBrandLogo);
+  $("removeBrandLogo").addEventListener("click", removeBrandLogo);
   $("refreshBranding").addEventListener("click", async () => {
     try { await loadBranding(); }
     catch (error) { setStatus("brandingStatus", error.message, "error"); }
@@ -2587,7 +2806,7 @@
   });
   $("auditForm").addEventListener("submit", async event => {
     event.preventDefault();
-    if (!credential) { setStatus("auditStatus", "Connect your license or API key first.", "error"); return; }
+    if (!credential && !sessionToken) { setStatus("auditStatus", "Connect your license, API key, or customer account first.", "error"); return; }
     const auditSessionVersion = accountSessionVersion;
     const button = $("runAudit"); button.disabled = true; setStatus("auditStatus", "Audit running. Please wait for the report response.");
     try {

@@ -66,7 +66,7 @@ def test_customer_session_revoke_others_keeps_current_session():
     )
     source = inspect.getsource(endpoint)
     assert "CustomerSession.token_hash != digest" in source
-    assert "CustomerSession.email == current.email" in source
+    assert "CustomerSession.email == email" in source
     assert "revoked_count" in source
 
 
@@ -107,12 +107,13 @@ def test_customer_portal_keeps_passwordless_session_actions_enabled():
     from pathlib import Path
 
     portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
-    assert 'finally { button.disabled = !credential && !sessionToken; }' in portal
+    assert 'button.disabled = !credential && !sessionToken;' in portal
     logout_all = portal[portal.index('$("logoutAllSessions").addEventListener("click"'):portal.index('$("disconnectAccount").addEventListener("click"')]
     assert 'if (!sessionToken) { setStatus("loginStatus", "Sign in with your customer email to manage device sessions."' in logout_all
     assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !sessionToken;' in logout_all
     wordpress_link = portal[portal.index('$("generateWordPressLinkCode").addEventListener("click"'):portal.index('$("copyWordPressLinkCode").addEventListener("click"')]
-    assert 'finally {\n      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential;' in wordpress_link
+    assert 'if (!credential && !sessionToken)' in wordpress_link
+    assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;' in wordpress_link
 
 
 def test_customer_portal_profile_update_accepts_verified_bearer_sessions():
@@ -167,6 +168,51 @@ def test_customer_session_revocation_actions_have_request_time_cutoffs():
     revoke_others = inspect.getsource(main.revoke_other_customer_sessions)
     logout_all = inspect.getsource(main.logout_all_account_sessions)
 
-    assert "CustomerSession.created_at <= now" in revoke_others
-    assert "CustomerSession.created_at <= now" in logout_all
+    assert "CustomerSession.revoked_at.is_(None)" in revoke_others
+    assert "CustomerSession.revoked_at.is_(None)" in logout_all
+    assert "_lock_customer_login_email" in revoke_others
+    assert "_lock_customer_login_email" in logout_all
+    email_lock = logout_all.index("await _lock_customer_login_email(operational_db, email)")
+    session_update = logout_all.index("update(CustomerSession)")
+    assert email_lock < session_update
+    assert "CustomerSession.email == current.email" in logout_all
+    assert "CustomerSession.created_at <= now" not in revoke_others
+    assert "CustomerSession.created_at <= now" not in logout_all
 
+
+import inspect
+
+import auth
+
+
+def test_customer_management_auth_locks_session_before_reading_revocation_state():
+    source = inspect.getsource(auth.verify_customer_account_for_management)
+
+    session_lookup = source.index("select(CustomerSession).where(CustomerSession.token_hash == token_hash)")
+    row_lock = source.index(".with_for_update()", session_lookup)
+    last_seen_update = source.index("session.last_seen_at = datetime.now(timezone.utc)")
+    commit = source.index("await operational_db.commit()")
+    revocation_check = source.index("session.revoked_at is not None")
+
+    assert session_lookup < row_lock < last_seen_update < commit < revocation_check
+    assert "concurrent logout" in source
+
+
+def test_license_or_api_key_auth_locks_customer_session_before_revocation_check():
+    source = inspect.getsource(auth.verify_license_or_api_key)
+    session_lookup = source.index("select(CustomerSession).where(")
+    row_lock = source.index(".with_for_update()", session_lookup)
+    last_seen_update = source.index("session.last_seen_at = datetime.now(timezone.utc)")
+    commit = source.index("await operational_db.commit()")
+    revocation_check = source.index("session.revoked_at is not None")
+    assert session_lookup < row_lock < last_seen_update < commit < revocation_check
+
+
+def test_customer_account_auth_locks_session_before_revocation_check():
+    source = inspect.getsource(auth.verify_customer_account)
+    session_lookup = source.index("select(CustomerSession).where(")
+    row_lock = source.index(".with_for_update()", session_lookup)
+    last_seen_update = source.index("session.last_seen_at = datetime.now(timezone.utc)")
+    commit = source.index("await operational_db.commit()")
+    revocation_check = source.index("session.revoked_at is not None")
+    assert session_lookup < row_lock < last_seen_update < commit < revocation_check

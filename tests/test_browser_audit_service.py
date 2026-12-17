@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import asyncio
 import hashlib
 import hmac
@@ -204,3 +206,82 @@ def test_rendered_contrast_evidence_discloses_heuristic_limits():
     assert "low-contrast text candidates: 1" in evidence
     assert "skips gradients, images, translucent layers" in evidence
     assert "not a complete WCAG 2.2 contrast audit" in evidence
+
+
+def test_browser_worker_docs_disclose_capacity_and_overload_semantics():
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "browser-worker.md").read_text()
+    assert "at most two concurrent Chromium audits" in guide
+    assert "HTTP 429" in guide
+    assert "not assessed rather than passing" in guide
+    assert "reduced rendered-browser coverage" in guide
+
+
+def test_browser_worker_docs_disclose_process_local_replay_limit():
+    from pathlib import Path
+
+    guide = Path("docs/browser-worker.md").read_text(encoding="utf-8")
+    assert "process-local" in guide
+    assert "do not horizontally scale" in guide
+    assert "shared replay store" in guide
+
+
+
+@pytest.mark.asyncio
+async def test_browser_request_body_limit_rejects_chunked_oversize_before_route_dispatch():
+    dispatched = False
+    sent = []
+    messages = [
+        {"type": "http.request", "body": b"x" * (browser_audit_service.MAX_REQUEST_BYTES - 2), "more_body": True},
+        {"type": "http.request", "body": b"xxx", "more_body": False},
+    ]
+
+    async def receive():
+        return messages.pop(0)
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal dispatched
+        dispatched = True
+
+    middleware = browser_audit_service.RequestBodyLimitMiddleware(downstream)
+    await middleware(
+        {"type": "http", "method": "POST", "path": "/v1/audit", "headers": []},
+        receive,
+        send,
+    )
+
+    assert not dispatched
+    assert sent[0]["status"] == 413
+
+
+@pytest.mark.asyncio
+async def test_browser_request_body_limit_rejects_oversized_content_length_before_reading():
+    dispatched = False
+    sent = []
+
+    async def receive():
+        raise AssertionError("Oversized Content-Length must be rejected without reading the body")
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal dispatched
+        dispatched = True
+
+    middleware = browser_audit_service.RequestBodyLimitMiddleware(downstream)
+    await middleware(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/audit",
+            "headers": [(b"content-length", str(browser_audit_service.MAX_REQUEST_BYTES + 1).encode())],
+        },
+        receive,
+        send,
+    )
+
+    assert not dispatched
+    assert sent[0]["status"] == 413

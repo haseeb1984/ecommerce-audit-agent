@@ -77,7 +77,9 @@ REQUIRED_ENV_GROUPS = {
     "ai_provider": ("GROQ_API_KEY",),
     "customer_account_auth": ("ACCOUNT_AUTH_SECRET",),
     "hostinger_operational_database": ("HOSTINGER_DATABASE_URL",),
+    "hostinger_private_storage": ("HOSTINGER_STORAGE_BASE_URL", "HOSTINGER_STORAGE_HMAC_SECRET"),
     "public_app_url": ("PUBLIC_APP_URL",),
+    "public_contact_form": ("EAA_CONTACT_FORM_SECRET", "EAA_CONTACT_TO_EMAIL"),
     "scheduled_scan_worker": ("SCAN_WORKER_URL", "CRON_SECRET"),
 }
 
@@ -94,6 +96,28 @@ def _valid_public_app_url(value: str) -> bool:
             and parsed.hostname
             and not parsed.username
             and not parsed.password
+        )
+    except ValueError:
+        return False
+
+
+def _valid_hostinger_storage_url(value: str) -> bool:
+    """Require the private storage bridge to use a credential-free HTTPS URL."""
+    candidate = value.strip()
+    if not candidate:
+        return False
+    try:
+        parsed = urlsplit(candidate)
+        return bool(
+            parsed.scheme == "https"
+            and parsed.hostname
+            and (parsed.port is None or 1 <= parsed.port <= 65535)
+            and parsed.path.rstrip("/") == "/eaa-storage/api/index.php"
+            and not parsed.username
+            and not parsed.password
+            and not parsed.query
+            and not parsed.fragment
+            and not any(character.isspace() for character in parsed.netloc)
         )
     except ValueError:
         return False
@@ -126,7 +150,19 @@ def _configuration_status() -> tuple[list[str], list[str]]:
     details: list[str] = []
 
     for group, names in REQUIRED_ENV_GROUPS.items():
-        if group == "scheduled_scan_worker":
+        if group == "hostinger_private_storage":
+            storage_url_ready = _valid_hostinger_storage_url(
+                os.getenv("HOSTINGER_STORAGE_BASE_URL", "")
+            )
+            storage_secret_ready = len(
+                os.getenv("HOSTINGER_STORAGE_HMAC_SECRET", "").encode("utf-8")
+            ) >= 32
+            ready = storage_url_ready and storage_secret_ready
+            if not storage_url_ready:
+                details.append("HOSTINGER_STORAGE_BASE_URL must be a credential-free HTTPS URL without a query or fragment")
+            if not storage_secret_ready:
+                details.append("HOSTINGER_STORAGE_HMAC_SECRET must contain at least 32 bytes")
+        elif group == "scheduled_scan_worker":
             worker_url_ready = _valid_scan_worker_url(os.getenv("SCAN_WORKER_URL", ""))
             # The scheduled GitHub Actions workflow injects CRON_SECRET.
             # SCAN_WORKER_TOKEN is accepted by direct API invocations only.
@@ -151,6 +187,15 @@ def _configuration_status() -> tuple[list[str], list[str]]:
             ready = _valid_public_app_url(os.getenv("PUBLIC_APP_URL", ""))
             if not ready:
                 details.append("PUBLIC_APP_URL must be an HTTPS URL with a hostname and no embedded credentials")
+        elif group == "public_contact_form":
+            contact_secret_ready = bool(os.getenv("EAA_CONTACT_FORM_SECRET", "").strip())
+            recipient = os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()
+            recipient_ready = bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient))
+            ready = contact_secret_ready and recipient_ready
+            if not contact_secret_ready:
+                details.append("EAA_CONTACT_FORM_SECRET must be configured for signed public contact requests")
+            if not recipient_ready:
+                details.append("EAA_CONTACT_TO_EMAIL must be a valid email address for public contact delivery")
         else:
             ready = all(os.getenv(name, "").strip() for name in names)
         print(f"configuration_{group}: {'PASS' if ready else 'FAIL'}")
@@ -242,8 +287,9 @@ async def main() -> int:
     for index_name in missing_indexes:
         print(f"postgres_missing_schema_index: {index_name}")
 
-    # The operational database is a separate schema owner and must be checked
-    # independently; a healthy Supabase connection does not imply Hostinger is ready.
+    # The operational tables share the existing WordPress MySQL database. They
+    # are a separate schema owner within that same database; a healthy Supabase
+    # connection does not imply the shared Hostinger schema is ready.
     hostinger_missing: list[str] = []
     hostinger_missing_indexes: list[str] = []
     hostinger_missing_foreign_keys: list[tuple] = []
