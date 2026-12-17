@@ -2,14 +2,14 @@
 
 ## Latest automated verification — 2026-12-18
 
-- GitHub Actions run [#50132014208](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50132014208) completed successfully for code commit `214de0ced81d7310943f2e284760b2e48ed1ae81`: **1,645 passed, 216 warnings**.
-- Dependency pin/hash verification, vulnerability audit, Python compilation, PHP lint, embedded frontend JavaScript syntax checks, synthetic PDF generation, and WordPress marketing-theme/customer-plugin package builds passed.
+- GitHub Actions run [#50143767278](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50143767278) completed successfully for code commit `de7a2b89b48d8deb0f58a3cec218dddbaa2c0388`: **1,645 passed, 216 warnings**.
+- All required workflow checks passed: production dependency pin/hash verification, development dependency installation, dependency vulnerability audit, resolved-version recording, Python compilation, PHP lint, embedded frontend JavaScript syntax, synthetic PDF generation/upload, and WordPress theme/customer-plugin package builds/uploads.
+- Six dependency upgrades are integrated on this code head: SQLAlchemy 2.1.10, asyncmy 0.3.0, FastAPI 0.167.0, Uvicorn 0.56.0, Playwright 1.66.0 and ReportLab 5.1.3.
 - The real-public-website browser/PDF smoke-test steps were skipped by workflow conditions; they are not counted as passed.
-- Subsequent commits since the CI-verified code head update documentation only: the portfolio catalogue now has an explicit scope/evidence boundary; the implemented feature register now covers private storage, admin/customer lifecycle, billing and public contact; this checklist and `docs/GAPS.md` record the latest CI result and outstanding staging/release acceptance.
-- This CI result does not establish production database migrations, Hostinger private-storage deployment, live SMTP delivery, live Paddle lifecycle acceptance, production readiness, or production release approval. PR #364 remains open, draft and unmerged.
+- PR #364 remains open, draft and unmerged. `main` is unchanged. No production migration/deployment, live payment/email action or customer-site audit was performed. Staging/runtime acceptance remains outstanding.
 
 **Repository:** `haseeb1984/ecommerce-audit-agent`  
-**Active implementation branch:** `feat/hostinger-private-report-storage` (PR #364, draft/unmerged). Latest CI-verified code commit at this review: `214de0ced81d7310943f2e284760b2e48ed1ae81`; documentation-only commits follow it.  
+**Active implementation branch:** `feat/hostinger-private-report-storage` (PR #364, draft/unmerged). Latest CI-verified code commit: `de7a2b89b48d8deb0f58a3cec218dddbaa2c0388`.  
 **Purpose:** Single evidence-based tracker for implementation. This is not a release approval and does not claim production deployment or live-provider acceptance.
 
 ## Latest automated verification — 2026-11-27
