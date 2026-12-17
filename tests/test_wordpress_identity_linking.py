@@ -7,6 +7,19 @@ from hostinger_models import WordPressInstallation, WordPressSiteLinkChallenge
 from wordpress_identity_api import _normalize_site_url, _token_digest, WordPressLinkClaim
 
 
+PORTAL = Path(__file__).resolve().parents[1] / "customer_portal.html"
+
+
+def _portal():
+    return PORTAL.read_text(encoding="utf-8")
+
+
+def _handler(source, start_marker, end_marker):
+    start = source.index(start_marker)
+    end = source.index(end_marker, start)
+    return source[start:end]
+
+
 def test_wordpress_link_challenge_schema_is_license_scoped_and_single_use():
     columns = set(WordPressSiteLinkChallenge.__table__.columns.keys())
     assert {"id", "license_key", "token_hash", "expires_at", "consumed_at", "created_at"} <= columns
