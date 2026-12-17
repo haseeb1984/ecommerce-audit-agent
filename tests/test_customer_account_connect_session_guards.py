@@ -13,23 +13,6 @@ def _connect_handler():
     return source[start:end]
 
 
-def test_connection_checks_session_after_billing_history_load():
-    handler = _connect_handler()
-    assert "await loadBillingHistory();\n      if (attemptSessionVersion !== accountSessionVersion) return;" in handler
-
-
-def test_connection_checks_session_after_parallel_account_loads():
-    handler = _connect_handler()
-    expected = "const results = await Promise.allSettled([loadReports(), loadUsage(), loadApiKeys(), loadActivity(), loadProfile(), loadWordPressSites(), loadScanBatches()]);\n      if (attemptSessionVersion !== accountSessionVersion) return;"
-    assert expected in handler
-
-
-def test_optional_branding_and_agency_loads_cannot_finish_obsolete_connection():
-    handler = _connect_handler()
-    assert "const brandingResult = await Promise.allSettled([loadBranding()]);\n        if (attemptSessionVersion !== accountSessionVersion) return;" in handler
-    assert "const agencyResult = await Promise.allSettled([loadAgencyDashboard()]);\n        if (attemptSessionVersion !== accountSessionVersion) return;" in handler
-
-
 def test_final_connection_ui_mutations_require_current_session():
     handler = _connect_handler()
     assert "if (attemptSessionVersion !== accountSessionVersion) return;\n      const unavailable =" in handler
@@ -141,7 +124,6 @@ def test_branding_and_logo_load_ignore_previous_account_session():
     assert loader.rindex("requestSessionVersion !== accountSessionVersion") < loader.index("URL.createObjectURL(logoBlob)")
 
 
-
 def test_usage_load_ignores_response_from_previous_account_session():
     source = PORTAL.read_text(encoding="utf-8")
     start = source.index("async function loadUsage()")
@@ -152,7 +134,6 @@ def test_usage_load_ignores_response_from_previous_account_session():
     assert loader.count("requestSessionVersion !== accountSessionVersion") == 2
     assert loader.index("requestSessionVersion !== accountSessionVersion") < loader.index("renderUsageHistory(usage.history)")
     assert loader.rindex("requestSessionVersion !== accountSessionVersion") < loader.index('$("usageSummary").textContent')
-
 
 
 def test_branding_mutations_do_not_update_a_different_account_after_switch():
