@@ -1571,6 +1571,11 @@
       const expiry = new Date(usage.expires_at);
       if (!Number.isNaN(expiry.getTime())) $("usageSummary").textContent += " · Expires " + expiry.toLocaleDateString();
     }
+    auditAccess = usage.entitlement_state === "active";
+    $("runAudit").disabled = !auditAccess;
+    $("submitBulkScans").disabled = !auditAccess;
+    $("refreshScanBatches").disabled = !auditAccess;
+    return usage;
   }
   let activityRows = [], activityTotal = 0, activityLoading = false;
   let activityLoadingSessionVersion = -1, activityRequestVersion = 0;
@@ -2522,6 +2527,10 @@
     // A new connection attempt invalidates responses from any earlier identity,
     // including when the new credential text happens to match a prior one.
     const attemptSessionVersion = ++accountSessionVersion;
+    auditAccess = false;
+    $("runAudit").disabled = true;
+    $("submitBulkScans").disabled = true;
+    $("refreshScanBatches").disabled = true;
     // Clear previously displayed account data before attempting a new identity, including
     // failed reconnects, so a shared browser does not leave another account's history visible.
     if (nextCredential !== credential || nextHeaderName !== headerName) clearAccountView();
@@ -2555,7 +2564,7 @@
       }
       if (attemptSessionVersion !== accountSessionVersion) return;
       const unavailable = results.map((result, index) => result.status === "rejected" ? names[index] : null).filter(Boolean);
-      auditAccess = results[0].status === "fulfilled" && results[1].status === "fulfilled";
+      auditAccess = results[1].status === "fulfilled" && results[1].value.entitlement_state === "active";
       $("credential").value = "";
       setAccountControls(true);
       $("requestEmailChange").disabled = !sessionToken;

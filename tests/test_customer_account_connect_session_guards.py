@@ -28,6 +28,7 @@ def test_clear_account_view_disables_audit_controls():
 def test_final_connection_ui_mutations_require_current_session():
     handler = _connect_handler()
     assert "if (attemptSessionVersion !== accountSessionVersion) return;\n      const unavailable =" in handler
+    assert 'auditAccess = results[1].status === "fulfilled" && results[1].value.entitlement_state === "active";' in handler
     assert "if (attemptSessionVersion !== accountSessionVersion) return;\n      clearAccountView();" in handler
     assert 'if (attemptSessionVersion === accountSessionVersion) $("connect").disabled = false;' in handler
 

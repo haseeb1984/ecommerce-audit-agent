@@ -100,7 +100,9 @@ def test_customer_portal_preserves_audit_access_entitlement_after_async_requests
 
     assert "let auditAccess = false;" in portal
     assert "auditAccess = false;" in portal
-    assert "auditAccess = results[0].status === \"fulfilled\" && results[1].status === \"fulfilled\";" in portal
+    assert "auditAccess = usage.entitlement_state === \"active\";" in portal
+    assert "return usage;" in portal
+    assert 'auditAccess = results[1].status === "fulfilled" && results[1].value.entitlement_state === "active";' in portal
     assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !auditAccess;' in portal
     assert 'if (auditSessionVersion === accountSessionVersion) button.disabled = !auditAccess;' in portal
 
