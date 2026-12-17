@@ -1,9 +1,22 @@
-# Ecommerce Audit Agent — Complete Product Feature Catalogue
+# Ecommerce Audit Agent — Portfolio Product Overview & Feature Catalogue
 
-> **Portfolio source of truth**  
+> **Purpose: portfolio/product narrative, not implementation-status evidence.**  
 > Product: **Ecommerce Audit Agent — AI-Assisted Ecommerce Website Audit & Agency SaaS Platform**  
-> Repository: `haseeb1984/ecommerce-audit-agent` · Documentation snapshot: 6 December 2026  
-> This catalogue covers the audit engine, browser worker, report generation, customer SaaS, WordPress integration, agency operations, billing, packages and planned expansion.
+> Repository: `haseeb1984/ecommerce-audit-agent` · Documentation review: 18 December 2026  
+> This document describes the product's intended positioning, feature groups and expansion direction. It is not a guarantee that every listed capability is complete, enabled in a deployed environment, or accepted in production.
+
+## Implementation status and verification boundary
+
+Use the following repository documents for current engineering status rather than treating this portfolio catalogue as a source of implementation truth:
+
+- `docs/FEATURES.md` — source-backed implemented feature register and explicit scope boundaries.
+- `docs/GAPS.md` — known security, tenant-isolation, operational and release-verification gaps.
+- `docs/ROADMAP.md` — release acceptance sequence and approval boundaries.
+- `docs/saas-implementation-master-checklist.md` — detailed account, agency, billing, migration and staging acceptance tracker. Check its dated evidence against the current branch before relying on it; historical snapshots are not current verification.
+
+**Latest repository CI evidence at this review:** PR #364 head `214de0ced81d7310943f2e284760b2e48ed1ae81` completed GitHub Actions run [#50132014208](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50132014208) successfully on 18 December 2026. The run passed dependency pin/hash verification, vulnerability audit, Python compilation, the configured automated test suite, PHP lint, embedded frontend JavaScript syntax checks, synthetic PDF generation and WordPress package builds. Real-public-website browser/PDF smoke-test steps were skipped and are not counted as passed.
+
+**Not established by that CI run:** production database migrations, Hostinger storage deployment, live SMTP delivery, live Paddle lifecycle acceptance, production configuration/readiness, customer-site installation, real customer-site audits, or production release approval. PR #364 remains draft and unmerged. Do not treat planned capabilities in Section 19 as implemented features.
 
 ## 1. Product overview and positioning
 
