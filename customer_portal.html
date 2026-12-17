@@ -1652,11 +1652,13 @@
       $("reportPaginationStatus").textContent = "Loaded " + loadedReports.length + " of " + reportsTotal + " matching saved reports.";
       moreButton.hidden = loadedReports.length >= reportsTotal;
       renderReports();
+      return true;
     } catch (error) {
       if (requestVersion === reportsRequestVersion && requestSessionVersion === accountSessionVersion) {
         $("reportPaginationStatus").textContent = "Unable to load saved reports. " + error.message;
         moreButton.hidden = loadedReports.length >= reportsTotal;
       }
+      return false;
     } finally {
       if (requestVersion === reportsRequestVersion) {
         reportsLoading = false;
@@ -2354,6 +2356,9 @@
 
   function clearAccountView() {
     auditAccess = false;
+    $("runAudit").disabled = true;
+    $("submitBulkScans").disabled = true;
+    $("refreshScanBatches").disabled = true;
     pendingBulkScanFingerprint = "";
     pendingBulkScanRequestId = "";
     // Invalidate in-flight API-key list requests before clearing account-owned data.
@@ -2819,8 +2824,15 @@
       const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "ecommerce-audit-" + new URL(target).hostname + ".pdf"; a.hidden = true; document.body.append(a); a.click(); a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 30000);
       const reportId = response.headers.get("X-Audit-Report-ID");
       setStatus("auditStatus", "PDF generated and saved to your account." + (reportId ? " Report ID: " + reportId + "." : "") + " Refreshing report history.", "success");
-      await loadReports();
-      await loadUsage();
+      const refreshResults = await Promise.allSettled([loadReports(), loadUsage()]);
+      if (auditSessionVersion !== accountSessionVersion) return;
+      const reportsRefreshed = refreshResults[0].status === "fulfilled" && refreshResults[0].value === true;
+      const usageRefreshed = refreshResults[1].status === "fulfilled";
+      if (!reportsRefreshed || !usageRefreshed) {
+        setStatus("auditStatus", "Audit completed and the PDF was saved, but report history or account usage could not refresh. Check the report and usage sections and retry.", "error");
+      } else {
+        setStatus("auditStatus", "Audit completed and the PDF was saved." + (reportId ? " Report ID: " + reportId + "." : "") + " Report history and usage refreshed.", "success");
+      }
     } catch (e) {
       if (auditSessionVersion === accountSessionVersion) setStatus("auditStatus", e.message, "error");
     } finally {

@@ -96,10 +96,22 @@ def test_customer_account_switch_clears_pending_bulk_scan_idempotency_key():
 
 
 def test_customer_portal_preserves_audit_access_entitlement_after_async_requests():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
 
     assert "let auditAccess = false;" in portal
     assert "auditAccess = false;" in portal
     assert "auditAccess = results[0].status === \"fulfilled\" && results[1].status === \"fulfilled\";" in portal
     assert 'if (operationSessionVersion === accountSessionVersion) button.disabled = !auditAccess;' in portal
     assert 'if (auditSessionVersion === accountSessionVersion) button.disabled = !auditAccess;' in portal
+
+
+def test_successful_audit_is_not_reported_as_failed_when_usage_refresh_fails():
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
+    start = portal.index('$("auditForm").addEventListener')
+    end = portal.index('})();', start)
+    handler = portal[start:end]
+
+    assert "const refreshResults = await Promise.allSettled([loadReports(), loadUsage()]);" in handler
+    assert "refreshResults[0].value === true" in handler
+    assert '"Audit completed and the PDF was saved, but report history or account usage could not refresh.' in handler
+    assert '"Audit completed and the PDF was saved."' in handler

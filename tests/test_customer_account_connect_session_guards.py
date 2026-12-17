@@ -13,6 +13,18 @@ def _connect_handler():
     return source[start:end]
 
 
+def test_clear_account_view_disables_audit_controls():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("function clearAccountView()")
+    end = source.index('  $("requestLoginCode").addEventListener', start)
+    clear = source[start:end]
+
+    assert "auditAccess = false;" in clear
+    assert '$("runAudit").disabled = true;' in clear
+    assert '$("submitBulkScans").disabled = true;' in clear
+    assert '$("refreshScanBatches").disabled = true;' in clear
+
+
 def test_final_connection_ui_mutations_require_current_session():
     handler = _connect_handler()
     assert "if (attemptSessionVersion !== accountSessionVersion) return;\n      const unavailable =" in handler
@@ -177,7 +189,7 @@ def test_bulk_scan_submission_accepts_passwordless_customer_sessions():
     assert "const operationSessionVersion = accountSessionVersion;" in handler
     assert "if (operationSessionVersion !== accountSessionVersion) return;" in handler
     assert "if (operationSessionVersion === accountSessionVersion) setStatus(\"bulkScanStatus\", error.message, \"error\");" in handler
-    assert "if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;" in handler
+    assert "if (operationSessionVersion === accountSessionVersion) button.disabled = !auditAccess;" in handler
 
 
 def test_passwordless_customer_sessions_can_generate_wordpress_link_codes():
