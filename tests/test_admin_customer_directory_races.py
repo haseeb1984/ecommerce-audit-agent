@@ -1,6 +1,8 @@
-import pytest
-
+import inspect
 from pathlib import Path
+
+import main
+import pytest
 
 
 def test_admin_customer_detail_ignores_stale_account_responses_and_signout_invalidates_requests():
@@ -258,11 +260,6 @@ def test_admin_customer_subscription_actions_refresh_only_the_original_customer_
 
 # Customer-detail inventory pagination contracts live with the admin directory
 # race tests because they exercise the same selected-customer view lifecycle.
-import inspect
-from pathlib import Path
-
-import main
-
 
 def test_admin_client_sessions_endpoint_has_bounded_offset_pagination():
     source = inspect.getsource(main.admin_list_client_sessions)
@@ -281,12 +278,6 @@ def test_admin_client_sessions_panel_exposes_load_more_and_stale_response_guard(
     assert '/sessions?limit=50&offset=0' in portal
     assert '"/sessions?limit="+data.limit+"&offset="+(data.offset+data.limit)' in portal
     assert "expectedDetailVersion!==clientDetailVersion||currentHistoryId!==id" in portal
-
-
-import inspect
-from pathlib import Path
-
-import main
 
 
 def test_admin_client_wordpress_endpoint_has_bounded_offset_pagination():
