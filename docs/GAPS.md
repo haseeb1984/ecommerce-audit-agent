@@ -2,10 +2,12 @@
 
 ## Current verification snapshot — 2026-12-18
 
-- Latest code commit with full repository CI evidence: `214de0ced81d7310943f2e284760b2e48ed1ae81`, GitHub Actions run [#50132014208](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50132014208): **1,645 passed, 216 warnings**. Dependency pin/hash verification, vulnerability audit, Python compilation, PHP lint, embedded frontend JavaScript syntax, synthetic PDF generation and WordPress package builds passed.
+- Latest code commit with full repository CI evidence: `de7a2b89b48d8deb0f58a3cec218dddbaa2c0388`, GitHub Actions run [#50143767278](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50143767278): **1,645 passed, 216 warnings**.
+- All required workflow steps passed: dependency pin/hash verification, development dependency installation, vulnerability audit, resolved-version recording, Python compilation, PHP lint, embedded frontend JavaScript syntax, synthetic PDF generation/upload, and WordPress theme/customer-plugin package builds/uploads.
+- The six dependency upgrades (SQLAlchemy 2.1.10, asyncmy 0.3.0, FastAPI 0.167.0, Uvicorn 0.56.0, Playwright 1.66.0 and ReportLab 5.1.3) are integrated on the active branch. The vulnerability audit passed on this exact commit.
 - Real-public-website browser/PDF smoke-test steps were skipped. They remain unverified.
-- Subsequent branch commits update documentation only; the code tested by the cited run is unchanged. PR #364 remains draft, open and unmerged.
-- Repository CI is not production acceptance. No live database migration, Hostinger storage deployment, production deployment, live Paddle lifecycle test, real SMTP inbox delivery, or customer-site audit is established by this run.
+- PR #364 remains open, draft and unmerged. `main` was not changed. No branch was deleted, no Dependabot PR was closed, and no production deployment or migration was performed.
+- Repository CI is not production acceptance. Staging database/schema acceptance, Hostinger storage bridge deployment/lifecycle tests, live Paddle lifecycle, real SMTP inbox delivery, WordPress runtime acceptance and controlled customer-site audits remain separate release gates.
 
 ## Current release and runtime gaps
 
