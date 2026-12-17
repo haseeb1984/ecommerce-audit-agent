@@ -108,3 +108,29 @@
 - /health-check independently checks PostgreSQL licensing tables and Hostinger MySQL operational tables, including expected columns and indexes, and returns structured not-ready details when schema requirements are unmet.
 - Browser worker authenticates requests with timestamped HMAC-SHA256 signatures, rejects stale signatures, limits request body size, deduplicates request IDs in a bounded in-memory replay cache, validates public HTTP(S) targets, and caps rendered pages, browser requests and same-site navigation.
 - PDF reports consolidate findings, outcomes, evidence, limitations and prioritized remediation/business-impact content; report output includes designed scorecards and infographics. Security assessment is a structured heuristic summary, not a compliance certification.
+
+## Private report and branding storage (source-verified)
+
+- Generated PDF reports and customer branding logos are stored through the Hostinger private-storage bridge; the API keeps opaque storage keys and report/logo metadata rather than exposing public file paths.
+- Bridge requests use HMAC-SHA256 signatures, timestamp validation, nonce replay protection, allow-listed operation/key formats, bounded request/response bodies and no automatic HTTP redirect following.
+- PDF downloads verify the stored object's SHA-256 when a digest is available. Upload receipts are validated; ambiguous or invalid upload outcomes trigger best-effort idempotent cleanup.
+- The PHP bridge validates upload type/signature, rejects partial disk writes and removes incomplete temporary uploads. Private folders and configuration files have direct-access denial rules.
+- Report retention is configurable (default seven days); report history/summary metadata remains after PDF expiry. Customer logos have an independent lifecycle.
+- Cleanup uses persisted retry state and bounded claims; failed report/logo cleanup attempts are rotated fairly rather than repeatedly starving older objects.
+- The legacy PDF migration CLI is dry-run by default, requires explicit `--apply`, honors owner-managed Hostinger retention settings, and verifies uploaded bytes/digests before source binary cleanup. This is code/test coverage, not evidence that the migration has been run against production data.
+
+## Admin customer and billing lifecycle (source-verified)
+
+- Admin APIs provide paginated customer identity search and account-wide detail across linked licenses, sessions, WordPress links, support notes and billing history.
+- Privileged account actions require the admin key, exact customer-email confirmation and an operator reason; customer session revocation, WordPress-link management and API-key lifecycle controls are exposed through scoped endpoints.
+- Admin customer/license views include expiry-aware effective access, usage/report counts, payment history and sanitized action history. Agency administration includes paginated tenant, workspace, member and website views plus suspension/reactivation.
+- Package administration supports create, update and soft-deactivate operations; package validation and entitlement/quota handling remain backend-enforced.
+- Paddle checkout and signed webhook handlers support subscription/payment lifecycle processing, event deduplication, provider-event ordering, billing-period reconciliation and delayed-failure idempotency.
+- Customer billing history and Paddle billing-portal sessions are scoped to the authenticated account and remain available for billing self-service when audit access has expired or been deactivated.
+- PostgreSQL billing events are mirrored to Hostinger through a durable, ordered per-license outbox with bounded retries and recovery/backfill markers. Admin diagnostics expose billing attention and mirror queues, and controlled reconciliation/retry endpoints are present.
+- Admin and customer billing functionality is implemented in repository code/tests; live Paddle sandbox/production lifecycle acceptance and staging-database reconciliation remain separate release gates.
+
+## Public marketing contact (source-verified)
+
+- The WordPress marketing theme submits contact requests to the FastAPI public-contact endpoint using a shared HMAC secret.
+- The endpoint validates signatures/timestamps, applies replay protection and sends through configured platform SMTP to an explicitly configured recipient. SMTP delivery and provider acceptance require environment configuration and a controlled inbox test.
