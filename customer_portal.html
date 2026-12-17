@@ -1719,21 +1719,25 @@
       download.disabled = item.pdf_available !== true;
       download.title = download.disabled ? "This PDF has expired or is unavailable." : "Download and save this PDF before its expiry date.";
       download.addEventListener("click", async () => {
+        const operationSessionVersion = accountSessionVersion;
         try { const r = await api(item.download_url); const blob = await r.blob(); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "ecommerce-audit-" + item.id + ".pdf"; a.hidden = true; document.body.append(a); a.click(); a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 30000); }
-        catch (e) { setStatus("connectStatus", e.message, "error"); }
+        catch (e) { if (operationSessionVersion === accountSessionVersion) setStatus("connectStatus", e.message, "error"); }
       });
       const coverage = document.createElement("button"); coverage.type = "button"; coverage.className = "secondary"; coverage.textContent = "View evidence coverage";
       coverage.addEventListener("click", async () => {
-        try { const r = await api(item.coverage_url); const data = await r.json(); setStatus("auditStatus", JSON.stringify(data, null, 2)); }
-        catch (e) { setStatus("auditStatus", e.message, "error"); }
+        const operationSessionVersion = accountSessionVersion;
+        try { const r = await api(item.coverage_url); const data = await r.json(); if (operationSessionVersion !== accountSessionVersion) return; setStatus("auditStatus", JSON.stringify(data, null, 2)); }
+        catch (e) { if (operationSessionVersion === accountSessionVersion) setStatus("auditStatus", e.message, "error"); }
       });
       const openEvidence = async (kind) => {
+        const operationSessionVersion = accountSessionVersion;
         activeEvidenceReportId = item.id;
         evidenceKind = kind;
         evidenceOffset = 0;
         $("savedEvidence").hidden = false;
         $("savedEvidenceTitle").textContent = (kind === "check_outcomes" ? "Check outcomes" : "Saved findings") + " · report #" + item.id;
         await loadEvidencePage();
+        if (operationSessionVersion !== accountSessionVersion) return;
         $("savedEvidence").scrollIntoView({behavior:"smooth", block:"nearest"});
       };
       const evidence = document.createElement("button"); evidence.type = "button"; evidence.className = "secondary"; evidence.textContent = "View saved findings";
@@ -1748,12 +1752,14 @@
       const send = document.createElement("button"); send.type = "button"; send.className = "secondary"; send.textContent = "Email PDF";
       send.addEventListener("click", async () => {
         if (!recipient.value.trim() || !consent.checked) { setStatus("auditStatus", "Enter a recipient and confirm they requested the report.", "error"); return; }
+        const operationSessionVersion = accountSessionVersion;
         send.disabled = true;
         try {
           await api("/api/v1/reports/" + item.id + "/email", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({recipient_email:recipient.value.trim(), recipient_confirmed:consent.checked})});
+          if (operationSessionVersion !== accountSessionVersion) return;
           setStatus("auditStatus", "Report email sent successfully.", "success");
-        } catch (e) { setStatus("auditStatus", e.message, "error"); }
-        finally { send.disabled = false; }
+        } catch (e) { if (operationSessionVersion === accountSessionVersion) setStatus("auditStatus", e.message, "error"); }
+        finally { if (operationSessionVersion === accountSessionVersion) send.disabled = false; }
       });
       emailbox.append(recipient, consentLabel, send);
       actions.append(download, coverage, evidence, outcomes, emailbox); card.append(meta, actions); container.append(card);

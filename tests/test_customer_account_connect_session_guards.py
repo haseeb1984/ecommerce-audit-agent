@@ -84,6 +84,18 @@ def test_saved_evidence_request_is_invalidated_on_account_switch():
     assert "evidenceLoadingSessionVersion = -1;" in clear
 
 
+def test_saved_report_actions_do_not_update_a_new_account_view():
+    source = PORTAL.read_text(encoding="utf-8")
+    start = source.index("function renderReports()")
+    end = source.index("async function loadEvidencePage()", start)
+    renderer = source[start:end]
+
+    assert renderer.count("const operationSessionVersion = accountSessionVersion;") == 4
+    assert renderer.count("if (operationSessionVersion !== accountSessionVersion) return;") == 3
+    assert renderer.count("if (operationSessionVersion === accountSessionVersion) setStatus(") == 3
+    assert "finally { if (operationSessionVersion === accountSessionVersion) send.disabled = false; }" in renderer
+
+
 def test_closing_evidence_panel_invalidates_pending_request():
     source = PORTAL.read_text(encoding="utf-8")
     start = source.index('$("closeEvidence").addEventListener')
