@@ -5,7 +5,7 @@
 - GitHub Actions run [#50132014208](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50132014208) completed successfully for code commit `214de0ced81d7310943f2e284760b2e48ed1ae81`: **1,645 passed, 216 warnings**.
 - Dependency pin/hash verification, vulnerability audit, Python compilation, PHP lint, embedded frontend JavaScript syntax checks, synthetic PDF generation, and WordPress marketing-theme/customer-plugin package builds passed.
 - The real-public-website browser/PDF smoke-test steps were skipped by workflow conditions; they are not counted as passed.
-- Two later commits update only documentation: `ff511f6` clarifies the portfolio catalogue's purpose and verification boundary; `4002b9f` expands the source-backed feature register for private storage, admin/customer lifecycle, billing and public contact.
+- Subsequent commits since the CI-verified code head update documentation only: the portfolio catalogue now has an explicit scope/evidence boundary; the implemented feature register now covers private storage, admin/customer lifecycle, billing and public contact; this checklist and `docs/GAPS.md` record the latest CI result and outstanding staging/release acceptance.
 - This CI result does not establish production database migrations, Hostinger private-storage deployment, live SMTP delivery, live Paddle lifecycle acceptance, production readiness, or production release approval. PR #364 remains open, draft and unmerged.
 
 **Repository:** `haseeb1984/ecommerce-audit-agent`  
