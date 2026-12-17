@@ -1672,7 +1672,9 @@
     const visibleReports = loadedReports;
     if (!visibleReports.length) {
       const empty = document.createElement("p"); empty.className = "muted";
-      empty.textContent = loadedReports.length ? "No saved reports match this website filter." : "No saved reports yet.";
+      empty.textContent = $("reportFilter").value.trim()
+        ? "No saved reports match this website filter."
+        : "No saved reports yet.";
       container.append(empty); return;
     }
     for (const item of visibleReports) {
