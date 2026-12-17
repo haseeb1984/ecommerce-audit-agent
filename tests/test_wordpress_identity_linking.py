@@ -190,3 +190,9 @@ def test_remote_customer_disconnect_clears_linked_identity_metadata():
                                      customer_sync.index("This site was disconnected from your SaaS account")]
 
     assert "eaa_wp_clear_identity_link_settings($settings);" in remote_disconnect
+
+def test_copy_wordpress_code_does_not_update_status_after_account_switch():
+    source = _portal()
+    handler = _handler(source, '  $("copyWordPressLinkCode").addEventListener', '  $("hideWordPressLinkCode").addEventListener')
+    assert "const operationSessionVersion = accountSessionVersion;" in handler
+    assert handler.count("if (operationSessionVersion === accountSessionVersion) setStatus") == 2
