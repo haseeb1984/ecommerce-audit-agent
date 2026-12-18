@@ -303,6 +303,7 @@
     const remaining = params.toString();
     window.history.replaceState({}, document.title, window.location.pathname + (remaining ? "?" + remaining : "") + window.location.hash);
     const status = $("loginStatus");
+    const invitationSessionVersion = accountSessionVersion;
     status.textContent = "Verifying your agency invitation…";
     try {
       const response = await fetch("/api/v1/account/agency/team/invitations/accept", {
@@ -310,10 +311,11 @@
         body:JSON.stringify({token})
       });
       const data = await response.json().catch(() => ({}));
+      if (invitationSessionVersion !== accountSessionVersion) return;
       if (!response.ok) throw new Error(data.detail || "This invitation is invalid or has expired.");
       status.textContent = "Agency invitation accepted for " + data.email + ". Your team account is active. Sign in to your assigned client workspaces at /agency.";
     } catch (error) {
-      status.textContent = error.message;
+      if (invitationSessionVersion === accountSessionVersion) status.textContent = error.message;
     }
   }
   acceptAgencyInvitationFromLink();
