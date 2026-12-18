@@ -133,6 +133,31 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "A controlled browser did not inspect rendered interactive-control naming heuristics for this run.",
     ),
     (
+        "accessibility.rendered_document_language",
+        "accessibility",
+        "A controlled browser did not inspect the hydrated document language attribute for this run.",
+    ),
+    (
+        "accessibility.rendered_main_landmark",
+        "accessibility",
+        "A controlled browser did not inspect visible native main/role=main landmarks in the hydrated document for this run.",
+    ),
+    (
+        "accessibility.rendered_duplicate_ids",
+        "accessibility",
+        "A controlled browser did not inspect duplicate IDs in the hydrated document for this run.",
+    ),
+    (
+        "accessibility.rendered_aria_references",
+        "accessibility",
+        "A controlled browser did not inspect whether hydrated ARIA ID references resolve to unique elements for this run.",
+    ),
+    (
+        "accessibility.rendered_aria_hidden_focusables",
+        "accessibility",
+        "A controlled browser did not inspect visible focusable elements inside aria-hidden content in the hydrated document for this run.",
+    ),
+    (
         "ecommerce.product_page_rendered_signals",
         "ecommerce",
         "A controlled browser did not inspect rendered product-page identity, price, and purchase-control signals for this run.",
@@ -603,7 +628,7 @@ def append_unavailable_check_outcomes(result: Any, *, browser_audit_completed: b
     }
     now = datetime.now(timezone.utc).isoformat()
     added = 0
-    browser_checks = {"seo.javascript_rendered_metadata", "crawl.javascript_rendered_dom", "crawl.javascript_internal_pages", "mobile_ux.rendered_viewport_matrix", "mobile_ux.rendered_orientation", "performance.browser_console_errors", "performance.browser_network_failures", "performance.browser_navigation_timing", "performance.browser_lab_vitals", "accessibility.rendered_images_alt", "accessibility.rendered_text_contrast", "accessibility.rendered_controls_name", "accessibility.keyboard_focus_order", "ecommerce.product_page_rendered_signals"}
+    browser_checks = {"seo.javascript_rendered_metadata", "crawl.javascript_rendered_dom", "crawl.javascript_internal_pages", "mobile_ux.rendered_viewport_matrix", "mobile_ux.rendered_orientation", "performance.browser_console_errors", "performance.browser_network_failures", "performance.browser_navigation_timing", "performance.browser_lab_vitals", "accessibility.rendered_images_alt", "accessibility.rendered_text_contrast", "accessibility.rendered_controls_name", "accessibility.rendered_document_language", "accessibility.rendered_main_landmark", "accessibility.rendered_duplicate_ids", "accessibility.rendered_aria_references", "accessibility.rendered_aria_hidden_focusables", "accessibility.keyboard_focus_order", "ecommerce.product_page_rendered_signals"}
     for check_id, category, evidence in UNAVAILABLE_CHECKS:
         if check_id in existing:
             continue
