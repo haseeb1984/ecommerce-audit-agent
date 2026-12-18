@@ -9113,17 +9113,17 @@ async def admin_operations(
             "paddle_environment_valid": os.getenv("PADDLE_ENVIRONMENT", "sandbox").strip().lower() in {"sandbox", "production"},
             "smtp_configured": smtp_status["configured"],
             "smtp_configuration_issues": smtp_status["issues"],
-            "admin_key_configured": len(os.getenv("ADMIN_API_KEY", "").encode("utf-8")) >= 32,
-            "account_auth_secret_configured": len(os.getenv("ACCOUNT_AUTH_SECRET", "").encode("utf-8")) >= 32,
+            "admin_key_configured": len(os.getenv("ADMIN_API_KEY", "").strip().encode("utf-8")) >= 32,
+            "account_auth_secret_configured": len(os.getenv("ACCOUNT_AUTH_SECRET", "").strip().encode("utf-8")) >= 32,
             "browser_audit_service_configured": browser_audit_configured(),
             "hostinger_storage_configured": storage_configured(),
             "hostinger_storage_configuration_valid": storage_configuration_valid(),
-            "cron_secret_configured": len(os.getenv("CRON_SECRET", "").encode("utf-8")) >= 32,
+            "cron_secret_configured": len(os.getenv("CRON_SECRET", "").strip().encode("utf-8")) >= 32,
             "scan_worker_url_configured": bool(os.getenv("SCAN_WORKER_URL", "").strip()),
-            "scan_worker_alternate_token_configured": len(os.getenv("SCAN_WORKER_TOKEN", "").encode("utf-8")) >= 32,
+            "scan_worker_alternate_token_configured": len(os.getenv("SCAN_WORKER_TOKEN", "").strip().encode("utf-8")) >= 32,
             "public_app_url_configured": bool(os.getenv("PUBLIC_APP_URL", "").strip()),
             "contact_form_configured": (
-                len(os.getenv("EAA_CONTACT_FORM_SECRET", "").encode("utf-8")) >= 32
+                len(os.getenv("EAA_CONTACT_FORM_SECRET", "").strip().encode("utf-8")) >= 32
                 and bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()))
             ),
         },
@@ -9503,7 +9503,7 @@ async def cleanup_expired_report_pdfs(
     operational_db: AsyncSession = Depends(get_hostinger_db),
 ):
     """Daily scheduler endpoint; removes expired PDF objects but preserves report metadata."""
-    cron_secret = os.getenv("CRON_SECRET", "")
+    cron_secret = os.getenv("CRON_SECRET", "").strip()
     if len(cron_secret.encode("utf-8")) < 32:
         logger.error("Scheduled cleanup is unavailable because CRON_SECRET is missing or too short.")
         raise HTTPException(status_code=503, detail="Scheduled cleanup is not configured.")
