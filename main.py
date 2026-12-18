@@ -1034,6 +1034,16 @@ async def comprehensive_audit_pdf(
             browser_summary = browser_result.get("summary")
             if not isinstance(browser_summary, dict):
                 browser_summary = {}
+            raw_blocked_form_submissions = browser_summary.get("blocked_form_submissions", 0)
+            blocked_form_submissions = (
+                raw_blocked_form_submissions
+                if type(raw_blocked_form_submissions) is int and raw_blocked_form_submissions >= 0
+                else 0
+            )
+            if blocked_form_submissions:
+                result.limitations.append(
+                    f"The read-only browser guard blocked {blocked_form_submissions} automatic form-submission attempt(s); no form data or orders were submitted."
+                )
             screenshot_stats = browser_summary.get("screenshots")
             screenshot_capture_failures = (
                 screenshot_stats.get("capture_failures", 0)
