@@ -50,7 +50,7 @@ MAX_CRAWL_PAGES = 12
 MAX_LINKS_FROM_HOME = 100
 MAX_EXTERNAL_LINKS = 12
 _SENSITIVE_EXTERNAL_PATH_SEGMENT = re.compile(
-    r"(^|[-_.])(?:auth|login|token|secret|password|reset|recovery|invite|invitation|verify|verification|confirm|confirmation|session|magic|otp|checkout|payment|order|unsubscribe|activation)(?:$|[-_.])",
+    r"(^|[-_.])(?:auth|login|account|profile|billing|cart|basket|token|secret|password|reset|recovery|invite|invitation|verify|verification|confirm|confirmation|session|magic|otp|checkout|payment|order|unsubscribe|activation)(?:$|[-_.])",
     re.IGNORECASE,
 )
 MAX_URLS_FROM_SITEMAP = 100
