@@ -220,7 +220,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     (
         "mobile_ux.manual_device_review",
         "mobile_ux",
-        "Manual device review is not performed. Reviewer checklist: representative 320, 360, 375, 390, 414 CSS-pixel, tablet, and desktop widths; portrait and landscape; 200%/400% zoom and reflow; sticky header/footer obstruction; responsive navigation; readable text; visible focus; and touch target operation. Record viewport, browser/device, affected URL, and outcome for each item.",
+        "Manual device review is not performed. Reviewer checklist: representative 320, 360, 375, 390, 414 CSS-pixel, tablet, and desktop widths; portrait and landscape; 200%/400% zoom and reflow; sticky header/footer obstruction; responsive navigation; readable text; visible focus; and touch-target dimensions/spacing, including the WCAG 2.2 24-by-24 CSS-pixel criterion and its exceptions. Record viewport, browser/device, affected URL, and outcome for each item.",
     ),
     (
         "conversion.homepage_static_signals",
