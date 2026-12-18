@@ -899,6 +899,77 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         "evidence_ref": "browser.accessibility.aria_hidden_focusables",
                       },
                     ])
+                    accessibility_page_url = _safe_evidence_url(page.url)
+                    if not accessibility_summary["document_language_valid"]:
+                        findings.append({
+                            "category": "accessibility",
+                            "title": "Rendered document language is missing or invalid",
+                            "status": "manual_review_required",
+                            "severity": "low",
+                            "evidence": f"Hydrated document lang value: {accessibility_summary['document_language'] or 'missing'}.",
+                            "explanation": "A valid document language helps assistive technology select appropriate pronunciation. The browser inspected the hydrated document, but language changes within individual passages still require review.",
+                            "recommendation": "Set a valid BCP 47 language tag on the rendered html element that matches the page's primary language, and mark meaningful language changes on individual elements.",
+                            "verification_steps": ["Confirm the rendered document language matches the primary page language.", "Review language changes in representative page content."],
+                            "source_url": accessibility_page_url,
+                            "test_method": "Playwright hydrated DOM language attribute inspection",
+                            "evidence_confidence": "medium",
+                        })
+                    if accessibility_summary["main_landmark_count"] != 1:
+                        findings.append({
+                            "category": "accessibility",
+                            "title": "Rendered main content landmark needs review",
+                            "status": "manual_review_required",
+                            "severity": "medium" if accessibility_summary["main_landmark_count"] > 1 else "low",
+                            "evidence": f"Visible native main/role=main landmarks: {accessibility_summary['main_landmark_count']}.",
+                            "explanation": "A clear main landmark helps assistive-technology users locate primary content. This count is a rendered DOM heuristic and does not replace inspection of the accessibility tree.",
+                            "recommendation": "Review the rendered page and expose the intended primary content through one main landmark without duplicating hidden responsive templates.",
+                            "verification_steps": ["Inspect the rendered accessibility tree for the main landmark.", "Check desktop/mobile navigation templates for duplicate or missing main regions."],
+                            "source_url": accessibility_page_url,
+                            "test_method": "Playwright rendered visible main landmark count",
+                            "evidence_confidence": "medium",
+                        })
+                    if accessibility_summary["duplicate_id_count"]:
+                        findings.append({
+                            "category": "accessibility",
+                            "title": "Duplicate IDs were detected in the rendered document",
+                            "status": "manual_review_required",
+                            "severity": "medium",
+                            "evidence": f"Duplicate ID values in the hydrated DOM: {accessibility_summary['duplicate_id_count']}.",
+                            "explanation": "Duplicate IDs can make labels, fragment links, and ARIA relationships resolve to an unintended element. The count does not identify which relationship is affected.",
+                            "recommendation": "Make each ID unique and update its associated labels, fragment links, and ARIA references consistently.",
+                            "verification_steps": ["Inspect duplicate IDs in the rendered DOM.", "Verify affected labels and ARIA relationships in the browser accessibility tree."],
+                            "source_url": accessibility_page_url,
+                            "test_method": "Playwright hydrated DOM duplicate ID inspection",
+                            "evidence_confidence": "high",
+                        })
+                    if accessibility_summary["unresolved_aria_reference_count"]:
+                        findings.append({
+                            "category": "accessibility",
+                            "title": "Rendered ARIA references do not resolve uniquely",
+                            "status": "manual_review_required",
+                            "severity": "medium",
+                            "evidence": f"Unresolved or non-unique ARIA ID references: {accessibility_summary['unresolved_aria_reference_count']}.",
+                            "explanation": "ARIA references that point to missing or duplicate IDs may fail to provide the intended accessible name, description, control relationship, or error message.",
+                            "recommendation": "Update each ARIA ID reference to a unique existing element or remove the relationship when it is not needed.",
+                            "verification_steps": ["Inspect aria-labelledby, aria-describedby, aria-controls, aria-owns, and aria-errormessage targets.", "Confirm computed accessible names and descriptions in the browser accessibility tree."],
+                            "source_url": accessibility_page_url,
+                            "test_method": "Playwright hydrated DOM ARIA reference resolution",
+                            "evidence_confidence": "high",
+                        })
+                    if accessibility_summary["aria_hidden_focusable_count"]:
+                        findings.append({
+                            "category": "accessibility",
+                            "title": "Focusable controls are inside aria-hidden content",
+                            "status": "manual_review_required",
+                            "severity": "medium",
+                            "evidence": f"Focusable elements inside aria-hidden content: {accessibility_summary['aria_hidden_focusable_count']}.",
+                            "explanation": "Keyboard focus can move to content removed from the accessibility tree, leaving screen-reader users focused on controls they cannot perceive.",
+                            "recommendation": "Do not leave interactive controls keyboard-focusable while they or an ancestor are aria-hidden. Manage hidden state and focus together, then verify the rendered accessibility tree.",
+                            "verification_steps": ["Inspect each aria-hidden region and its focusable descendants.", "Test responsive menus, dialogs, and duplicated desktop/mobile controls with keyboard and screen reader."],
+                            "source_url": accessibility_page_url,
+                            "test_method": "Playwright hydrated DOM aria-hidden focusability inspection",
+                            "evidence_confidence": "medium",
+                        })
                     contrast_summary = await page.evaluate(r"""() => {
                       const parseColor = value => {
                         const match = String(value || '').match(/^rgba?\(([^)]+)\)$/i);
