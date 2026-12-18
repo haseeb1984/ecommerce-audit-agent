@@ -86,6 +86,8 @@ class _TrustSignalParser(HTMLParser):
             self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
+        if tag.lower() in self._VOID:
+            return
         if self._skip_stack:
             self._skip_stack.pop()
 
