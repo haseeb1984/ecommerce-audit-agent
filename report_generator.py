@@ -499,7 +499,7 @@ class PremiumCoverHero(Flowable):
     """Premium editorial cover panel with evidence-based audit metrics."""
     def __init__(self, target_url: str, generated_at: str, pages: int, findings: int, priority: int,
                  brand_name: str | None = None, brand_color: str | None = None,
-                 brand_logo_bytes: bytes | None = None):
+                 brand_logo_bytes: bytes | None = None, client_name: str | None = None):
         super().__init__()
         self.target_url = target_url
         self.generated_at = generated_at
@@ -509,6 +509,7 @@ class PremiumCoverHero(Flowable):
         self.brand_name = (brand_name or "").strip()[:100]
         self.brand_color = brand_color if isinstance(brand_color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", brand_color) else "#49D3C4"
         self.brand_logo_bytes = brand_logo_bytes if isinstance(brand_logo_bytes, bytes) and len(brand_logo_bytes) <= 5 * 1024 * 1024 else None
+        self.client_name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", client_name or "").strip()[:80]
         self.width = 174 * mm
         self.height = 65 * mm
 
@@ -553,6 +554,10 @@ class PremiumCoverHero(Flowable):
         c.setFillColor(muted)
         c.setFont("Helvetica", 7)
         c.drawString(9 * mm, self.height - 49 * mm, "GENERATED (UTC)  " + str(self.generated_at)[:25])
+        if self.client_name:
+            c.setFillColor(muted)
+            c.setFont("Helvetica-Bold", 7)
+            c.drawRightString(self.width - 9 * mm, self.height - 49 * mm, "CLIENT  " + self.client_name[:60])
         metrics = [
             ("PAGES INSPECTED", str(self.pages)),
             ("RECORDED FINDINGS", str(self.findings)),
@@ -1243,6 +1248,7 @@ def render_audit_pdf(
     brand_name: str | None = None,
     brand_color: str | None = None,
     brand_logo_bytes: bytes | None = None,
+    client_name: str | None = None,
 ) -> bytes:
     """Render an audit result into a readable, text-selectable PDF."""
     buffer = BytesIO()
@@ -1296,6 +1302,7 @@ def render_audit_pdf(
             brand_name=brand_name,
             brand_color=brand_color,
             brand_logo_bytes=brand_logo_bytes,
+            client_name=client_name,
         ),
         Spacer(1, 5 * mm),
         Paragraph("Executive overview", section_style),
