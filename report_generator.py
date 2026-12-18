@@ -1818,6 +1818,8 @@ def render_audit_pdf(
             "review/testimonial cues not detected in initial html": "trust.signals",
             "support and policy cues detected in source": "trust.signals",
             "support and policy cues not detected in initial html": "trust.signals",
+            "pricing and fee-transparency cues detected in source": "trust.signals",
+            "pricing and fee-transparency cues not detected in initial html": "trust.signals",
             "shipping and delivery cues detected in source": "trust.signals",
             "shipping and delivery cues not detected in initial html": "trust.signals",
             "security-badge cues detected in source": "trust.signals",
