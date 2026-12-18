@@ -13,6 +13,16 @@ AI-assisted ecommerce audit SaaS for store owners and agencies. The platform per
 - **WordPress customer plugin:** wordpress-plugin/ecommerce-audit-agent/.
 - **Public marketing theme:** wordpress-theme/ecommerce-audit-agent/.
 
+### Browser worker replay protection
+
+The separate Playwright service authenticates API requests with the shared HMAC secret and a five-minute timestamp window. Its default replay cache is process-local and is suitable only for a deliberately single-instance deployment. For multiple replicas or workers, configure a shared Redis-compatible REST endpoint (for example, a managed Redis REST service):
+
+- `BROWSER_AUDIT_REPLAY_REDIS_URL`: HTTPS origin of the Redis REST endpoint (no path, query, or fragment).
+- `BROWSER_AUDIT_REPLAY_REDIS_TOKEN`: bearer token for that endpoint.
+- `BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY=true`: fail closed when durable replay protection is not configured; set this for multi-instance deployments.
+
+The service atomically claims each request ID with Redis `SET NX EX` for the same five-minute replay window. Redis outages or malformed responses reject the audit request rather than silently falling back to a per-process cache. The browser worker's `/health` response reports `replay_protection`, `durable_replay_required`, and configuration readiness without exposing credentials. Configure the Redis endpoint/token as secrets in the browser-worker host; do not put them in the main API or WordPress plugin environment. A single-instance deployment that intentionally uses the process-local cache must remain at one worker and one replica.
+
 These database and storage boundaries are deliberate. Do not use cross-database foreign keys or one SQL query that joins/unions Hostinger and Supabase tables. See the approved architecture in docs/architecture-source-of-truth.md.
 
 ## Audit flow
