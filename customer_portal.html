@@ -1195,6 +1195,17 @@
             summary.textContent = "Score: " + (item.result.overall_score ?? "N/A") +
               " · Findings: " + item.result.finding_count + " · Saved: " + (item.result.created_at || "");
             card.append(summary);
+            const coverageDetails = document.createElement("details");
+            const coverageLabel = document.createElement("summary");
+            coverageLabel.textContent = "View evidence coverage and check outcomes";
+            const coverageBody = document.createElement("pre");
+            coverageBody.style.whiteSpace = "pre-wrap";
+            coverageBody.textContent = JSON.stringify({
+              coverage: item.result.coverage || {},
+              check_outcomes: Array.isArray(item.result.check_outcomes) ? item.result.check_outcomes : []
+            }, null, 2);
+            coverageDetails.append(coverageLabel, coverageBody);
+            card.append(coverageDetails);
             const reportPath = typeof item.result.report_url === "string" ? item.result.report_url : "";
             if (/^\/api\/v1\/scan-jobs\/[A-Za-z0-9_-]+\/report\.pdf$/.test(reportPath)) {
               const download = document.createElement("button");
