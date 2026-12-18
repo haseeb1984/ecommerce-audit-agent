@@ -5434,8 +5434,8 @@ async def submit_public_contact(
     """Accept a signed marketing-site contact request and deliver it through platform SMTP."""
     shared_secret = os.getenv("EAA_CONTACT_FORM_SECRET", "").strip()
     recipient = os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()
-    if not shared_secret or not recipient or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient):
-        raise HTTPException(status_code=503, detail="Contact form delivery is not configured.")
+    if len(shared_secret.encode("utf-8")) < 32 or not recipient or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient):
+        raise HTTPException(status_code=503, detail="Contact form delivery is not securely configured.")
 
     timestamp = request.headers.get("x-eaa-timestamp", "")
     nonce = request.headers.get("x-eaa-nonce", "")
@@ -9108,9 +9108,9 @@ async def admin_operations(
             "hostinger_storage_configuration_valid": storage_configuration_valid(),
             "cron_secret_configured": len(os.getenv("CRON_SECRET", "").encode("utf-8")) >= 32,
             "public_app_url_configured": bool(os.getenv("PUBLIC_APP_URL", "").strip()),
-            "contact_form_configured": bool(
-                os.getenv("EAA_CONTACT_FORM_SECRET", "").strip()
-                and os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()
+            "contact_form_configured": (
+                len(os.getenv("EAA_CONTACT_FORM_SECRET", "").encode("utf-8")) >= 32
+                and bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()))
             ),
         },
         "counts": {
