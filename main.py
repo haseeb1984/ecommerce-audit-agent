@@ -1279,7 +1279,7 @@ async def comprehensive_audit_pdf(
                                 f"{scope_label} PageSpeed/Chrome UX Report {metric_label}: "
                                 f"p75={normalized_value}{(' ' + unit) if isinstance(unit, str) else ''}; "
                                 f"field category={normalized_category}. "
-                                + str(field_data_context.get("collection_window") or "Collection window not exposed.")
+                                + str(field_data_context.get("collection_window") if isinstance(field_data_context, dict) and field_data_context.get("collection_window") else "Collection window not exposed.")
                                 + " Sample count and exact collection dates are not exposed by this response."
                             )
                         else:
