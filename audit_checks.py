@@ -6,6 +6,7 @@ It performs conservative public-page checks and reports limitations explicitly.
 from __future__ import annotations
 
 import asyncio
+import codecs
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import ipaddress
@@ -648,9 +649,22 @@ def record_homepage_outcomes(
             if match:
                 response_charset = match.group(1).strip().lower()
             break
-    declared_charsets = [value.strip().lower() for value in parser.charset_declarations if value.strip()]
+    declared_charsets = [value.strip() for value in parser.charset_declarations if value.strip()]
     has_charset = bool(response_charset or declared_charsets)
-    charset_mismatch = bool(response_charset and declared_charsets and any(value != response_charset for value in declared_charsets))
+
+    def normalize_charset(value: str) -> str:
+        try:
+            return codecs.lookup(value.strip()).name
+        except LookupError:
+            return value.strip().lower().replace("_", "-")
+
+    normalized_response_charset = normalize_charset(response_charset) if response_charset else ""
+    normalized_declared_charsets = [normalize_charset(value) for value in declared_charsets]
+    charset_mismatch = bool(
+        normalized_response_charset
+        and normalized_declared_charsets
+        and any(value != normalized_response_charset for value in normalized_declared_charsets)
+    )
     charset_outcome = "warning" if charset_mismatch else "pass" if has_charset else "issue"
     record("html.charset_declared", "technical_seo", charset_outcome,
            f"HTTP charset: {response_charset or 'not declared'}; HTML charset declaration(s): {', '.join(declared_charsets) or 'none'}; declaration mismatch: {charset_mismatch}.")
