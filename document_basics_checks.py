@@ -76,22 +76,6 @@ def inspect_document_basics(html: str, page_url: str) -> list[AuditFinding]:
         )]
 
     findings: list[AuditFinding] = []
-    if parser.html_lang and not re.fullmatch(
-        r"(?:[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*|[ix](?:-[A-Za-z0-9]{1,8})+)",
-        parser.html_lang,
-        re.I,
-    ):
-        findings.append(_finding(
-            "accessibility",
-            "Document language declaration may be malformed",
-            "manual_review_required",
-            "low",
-            f"The html lang attribute contains {parser.html_lang!r}, which does not match the basic BCP 47 language-tag syntax checked by this source heuristic.",
-            "An invalid or mistyped language tag may prevent assistive technology and language-aware tools from identifying the document's primary language correctly. This check validates only a conservative syntax pattern, not the full IANA language-subtag registry.",
-            "Use a valid BCP 47 language tag that matches the page's primary content, and verify language changes on passages written in other languages.",
-            ["Compare the language tag with the IANA Language Subtag Registry.", "Inspect the final rendered html element and confirm the tag matches the page content."],
-            page_url,
-        ))
     if not parser.html_lang:
         findings.append(_finding(
             "accessibility",
