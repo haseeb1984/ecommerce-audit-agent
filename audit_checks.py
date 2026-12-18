@@ -589,7 +589,7 @@ def record_homepage_outcomes(
     if not lang_value:
         lang_outcome = "issue"
         lang_evidence = "Root html lang attribute is missing or empty."
-    elif not re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", lang_value):
+    elif not re.fullmatch(r"(?:[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*|[ix](?:-[A-Za-z0-9]{1,8})+)", lang_value):
         lang_outcome = "warning"
         lang_evidence = f"Root html lang value {lang_value[:80]!r} does not match the conservative syntax pattern; semantic validity is not established."
     else:
@@ -1129,7 +1129,7 @@ def inspect_homepage(html: str, final_url: str, headers: dict[str, str]) -> list
             ["Inspect the root html element in the page source.", "Confirm the declared language matches the page's primary human language."],
             final_url,
         ))
-    elif not re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", parser.document_language):
+    elif not re.fullmatch(r"(?:[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*|[ix](?:-[A-Za-z0-9]{1,8})+)", parser.document_language):
         findings.append(_finding(
             "accessibility", "HTML document language tag needs review", "manual_review_required", "low",
             f"The root html lang value is {parser.document_language[:80]!r}. URL: {final_url}",
