@@ -154,15 +154,16 @@ function licenseEmailRetryEligible(item){
 function paymentBox(items){const b=el("div",undefined,"historybox");b.append(el("h3","Payment provisioning events"));if(!items.length){b.append(el("p","No records found.","muted"));return b}for(const p of items){const d=el("div",undefined,"historyitem");d.append(el("strong",p.status+" · Event "+p.event_id),el("span","Transaction "+(p.transaction_id||"not recorded")+" · Subscription "+(p.subscription_id||"not recorded")+" · "+(p.recipient_email||"No email recorded")+" · "+date(p.created_at)+" · Updated "+date(p.updated_at),"small"));const button=el("button","Reconcile with Paddle","secondary");button.disabled=!p.transaction_id;button.style.marginTop="6px";button.addEventListener("click",()=>reconcilePayment(p.event_id,d));d.append(button);if(licenseEmailRetryEligible(p)){const retry=el("button","Retry license email","secondary");retry.style.marginTop="6px";retry.style.marginLeft="6px";retry.addEventListener("click",()=>retryLicenseEmail(p.event_id,retry));d.append(retry)}b.append(d)}return b}
 function reportBox(items){const b=el("div",undefined,"historybox");b.append(el("h3","Saved PDF reports"));if(!items.length){b.append(el("p","No records found.","muted"));return b}for(const r of items){const d=el("div",undefined,"historyitem"),row=el("div",undefined,"row");row.style.justifyContent="space-between";row.style.alignItems="center";d.append(el("strong",r.domain),el("span","Report #"+r.id+" · "+r.finding_count+" findings · "+date(r.created_at),"small"));const download=el("button","Download PDF","secondary");download.addEventListener("click",async()=>{download.disabled=true;try{const response=await guardedFetch("/api/v1/admin/reports/"+r.id+"/pdf",{cache:"no-store",headers:{"X-Admin-Key":key}});if(!response.ok)throw Error("Report download failed ("+response.status+")");const url=URL.createObjectURL(await response.blob()),link=el("a");link.href=url;link.download="ecommerce-audit-report-"+r.id+".pdf";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}catch(e){status(e.message,"error")}finally{download.disabled=false}});const evidence=el("button","View check outcomes","secondary");const outcomePanel=el("div",undefined,"historybox");outcomePanel.hidden=true;outcomePanel.style.marginTop="8px";evidence.addEventListener("click",async()=>{if(!outcomePanel.hidden){outcomePanel.hidden=true;evidence.textContent="View check outcomes";return}evidence.disabled=true;try{const response=await guardedFetch("/api/v1/admin/reports/"+r.id+"/evidence?kind=check_outcomes&limit=50&offset=0",{cache:"no-store",headers:{"X-Admin-Key":key}});if(!response.ok){let message="Evidence request failed ("+response.status+")";try{const body=await response.json();if(body.detail)message+=": "+body.detail}catch{}throw Error(message)}const data=await response.json();outcomePanel.replaceChildren();const counts=data.counts||{};outcomePanel.append(el("strong","Recorded outcomes · "+data.total+" total"));outcomePanel.append(el("p",["pass","issue","warning","not_assessed","error"].map(state=>state.replace("_"," ")+": "+(Number(counts[state])||0)).join(" · "),"small"));if(!Array.isArray(data.items)||!data.items.length){outcomePanel.append(el("p","No stored check outcome records for this report.","muted"))}else{for(const item of data.items){const rowItem=el("div",undefined,"historyitem");rowItem.append(el("strong",(item.check_id||item.title||"Recorded check")+" · "+(item.outcome||item.status||"unknown")));rowItem.append(el("span",(item.category||"uncategorized")+" · "+(item.page_url||"URL not recorded"),"small"));if(item.evidence)rowItem.append(el("p",String(item.evidence).slice(0,900),"small"));outcomePanel.append(rowItem)}if(data.total>data.items.length)outcomePanel.append(el("p","Showing first "+data.items.length+" of "+data.total+" records. Customer evidence endpoint supports pagination; this operator preview is intentionally capped.","muted"))}outcomePanel.hidden=false;evidence.textContent="Hide check outcomes"}catch(e){status(e.message,"error")}finally{evidence.disabled=false}});row.append(download,evidence);d.append(row,outcomePanel);b.append(d)}return b}
 async function manageClient(c){
- const name=window.prompt("Client display name:",c.client_name||"");if(name===null)return;
- const tier=window.prompt("Package tier identifier (starter/pro/business or configured tier):",c.tier||"");if(tier===null)return;
- const limitText=window.prompt("Monthly audit limit:",String(c.monthly_limit));if(limitText===null)return;
+ const actionSessionVersion=adminSessionVersion;
+ const name=window.prompt("Client display name:",c.client_name||"");if(name===null||actionSessionVersion!==adminSessionVersion)return;
+ const tier=window.prompt("Package tier identifier (starter/pro/business or configured tier):",c.tier||"");if(tier===null||actionSessionVersion!==adminSessionVersion)return;
+ const limitText=window.prompt("Monthly audit limit:",String(c.monthly_limit));if(limitText===null||actionSessionVersion!==adminSessionVersion)return;
  const limit=Number(limitText);if(!Number.isInteger(limit)||limit<1){status("Monthly limit must be a positive whole number.","error");return}
- const activeText=window.prompt("Account status: enter active or inactive",c.is_active&&!c.expired?"active":"inactive");if(activeText===null)return;
+ const activeText=window.prompt("Account status: enter active or inactive",c.is_active&&!c.expired?"active":"inactive");if(activeText===null||actionSessionVersion!==adminSessionVersion)return;
  const state=activeText.trim().toLowerCase();if(!["active","inactive"].includes(state)){status("Status must be active or inactive.","error");return}
- const expiryText=window.prompt("Expiry date/time in ISO-8601 UTC format (e.g. 2026-12-31T23:59:00Z). Leave blank for no expiry:",c.expires_at||"");if(expiryText===null)return;
+ const expiryText=window.prompt("Expiry date/time in ISO-8601 UTC format (e.g. 2026-12-31T23:59:00Z). Leave blank for no expiry:",c.expires_at||"");if(expiryText===null||actionSessionVersion!==adminSessionVersion)return;
  let expiry=null;if(expiryText.trim()){expiry=new Date(expiryText.trim());if(Number.isNaN(expiry.getTime())){status("Expiry must be a valid ISO date/time.","error");return}expiry=expiry.toISOString()}
- if(!window.confirm("Apply these account changes to client #"+c.id+"?"))return;
+ if(!window.confirm("Apply these account changes to client #"+c.id+"?")||actionSessionVersion!==adminSessionVersion)return;
  try{const r=await guardedFetch("/api/v1/admin/clients/"+c.id,{method:"PATCH",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({client_name:name,tier:tier,max_monthly_audits:limit,is_active:state==="active",expires_at:expiry})});if(!r.ok){let m="Update failed ("+r.status+")";try{const d=await r.json();if(d.detail)m+=": "+d.detail}catch{}throw Error(m)}await refresh();status("Client #"+c.id+" updated.","success")}catch(e){status(e.message,"error")}
 }
 let currentHistoryId=null,clientDetailVersion=0;
@@ -205,10 +206,11 @@ async function loadClientWordPressLinks(id,expectedDetailVersion=clientDetailVer
  finally{if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id)button.disabled=false}
 }
 async function adminDisconnectWordPressSite(id,siteUrl,button){
+ const actionSessionVersion=adminSessionVersion;
  const reason=window.prompt("Reason for disconnecting this WordPress site:","customer support request");
- if(reason===null)return;
+ if(reason===null||actionSessionVersion!==adminSessionVersion)return;
  if(!reason.trim()||reason.trim().length>200){status("Reason must be 1–200 characters.","error");return}
- if(!window.confirm("Disconnect "+siteUrl+" from customer license #"+id+"?"))return;
+ if(!window.confirm("Disconnect "+siteUrl+" from customer license #"+id+"?")||actionSessionVersion!==adminSessionVersion)return;
  button.disabled=true;
  try{
   const response=await guardedFetch("/api/v1/admin/clients/"+encodeURIComponent(id)+"/wordpress-links",{
@@ -311,11 +313,12 @@ async function loadCustomerAccount(email){
  notes.append(input,add);box.append(notes);box.scrollIntoView({behavior:"smooth",block:"start"});
 }
 async function reconcileCustomerSubscription(subscriptionId,button){
+ const actionSessionVersion=adminSessionVersion;
  const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;
  const typed=window.prompt("Enter the exact Paddle subscription ID to confirm state reconciliation:\\n"+subscriptionId);
- if(typed===null)return;
+ if(typed===null||actionSessionVersion!==adminSessionVersion)return;
  if(typed.trim()!==subscriptionId){status("Subscription confirmation did not match. No changes were made.","error");return}
- if(!window.confirm("Fetch the current subscription from Paddle and reconcile its canonical license state?"))return;
+ if(!window.confirm("Fetch the current subscription from Paddle and reconcile its canonical license state?")||actionSessionVersion!==adminSessionVersion)return;
  button.disabled=true;
  try{
   const r=await guardedFetch("/api/v1/admin/subscriptions/"+encodeURIComponent(subscriptionId)+"/reconcile",{method:"POST",headers:{"X-Admin-Key":key}});
@@ -328,27 +331,29 @@ async function reconcileCustomerSubscription(subscriptionId,button){
  finally{button.disabled=false}
 }
 async function cancelCustomerSubscription(subscriptionId,effectiveFrom){
+ const actionSessionVersion=adminSessionVersion;
  const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;
  const typed=window.prompt("Enter the exact Paddle subscription ID to confirm cancellation:\\n"+subscriptionId);
- if(typed===null)return;
+ if(typed===null||actionSessionVersion!==adminSessionVersion)return;
  if(typed.trim()!==subscriptionId){status("Subscription confirmation did not match. No changes were made.","error");return}
  const reason=window.prompt("Enter the support reason for this cancellation request:");
- if(reason===null)return;
+ if(reason===null||actionSessionVersion!==adminSessionVersion)return;
  if(reason.trim().length<3){status("A cancellation reason of at least 3 characters is required.","error");return}
- if(!window.confirm("Request Paddle cancellation at the next billing period for "+subscriptionId+"?"))return;
+ if(!window.confirm("Request Paddle cancellation at the next billing period for "+subscriptionId+"?")||actionSessionVersion!==adminSessionVersion)return;
  try{const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");status(d.message||"Paddle accepted cancellation request.","success");if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);await refreshActions(true)}catch(e){status(e.message,"error")}
 }
 async function runCustomerAccountAction(action){
+ const actionSessionVersion=adminSessionVersion;
  if(!selectedCustomerEmail)return;
  const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;
  const typed=window.prompt("For account safety, enter this exact customer email to confirm:\n"+targetEmail);
- if(typed===null)return;
+ if(typed===null||actionSessionVersion!==adminSessionVersion)return;
  if(typed.trim().toLowerCase()!==targetEmail){status("Customer email confirmation did not match. No changes were made.","error");return}
  const reason=window.prompt("Enter the support reason for this account action (required):");
- if(reason===null)return;
+ if(reason===null||actionSessionVersion!==adminSessionVersion)return;
  if(reason.trim().length<3){status("A support reason of at least 3 characters is required.","error");return}
  const labels={suspend:"Suspend all licenses",reactivate:"Reactivate all licenses",revoke_sessions:"Revoke all browser sessions"};
- if(!window.confirm(labels[action]+" for "+targetEmail+"?"))return;
+ if(!window.confirm(labels[action]+" for "+targetEmail+"?")||actionSessionVersion!==adminSessionVersion)return;
  try{
   const r=await guardedFetch("/api/v1/admin/customers/actions",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({action,reason:reason.trim(),confirm_email:targetEmail})});
   const d=await r.json().catch(()=>({}));
