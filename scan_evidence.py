@@ -251,7 +251,8 @@ async def render_scan_result_pdf(
             brand_logo_bytes = await asyncio.to_thread(
                 download_file, branding.logo_storage_key, branding.logo_sha256
             )
-        except HostingerStorageError as exc:
+        except Exception as exc:
+            # A branding asset failure must not make an otherwise valid client report unavailable.
             logger.warning(
                 "Agency PDF branding logo unavailable (job_id=%s, error_type=%s)",
                 job_id,
