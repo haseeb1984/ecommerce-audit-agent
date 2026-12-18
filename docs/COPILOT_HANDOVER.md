@@ -178,7 +178,7 @@ The release roadmap has seven ordered stages. At handover time, repository CI ha
 
 | Stage | Requirement | Handover status |
 |---|---|---|
-| 1 | Repository CI | PR-head CI passed; verify a fresh run on the squash merge commit |
+| 1 | Repository CI | Deferred by project-owner instruction until the complete product implementation is finished; do not trigger tests/CI as an interim milestone |
 | 2 | Supabase + existing Hostinger WordPress MySQL staging schema/data-boundary acceptance | Pending |
 | 3 | Hostinger private report storage runtime/lifecycle acceptance | Pending |
 | 4 | Customer/agency tenant isolation, lifecycle and worker fault acceptance | Pending |
@@ -220,13 +220,13 @@ The release roadmap has seven ordered stages. At handover time, repository CI ha
 - Inspect evidence quality, crawl bounds, unavailable-check semantics, performance data, accessibility limitations, security findings and recommendations.
 - Verify PDF output, screenshot embedding, private report retrieval and report expiry behavior.
 - Full WCAG conformance, active penetration testing, universal field INP/Core Web Vitals, Google indexing, analytics attribution and conversion impact are not established by the current automated checks. Keep claims honest.
-- Leave final PDF layout refinement/audit to the final phase.
+- Source-level PDF refinement now includes workspace identity, plan-gated white-label cover/header/footer/metadata and private-logo embedding. Deployed storage, visual PDF and tenant-authorization acceptance remain pending.
 
 ---
 
-## 7. Immediate frontend implementation backlog
+## 7. Frontend acceptance checklist — deferred until implementation completion
 
-This is the execution order, not a claim that these tasks are already complete.
+These are end-to-end acceptance requirements, not permission to run tests now. Per the project-owner instruction, do not execute tests or browser acceptance until all source implementation requirements are complete and the owner releases that gate.
 
 ### A. Customer portal
 - Walk every customer-facing checklist row and map it to the relevant screen, handler and API contract.
@@ -253,7 +253,7 @@ This is the execution order, not a claim that these tasks are already complete.
 - Test team login and workspace access.
 - Test role-based visibility and workspace/client isolation.
 - Test audit submission, progress, history, evidence and report retrieval.
-- Implement missing team/member/client controls required by the checklist; do not assume the minimal 13-ID source is a complete agency experience.
+- Keep source controls aligned with the full agency requirement matrix; do not treat a minimal route/ID inventory as proof of a complete agency experience. Any remaining source gaps must be implemented before the test gate is released.
 
 ### D. Cross-portal quality
 - Responsive mobile/tablet/desktop layouts.
