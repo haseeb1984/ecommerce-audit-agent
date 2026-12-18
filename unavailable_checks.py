@@ -200,10 +200,13 @@ def append_unavailable_check_outcomes(result: Any, *, browser_audit_completed: b
     added = 0
     browser_checks = {"seo.javascript_rendered_metadata", "crawl.javascript_rendered_dom", "crawl.javascript_internal_pages", "mobile_ux.rendered_viewport_matrix", "mobile_ux.rendered_orientation", "performance.browser_console_errors", "performance.browser_network_failures", "performance.browser_navigation_timing", "performance.browser_lab_vitals", "accessibility.rendered_images_alt", "accessibility.rendered_text_contrast", "accessibility.rendered_controls_name", "accessibility.keyboard_focus_order", "ecommerce.product_page_rendered_signals"}
     for check_id, category, evidence in UNAVAILABLE_CHECKS:
-        if browser_audit_completed and check_id in browser_checks:
-            continue
         if check_id in existing:
             continue
+        if browser_audit_completed and check_id in browser_checks:
+            evidence = (
+                "The browser audit returned without an explicit outcome for this check; "
+                "no pass is inferred. " + evidence
+            )
         result.check_outcomes.append(CheckOutcome(
             check_id=check_id,
             category=category,
