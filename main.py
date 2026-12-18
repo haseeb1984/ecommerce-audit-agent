@@ -990,6 +990,52 @@ async def comprehensive_audit_pdf(
             result.findings.extend(conversion_findings)
             result.pages_checked = list(dict.fromkeys([*result.pages_checked, *conversion_pages]))
             result.limitations.extend(conversion_limitations)
+            campaign_finding_titles = {"Campaign efficiency and live conversion events not measured"}
+            static_conversion_findings = [
+                item for item in conversion_findings
+                if str(getattr(item, "title", "")) not in campaign_finding_titles
+            ]
+            verified_defects = [
+                item for item in static_conversion_findings
+                if str(getattr(item, "status", "")).casefold() == "verified"
+                and str(getattr(item, "severity", "")).casefold() != "info"
+            ]
+            manual_review_signals = [
+                item for item in static_conversion_findings
+                if str(getattr(item, "status", "")).casefold() == "manual_review_required"
+            ]
+            static_outcome = (
+                "not_assessed" if not conversion_pages
+                else "issue" if verified_defects
+                else "warning" if manual_review_signals
+                else "pass"
+            )
+            result.check_outcomes.append(CheckOutcome(
+                check_id="conversion.homepage_static_signals",
+                category="conversion_paid_traffic",
+                page_url=conversion_pages[0] if conversion_pages else target_url,
+                outcome=static_outcome,
+                observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                method="bounded public homepage HTML form, navigation, policy, contact and accessibility-signal inspection",
+                evidence=(
+                    f"Static homepage conversion inspection checked {len(conversion_pages)} page(s), "
+                    f"recorded {len(static_conversion_findings)} source signal(s), "
+                    f"{len(verified_defects)} confirmed source-level defect signal(s), and "
+                    f"{len(manual_review_signals)} manual-review signal(s). "
+                    "This does not measure completed orders, conversion rate, or revenue."
+                ),
+                evidence_ref="conversion.homepage_static_signals",
+            ))
+            result.check_outcomes.append(CheckOutcome(
+                check_id="conversion.campaign_attribution",
+                category="conversion_paid_traffic",
+                page_url=conversion_pages[0] if conversion_pages else target_url,
+                outcome="not_assessed",
+                observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                method="campaign and analytics account data not connected",
+                evidence="Ad spend, clicks, CPC, CPA, ROAS, attributed orders, and live conversion-event delivery were not supplied or queried; no campaign-efficiency or revenue-loss conclusion is inferred.",
+                evidence_ref="conversion.campaign_attribution",
+            ))
         except Exception as conversion_exc:
             module_statuses["conversion_paid_traffic"] = "error"
             result.check_outcomes.append(CheckOutcome(
