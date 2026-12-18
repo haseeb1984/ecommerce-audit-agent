@@ -15,7 +15,7 @@ AI-assisted ecommerce audit SaaS for store owners and agencies. The platform per
 
 ### Browser worker replay protection
 
-The separate Playwright service authenticates API requests with the shared HMAC secret and a five-minute timestamp window. Its default replay cache is process-local and is suitable only for a deliberately single-instance deployment. For multiple replicas or workers, configure a shared Redis-compatible REST endpoint (for example, a managed Redis REST service):
+The main API requires `BROWSER_AUDIT_SERVICE_URL` (the worker's credential-free HTTPS origin) and `BROWSER_AUDIT_SHARED_SECRET`; configure the same shared secret in the separate Playwright service. The worker authenticates API requests with HMAC signatures and a five-minute timestamp window. Its default replay cache is process-local and is suitable only for a deliberately single-instance deployment. For multiple replicas or workers, configure a shared Redis-compatible REST endpoint (for example, a managed Redis REST service):
 
 - `BROWSER_AUDIT_REPLAY_REDIS_URL`: HTTPS origin of the Redis REST endpoint (no path, query, or fragment).
 - `BROWSER_AUDIT_REPLAY_REDIS_TOKEN`: bearer token for that endpoint.
