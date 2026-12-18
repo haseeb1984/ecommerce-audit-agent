@@ -438,6 +438,32 @@ async def inspect_transport_security(client, homepage_html: str, final_url: str)
                 raise last_error or OSError("TLS connection failed.")
             ssl_object = writer.get_extra_info("ssl_object")
             certificate = ssl_object.getpeercert() if ssl_object else {}
+            negotiated_version = ssl_object.version() if ssl_object else None
+            negotiated_cipher = ssl_object.cipher() if ssl_object else None
+            if (
+                isinstance(negotiated_version, str)
+                and isinstance(negotiated_cipher, tuple)
+                and len(negotiated_cipher) >= 3
+                and isinstance(negotiated_cipher[0], str)
+                and isinstance(negotiated_cipher[2], int)
+            ):
+                cipher_name, cipher_bits = negotiated_cipher[0], negotiated_cipher[2]
+                legacy_protocol = negotiated_version not in {"TLSv1.2", "TLSv1.3"}
+                weak_cipher = cipher_bits < 128
+                findings.append(_finding(
+                    "security_transport",
+                    "Negotiated TLS protocol and cipher need review" if legacy_protocol or weak_cipher else "Negotiated TLS protocol and cipher observed",
+                    "verified",
+                    "high" if legacy_protocol or weak_cipher else "info",
+                    f"The sampled HTTPS connection negotiated {negotiated_version} with {cipher_name} ({cipher_bits}-bit). This describes one connection only; the server's full supported protocol and cipher list was not enumerated.",
+                    "The negotiated protocol and cipher describe the connection used by this audit. A single successful negotiation does not establish the server's complete TLS configuration or the security of the application.",
+                    "Prefer TLS 1.2 or TLS 1.3 with modern, adequately strong cipher suites. Review the complete server configuration with a dedicated TLS scanner before changing protocol or cipher settings.",
+                    ["Inspect the server's complete supported TLS protocol and cipher list with a reputable TLS configuration scanner.", "Confirm representative browsers can connect after any configuration change."],
+                    final_url,
+                ))
+                limitations.append("TLS protocol and cipher evidence represents one negotiated connection; other server-supported protocols and cipher suites were not enumerated.")
+            else:
+                limitations.append("The negotiated TLS protocol or cipher details were unavailable for this connection; no configuration pass is inferred.")
             not_after = certificate.get("notAfter")
             if not_after:
                 expiry = dt.datetime.fromtimestamp(ssl.cert_time_to_seconds(not_after), tz=dt.timezone.utc)
