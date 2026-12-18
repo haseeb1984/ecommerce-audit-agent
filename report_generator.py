@@ -1730,6 +1730,9 @@ def render_audit_pdf(
             "negotiated tls protocol and cipher observed": "security.transport_tls_and_mixed_content",
             "tls certificate validity and expiry": "security.transport_tls_and_mixed_content",
             "tls certificate validation failed": "security.transport_tls_and_mixed_content",
+            "tls certificate and configuration not assessed": "security.transport_tls_and_mixed_content",
+            "tls certificate expiry not assessed": "security.transport_tls_and_mixed_content",
+            "negotiated tls protocol and cipher not assessed": "security.transport_tls_and_mixed_content",
             "http redirects to https": "security.transport_tls_and_mixed_content",
             "http does not redirect to https": "security.transport_tls_and_mixed_content",
         }
