@@ -479,7 +479,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "sitemap.discovered_url_status",
-        "sitemap_xml",
+        "indexing",
         "Discovered sitemap URL response statuses were not checked because no eligible sitemap URL set was available.",
     ),
     (
