@@ -59,7 +59,7 @@ class _VisibleProductSignals(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs) -> None:
         attrs_map = {key.lower(): (value or "") for key, value in attrs}
-        style = attrs_map.get("style", "").replace(" ", "").lower()
+        style = re.sub(r"\s+", "", attrs_map.get("style", "").lower())
         parent_hidden = self._hidden_stack[-1] if self._hidden_stack else False
         classes = set(re.split(r"[^a-z0-9]+", (attrs_map.get("class", "") + " " + attrs_map.get("id", "")).lower()))
         visually_hidden_classes = {"hidden", "d-none", "is-hidden", "visually-hidden", "sr-only", "screen-reader-only"}
