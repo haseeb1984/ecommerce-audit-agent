@@ -329,9 +329,10 @@ def _consolidate_findings(
                 "technical_seo": {"technical_seo", "on_page_seo"},
                 "crawlability": {"crawl", "crawlability"},
                 "crawl": {"crawl", "crawlability"},
-                "ecommerce": {"ecommerce", "ecommerce_category"},
+                "ecommerce": {"ecommerce", "ecommerce_category", "ecommerce_catalog"},
                 "trust": {"trust", "trust_inspector"},
-                "security_baseline": {"security", "security_baseline"},
+                "security": {"security", "security_baseline", "security_headers", "security_cookies", "security_transport", "security_exposure", "security_api_documentation", "security_dependency"},
+                "security_baseline": {"security", "security_baseline", "security_headers", "security_cookies", "security_transport", "security_exposure", "security_api_documentation", "security_dependency"},
                 "content_quality": {"content_quality", "duplicate_content"},
             }
             accepted_categories = category_aliases.get(finding.category, {finding.category})
