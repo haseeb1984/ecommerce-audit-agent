@@ -190,6 +190,11 @@ def _configuration_status() -> tuple[list[str], list[str]]:
             ready = len(os.getenv("ADMIN_API_KEY", "").encode("utf-8")) >= 32
             if not ready:
                 details.append("ADMIN_API_KEY must contain at least 32 bytes of secret material")
+        elif group == "customer_account_auth":
+            account_secret_ready = len(os.getenv("ACCOUNT_AUTH_SECRET", "").encode("utf-8")) >= 32
+            ready = account_secret_ready
+            if not account_secret_ready:
+                details.append("ACCOUNT_AUTH_SECRET must contain at least 32 bytes")
         elif group == "paddle_billing":
             paddle_api_ready = bool(os.getenv("PADDLE_API_KEY", "").strip())
             paddle_client_ready = bool(os.getenv("PADDLE_CLIENT_TOKEN", "").strip())
