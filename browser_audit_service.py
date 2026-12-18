@@ -510,6 +510,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
     failed_requests: set[str] = set()
     request_count = 0
     browser_blocked_requests = 0
+    blocked_form_submissions = 0
     navigation_error = None
     viewport_overflow: list[int] = []
     rendered_dom = None
@@ -544,6 +545,20 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                     )
 
                 await context.route_web_socket("**/*", block_websocket)
+                await context.add_init_script("""
+                (() => {
+                  const markBlocked = () => {
+                    window.__eaaBlockedFormSubmissions = (window.__eaaBlockedFormSubmissions || 0) + 1;
+                  };
+                  document.addEventListener("submit", event => {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    markBlocked();
+                  }, true);
+                  HTMLFormElement.prototype.submit = markBlocked;
+                  HTMLFormElement.prototype.requestSubmit = markBlocked;
+                })();
+                """)
                 page = await context.new_page()
                 page.set_default_navigation_timeout(20_000)
                 await page.add_init_script(LAB_VITALS_INIT_SCRIPT)
@@ -580,6 +595,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                 try:
                     response = await page.goto(target, wait_until="domcontentloaded", timeout=20_000)
                     await page.wait_for_timeout(1200)
+                    blocked_form_submissions += int(await page.evaluate("window.__eaaBlockedFormSubmissions || 0"))
                     if response is not None and response.status >= 400:
                         navigation_error = f"Main document returned HTTP {response.status}"
                 except Exception as exc:
@@ -959,6 +975,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         try:
                             secondary_response = await page.goto(candidate, wait_until="domcontentloaded", timeout=8_000)
                             await page.wait_for_timeout(400)
+                            blocked_form_submissions += int(await page.evaluate("window.__eaaBlockedFormSubmissions || 0"))
                             if secondary_response is not None and secondary_response.status >= 400:
                                 internal_crawl_summary["navigation_failures"] += 1
                                 continue
@@ -1105,6 +1122,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
             "internal_crawl": internal_crawl_summary,
             "browser_requests": min(request_count, MAX_BROWSER_REQUESTS),
             "blocked_requests": browser_blocked_requests,
+            "blocked_form_submissions": blocked_form_submissions,
             "navigation_error": navigation_error,
             "screenshots": {
                 "capture_attempts": screenshot_capture_attempts,
