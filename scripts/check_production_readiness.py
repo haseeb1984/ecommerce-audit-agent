@@ -282,12 +282,18 @@ async def main() -> int:
         print("FAIL database_url: DATABASE_URL is not configured.")
         return 2
 
-    from sqlalchemy import text
+    from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint, text
     from database import AsyncSessionLocal, Base
     # Register every mapped table before deriving the schema contract.
     import models  # noqa: F401
 
     required_tables, required_columns, required_indexes = _postgres_schema_contract(Base)
+    required_indexes |= {
+        constraint.name
+        for table in Base.metadata.tables.values()
+        for constraint in table.constraints
+        if isinstance(constraint, (PrimaryKeyConstraint, UniqueConstraint)) and constraint.name
+    }
     required_postgres_foreign_keys = _mapped_foreign_key_contract(Base)
 
     missing: list[str] = []
