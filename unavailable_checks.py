@@ -198,6 +198,126 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "The advisory lookup is limited to explicitly versioned frontend CDN script URLs in the initial HTML. Server-side packages, package manifests/lockfiles, bundled or self-hosted assets, CSS imports, and runtime-loaded dependencies are not inventoried; a full software-composition analysis remains necessary.",
     ),
     (
+        "security.sensitive_get_forms",
+        "security_baseline",
+        "Sensitive GET-form source inspection was not performed because no eligible static HTML page was fetched.",
+    ),
+    (
+        "indexability.canonical",
+        "indexability",
+        "Canonical declaration and conflict checks were not performed because no eligible static HTML page was fetched.",
+    ),
+    (
+        "document.basics_metadata_landmarks",
+        "technical_seo",
+        "Document metadata, language, encoding and semantic-landmark checks were not performed because no eligible static HTML page was fetched.",
+    ),
+    (
+        "international_seo.hreflang",
+        "international_seo",
+        "Page-level hreflang declarations were not inspected because no eligible static HTML page was fetched.",
+    ),
+    (
+        "technical_seo.meta_refresh",
+        "technical_seo",
+        "Meta-refresh redirect declarations were not inspected because no eligible static HTML page was fetched.",
+    ),
+    (
+        "mobile_ux.viewport_declaration",
+        "mobile_ux",
+        "The mobile viewport declaration was not inspected because no eligible static HTML page was fetched.",
+    ),
+    (
+        "performance.static_resource_signals",
+        "performance",
+        "Static resource-loading and render-blocking patterns were not inspected because no eligible static HTML page was fetched.",
+    ),
+    (
+        "accessibility.static_html_signals",
+        "accessibility",
+        "Static HTML accessibility signals were not inspected because no eligible HTML page was fetched.",
+    ),
+    (
+        "aria.accessible_names_and_relationships",
+        "aria",
+        "Static accessible-name, label-reference, ID-uniqueness and ARIA relationship checks were not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "trust.visible_signal_inventory",
+        "trust",
+        "Visible trust-signal inventory was not performed because no eligible static HTML page was fetched.",
+    ),
+    (
+        "pixel_analytics.source_tag_and_consent_signals",
+        "pixel_analytics",
+        "Analytics/pixel tag and consent-interface source signals were not inspected because no eligible static HTML page was fetched.",
+    ),
+    (
+        "content_quality.duplicate_metadata",
+        "content_quality",
+        "Cross-page duplicate title/meta-description comparison was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "ecommerce_catalog.parameterized_internal_urls",
+        "ecommerce_catalog",
+        "Parameterized internal catalog URL patterns were not inspected because no eligible static HTML page was fetched.",
+    ),
+    (
+        "broken_internal_links.sampled_internal_urls",
+        "broken_internal_links",
+        "Bounded same-origin internal-link response sampling was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "security.headers_and_forms",
+        "security_baseline",
+        "Per-page HTTP security-header and sensitive GET-form source review was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "mobile_ux.viewport",
+        "mobile_ux",
+        "Per-page mobile viewport source review was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "performance.static_signals",
+        "performance",
+        "Per-page static performance signal review was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "accessibility.static_signals",
+        "accessibility",
+        "Per-page static accessibility signal review was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "aria_alt_text.images",
+        "aria_alt_text",
+        "Per-page image alternative-text source review was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "trust.signals",
+        "trust",
+        "Per-page visible trust-signal review was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "pixel_analytics.consent_signals",
+        "pixel_analytics",
+        "Per-page tracking and consent source-signal review was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "on_page_seo.metadata",
+        "technical_seo",
+        "Per-page title and meta-description review was not performed because no eligible HTML page was fetched.",
+    ),
+    (
+        "structured_data.product",
+        "structured_data",
+        "Product structured-data source review was not performed because no eligible product page was fetched.",
+    ),
+    (
+        "ecommerce_catalog.navigation",
+        "ecommerce_catalog",
+        "Product/category navigation source review was not performed because no eligible catalog page was fetched.",
+    ),
+    (
         "security_headers.standard_headers",
         "security_headers",
         "Baseline browser-security response headers were not inspected because no eligible static HTML response was available.",
