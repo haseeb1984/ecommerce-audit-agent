@@ -3175,7 +3175,7 @@ async def run_bounded_site_crawl(
                     evidence=f"{external_sensitive_path_skipped} external URL occurrence(s) were deliberately not requested because their path segments resemble sensitive authentication or transaction routes.",
                     evidence_ref="broken_external_links.sampled_urls",
                 ))
-        if not external_link_candidates and outcome_records is not None:
+        if not external_link_candidates and not external_sensitive_path_skipped and outcome_records is not None:
             outcome_records.append(CheckOutcome(
                 check_id="broken_external_links.sampled_urls",
                 category="broken_external_links",
