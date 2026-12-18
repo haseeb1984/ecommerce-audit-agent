@@ -24,7 +24,7 @@ Package catalogue pricing and Paddle price IDs remain operator-managed; this doc
 - Branding applied to customer-facing SaaS surfaces and eligible customer deliverables.
 - Branding settings are isolated to the owning customer/workspace.
 - Branding entitlement must be enforced by backend APIs, not only hidden in the UI.
-- PDF/report branding polish remains part of the final reporting phase, after core SaaS implementation.
+- PDF/report branding is implemented in the source for eligible customer and agency deliverables: cover, running header/footer, document metadata, brand color, and privately uploaded logo. Agency reports also identify the client workspace. External logo URLs are not fetched into PDFs; deployed rendering/storage acceptance remains pending.
 
 ## Agency scope (Business only)
 
