@@ -506,7 +506,7 @@ class PremiumCoverHero(Flowable):
         self.pages = pages
         self.findings = findings
         self.priority = priority
-        self.brand_name = re.sub(r"[\\x00-\\x1f\\x7f]+", " ", brand_name or "").strip()[:100]
+        self.brand_name = re.sub(r"[\x00-\x1f\x7f]+", " ", brand_name or "").strip()[:100]
         self.brand_color = brand_color if isinstance(brand_color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", brand_color) else "#49D3C4"
         self.brand_logo_bytes = brand_logo_bytes if isinstance(brand_logo_bytes, bytes) and len(brand_logo_bytes) <= 5 * 1024 * 1024 else None
         self.client_name = re.sub(r"[\x00-\x1f\x7f]+", " ", client_name or "").strip()[:80]
