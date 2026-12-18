@@ -108,6 +108,12 @@ def _valid_public_app_url(value: str) -> bool:
             and parsed.hostname
             and not parsed.username
             and not parsed.password
+            and not parsed.query
+            and not parsed.fragment
+            and (parsed.port is None or 1 <= parsed.port <= 65535)
+            and not parsed.netloc.endswith(":")
+            and not any(character.isspace() for character in candidate)
+            and "\\" not in candidate
         )
     except ValueError:
         return False
