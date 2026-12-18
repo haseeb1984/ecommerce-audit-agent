@@ -18,13 +18,13 @@
 - Page titles, meta descriptions, headings, canonical/redirect/HTTP response and link diagnostics where covered by the checker.
 - Robots.txt and XML sitemap discovery/inspection.
 - LLMs.txt availability/basic-format inspection.
-- Structured-data and ecommerce product/catalog signals.
+- Structured-data and ecommerce product/catalog signals, including visible-vs-JSON-LD price/currency/availability consistency and AggregateOffer range consistency.
 - Hreflang/international SEO declarations.
 - Image/alt and accessibility/ARIA signals.
 - Selected WCAG-oriented automated checks and manual-review flags.
 - Mobile viewport/responsive signals where measurable.
 - Performance diagnostics including PageSpeed/Lighthouse-derived metrics where configured.
-- SSL/TLS, HTTPS and mixed-content observations.
+- SSL/TLS, negotiated protocol/cipher, HTTPS redirect and mixed-content observations; missing HSTS on HTTPS storefronts is included in baseline hardening review.
 - Security-header, cookie-attribute, exposed-path and public-configuration signal checks.
 - Analytics/pixel tag detection and visible consent-interface signals.
 - Conversion/checkout and trust-signal observations limited to publicly observable evidence.
@@ -63,9 +63,9 @@
 - Agency team authentication by verification code.
 - Team invitations, membership roles, workspace access and session controls.
 - Agency client workspaces and client inventory.
-- Agency usage and audit-result views.
+- Agency usage and audit-result views, including owner/team-scoped private client PDF downloads with workspace identity and entitled white-label branding.
 - Agency website connection token, WordPress registration/status/disconnect paths.
-- Agency branding settings and customer-facing branding entitlement for eligible plans.
+- Agency branding settings and customer-facing branding entitlement for eligible plans; authenticated agency team sessions can retrieve the private logo without exposing storage keys.
 - Agency team activity and access controls.
 - Multiple-client management is package-gated by the Business plan contract.
 
@@ -117,7 +117,8 @@
 - The PHP bridge validates upload type/signature, rejects partial disk writes and removes incomplete temporary uploads. Private folders and configuration files have direct-access denial rules.
 - Report retention is configurable (default seven days); report history/summary metadata remains after PDF expiry. Customer logos have an independent lifecycle.
 - Cleanup uses persisted retry state and bounded claims; failed report/logo cleanup attempts are rotated fairly rather than repeatedly starving older objects.
-- Bulk-scan screenshots use private Hostinger objects with durable license/job/result ownership, exact finding/page association, checksum validation, report-retention expiry and retryable cleanup. Customer and agency retrieval is authenticated and workspace-scoped where applicable; private scan PDFs are rendered on demand without creating duplicate saved reports. Source tests pass; the new Hostinger schema migration and deployed storage/browser acceptance remain unverified.
+- Bulk-scan screenshots use private Hostinger objects with durable license/job/result ownership, exact finding/page association, checksum validation, report-retention expiry and retryable cleanup.
+- Agency PDF cover and document metadata identify the client workspace; owner branding is loaded from private storage only when the current plan grants white-label branding, and a missing logo does not block report generation. Customer and agency retrieval is authenticated and workspace-scoped where applicable; private scan PDFs are rendered on demand without creating duplicate saved reports. Source tests pass; the new Hostinger schema migration and deployed storage/browser acceptance remain unverified.
 - The legacy PDF migration CLI is dry-run by default, requires explicit `--apply`, honors owner-managed Hostinger retention settings, and verifies uploaded bytes/digests before source binary cleanup. This is code/test coverage, not evidence that the migration has been run against production data.
 
 ## Admin customer and billing lifecycle (source-verified)
