@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 # portable metadata. All mapped columns and ordinary indexes are derived from
 # the live ORM metadata to prevent this check drifting from application models.
 EXTRA_REQUIRED_INDEXES = {
-    "uq_saas_plan_packages_paddle_price_id",
+    ("saas_plan_packages", "uq_saas_plan_packages_paddle_price_id"),
 }
 
 EXTRA_REQUIRED_TABLES = {
@@ -30,11 +30,22 @@ def _postgres_schema_contract(base):
         table_name: {column.name for column in base.metadata.tables[table_name].columns}
         for table_name in base.metadata.tables
     }
+    from sqlalchemy import PrimaryKeyConstraint, UniqueConstraint
+
     required_indexes = {
-        index.name
+        (table.name, index.name)
         for table in base.metadata.tables.values()
         for index in table.indexes
         if index.name
+    } | {
+        (table.name, constraint.name)
+        for table in base.metadata.tables.values()
+        for constraint in table.constraints
+        if isinstance(constraint, (PrimaryKeyConstraint, UniqueConstraint)) and constraint.name
+    } | {
+        (table.name, f"{table.name}_pkey")
+        for table in base.metadata.tables.values()
+        if table.primary_key.columns and not table.primary_key.name
     } | EXTRA_REQUIRED_INDEXES
     return required_tables, required_columns, required_indexes
 
@@ -288,12 +299,6 @@ async def main() -> int:
     import models  # noqa: F401
 
     required_tables, required_columns, required_indexes = _postgres_schema_contract(Base)
-    required_indexes |= {
-        constraint.name
-        for table in Base.metadata.tables.values()
-        for constraint in table.constraints
-        if isinstance(constraint, (PrimaryKeyConstraint, UniqueConstraint)) and constraint.name
-    }
     required_postgres_foreign_keys = _mapped_foreign_key_contract(Base)
 
     missing: list[str] = []
@@ -306,7 +311,7 @@ async def main() -> int:
             WHERE table_schema = current_schema()
         """))).all()
         index_rows = (await db.execute(text("""
-            SELECT indexname
+            SELECT tablename, indexname
             FROM pg_indexes
             WHERE schemaname = current_schema()
         """))).all()
@@ -344,7 +349,7 @@ async def main() -> int:
         for column in sorted(required_columns.get(table, set()) - observed[table]):
             missing.append(f"column:{table}.{column}")
 
-    observed_indexes = {row[0] for row in index_rows}
+    observed_indexes = {(table_name, index_name) for table_name, index_name in index_rows}
     missing_indexes = sorted(required_indexes - observed_indexes)
     postgres_foreign_key_groups = {}
     for table_name, constraint_name, column_name, referenced_table, referenced_column, ordinal in postgres_foreign_key_rows:
@@ -372,8 +377,8 @@ async def main() -> int:
     print("postgres_schema_readiness: " + ("PASS" if postgres_schema_ready else "FAIL"))
     for item in missing:
         print(f"postgres_missing_schema_item: {item}")
-    for index_name in missing_indexes:
-        print(f"postgres_missing_schema_index: {index_name}")
+    for table_name, index_name in missing_indexes:
+        print(f"postgres_missing_schema_index: {table_name}.{index_name}")
     for table_name, columns, referenced_table, referenced_columns in postgres_missing_foreign_keys:
         print(
             "postgres_missing_foreign_key: "
@@ -402,15 +407,19 @@ async def main() -> int:
                 for table_name, table in HostingerBase.metadata.tables.items()
             }
             hostinger_required_indexes = {
-                index.name
+                (table.name, index.name)
                 for table in HostingerBase.metadata.tables.values()
                 for index in table.indexes
                 if index.name
             } | {
-                constraint.name
+                (table.name, constraint.name)
                 for table in HostingerBase.metadata.tables.values()
                 for constraint in table.constraints
                 if isinstance(constraint, UniqueConstraint) and constraint.name
+            } | {
+                (table.name, "PRIMARY")
+                for table in HostingerBase.metadata.tables.values()
+                if table.primary_key.columns
             }
             async with hostinger_engine.connect() as operational_db:
                 hostinger_rows = (await operational_db.execute(text("""
@@ -419,7 +428,7 @@ async def main() -> int:
                     WHERE table_schema = DATABASE()
                 """))).all()
                 hostinger_index_rows = (await operational_db.execute(text("""
-                    SELECT DISTINCT index_name
+                    SELECT DISTINCT table_name, index_name
                     FROM information_schema.statistics
                     WHERE table_schema = DATABASE()
                 """))).all()
@@ -440,7 +449,7 @@ async def main() -> int:
                     continue
                 for column in sorted(hostinger_required_columns[table_name] - hostinger_observed[table_name]):
                     hostinger_missing.append(f"column:{table_name}.{column}")
-            hostinger_observed_indexes = {row[0] for row in hostinger_index_rows}
+            hostinger_observed_indexes = {(table_name, index_name) for table_name, index_name in hostinger_index_rows}
             hostinger_missing_indexes = sorted(hostinger_required_indexes - hostinger_observed_indexes)
             foreign_key_groups = {}
             for table_name, constraint_name, column_name, referenced_table, referenced_column, ordinal in hostinger_foreign_key_rows:
@@ -467,8 +476,8 @@ async def main() -> int:
             print("hostinger_schema_readiness: " + ("PASS" if not hostinger_missing and not hostinger_missing_indexes and not hostinger_missing_foreign_keys else "FAIL"))
             for item in hostinger_missing:
                 print(f"hostinger_missing_schema_item: {item}")
-            for index_name in hostinger_missing_indexes:
-                print(f"hostinger_missing_schema_index: {index_name}")
+            for table_name, index_name in hostinger_missing_indexes:
+                print(f"hostinger_missing_schema_index: {table_name}.{index_name}")
             for table_name, columns, referenced_table, referenced_columns in hostinger_missing_foreign_keys:
                 print(
                     "hostinger_missing_foreign_key: "
