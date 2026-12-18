@@ -1192,17 +1192,15 @@ def _record_static_check_outcome(
     if outcome_records is None:
         return
     statuses = {str(item.status or "").casefold() for item in findings}
-    if any(status in {"not_tested", "not tested", "insufficient_data"} for status in statuses):
-        outcome = "not_assessed"
-    elif any(
+    if any(
         str(item.status or "").casefold() == "verified"
         and str(item.severity or "").casefold() != "info"
         for item in findings
     ):
-        # "Verified" means the signal was observed, not necessarily that it is a defect.
-        # Informational detections (for example, valid structured data) must not inflate
-        # issue counts merely because their presence was confirmed.
+        # A confirmed issue remains visible even if a separate subcheck was not assessed.
         outcome = "issue"
+    elif any(status in {"not_tested", "not tested", "insufficient_data"} for status in statuses):
+        outcome = "not_assessed"
     elif findings and all(
         str(item.status or "").casefold() == "verified"
         and str(item.severity or "").casefold() == "info"
