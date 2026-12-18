@@ -133,7 +133,10 @@ def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditF
 
     try:
         page = urlsplit(page_url)
-        page_port = page.port or (443 if page.scheme.lower() == "https" else 80)
+        page_explicit_port = page.port
+        if page_explicit_port is not None and not 1 <= page_explicit_port <= 65535:
+            raise ValueError("Invalid audited page port")
+        page_port = page_explicit_port if page_explicit_port is not None else (443 if page.scheme.lower() == "https" else 80)
         page_origin = (page.scheme.lower(), (page.hostname or "").lower().rstrip("."), page_port)
     except ValueError:
         return [], "not_assessed", "The audited page origin was invalid; external resource integrity could not be assessed."
@@ -146,7 +149,10 @@ def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditF
                 continue
             if parts.username is not None or parts.password is not None:
                 continue
-            port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+            explicit_port = parts.port
+            if explicit_port is not None and not 1 <= explicit_port <= 65535:
+                continue
+            port = explicit_port if explicit_port is not None else (443 if parts.scheme.lower() == "https" else 80)
             origin = (parts.scheme.lower(), parts.hostname.lower().rstrip("."), port)
         except (ValueError, UnicodeError):
             continue
