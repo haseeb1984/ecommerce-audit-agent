@@ -9105,7 +9105,7 @@ async def admin_operations(
             "browser_audit_service_configured": browser_audit_configured(),
             "hostinger_storage_configured": storage_configured(),
             "hostinger_storage_configuration_valid": storage_configuration_valid(),
-            "cron_secret_configured": bool(os.getenv("CRON_SECRET", "").strip()),
+            "cron_secret_configured": len(os.getenv("CRON_SECRET", "").encode("utf-8")) >= 32,
             "public_app_url_configured": bool(os.getenv("PUBLIC_APP_URL", "").strip()),
             "contact_form_configured": bool(
                 os.getenv("EAA_CONTACT_FORM_SECRET", "").strip()
@@ -9489,9 +9489,12 @@ async def cleanup_expired_report_pdfs(
 ):
     """Daily scheduler endpoint; removes expired PDF objects but preserves report metadata."""
     cron_secret = os.getenv("CRON_SECRET", "")
+    if len(cron_secret.encode("utf-8")) < 32:
+        logger.error("Scheduled cleanup is unavailable because CRON_SECRET is missing or too short.")
+        raise HTTPException(status_code=503, detail="Scheduled cleanup is not configured.")
     authorization = request.headers.get("authorization", "")
-    expected_authorization = f"Bearer {cron_secret}" if cron_secret else ""
-    if not cron_secret or not hmac.compare_digest(authorization, expected_authorization):
+    expected_authorization = f"Bearer {cron_secret}"
+    if not hmac.compare_digest(authorization, expected_authorization):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
     retention_days = await _get_report_retention_days(operational_db)
