@@ -31,6 +31,14 @@ REQUEST_TIMEOUT_SECONDS = 10.0
 USER_AGENT = "EcommerceAuditBot/1.0 (+https://junctiontools.com)"
 
 
+def _normalize_charset_label(value: str) -> str:
+    """Resolve common charset aliases before comparing HTTP and HTML declarations."""
+    try:
+        return codecs.lookup(value.strip()).name
+    except LookupError:
+        return value.strip().lower().replace("_", "-")
+
+
 class AuditFinding(BaseModel):
     finding_id: str = ""
     category: str
@@ -652,14 +660,8 @@ def record_homepage_outcomes(
     declared_charsets = [value.strip() for value in parser.charset_declarations if value.strip()]
     has_charset = bool(response_charset or declared_charsets)
 
-    def normalize_charset(value: str) -> str:
-        try:
-            return codecs.lookup(value.strip()).name
-        except LookupError:
-            return value.strip().lower().replace("_", "-")
-
-    normalized_response_charset = normalize_charset(response_charset) if response_charset else ""
-    normalized_declared_charsets = [normalize_charset(value) for value in declared_charsets]
+    normalized_response_charset = _normalize_charset_label(response_charset) if response_charset else ""
+    normalized_declared_charsets = [_normalize_charset_label(value) for value in declared_charsets]
     charset_mismatch = bool(
         normalized_response_charset
         and normalized_declared_charsets
@@ -1160,7 +1162,9 @@ def inspect_homepage(html: str, final_url: str, headers: dict[str, str]) -> list
             if match:
                 response_charset = match.group(1).strip().lower()
             break
-    declared_charsets = {value.strip().lower() for value in parser.charset_declarations if value.strip()}
+    declared_charsets = {value.strip() for value in parser.charset_declarations if value.strip()}
+    normalized_declared_charsets = {_normalize_charset_label(value) for value in declared_charsets}
+    normalized_response_charset = _normalize_charset_label(response_charset) if response_charset else ""
     if not response_charset and not declared_charsets:
         findings.append(_finding(
             "technical_seo", "Character encoding is not explicitly declared", "verified", "low",
@@ -1170,7 +1174,7 @@ def inspect_homepage(html: str, final_url: str, headers: dict[str, str]) -> list
             ["Inspect the response Content-Type header.", "Inspect the document head for a meta charset declaration.", "Check international characters in a browser after updating."],
             final_url,
         ))
-    elif response_charset and declared_charsets and response_charset not in declared_charsets:
+    elif response_charset and normalized_declared_charsets and normalized_response_charset not in normalized_declared_charsets:
         findings.append(_finding(
             "technical_seo", "HTTP and HTML character encoding declarations differ", "manual_review_required", "medium",
             f"HTTP charset={response_charset}; HTML meta charset value(s)={', '.join(sorted(declared_charsets))}. URL: {final_url}",
