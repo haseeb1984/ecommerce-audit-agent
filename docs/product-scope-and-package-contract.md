@@ -84,7 +84,7 @@ Implementation status:
 - Agency team invitations, OTP authentication, revocable sessions, and workspace-scoped role grants are implemented.
 - Client-specific audit submission, history, structured findings/evidence, and shared Business quota/concurrency accounting are implemented for owners and authorized team members.
 - Admin agency suspension/reactivation and team-session revocation are implemented.
-- Agency-specific PDF export is implemented for authorized owner and team download paths. PDFs include the assigned client workspace identity and, when the owner's current plan includes white-label branding, the saved agency brand/logo. Runtime acceptance remains pending.
+- Agency-specific PDF export is implemented for authorized owner and team download paths. PDFs include the assigned client workspace identity and, when the owner's current plan includes white-label branding, the saved agency brand name/color and privately uploaded logo. External logo URLs are not fetched by the PDF renderer. Runtime acceptance remains pending.
 - Production migrations have not been applied; live integration and release verification remain pending.
 
 The Hostinger migration is a repository artifact only. It has not been run against production. Apply it only through the approved deployment/migration process after review and backup.
@@ -109,7 +109,7 @@ Completed in the current implementation:
 - Team members can read batch history and saved findings/evidence only for explicitly assigned workspaces.
 
 Remaining release work:
-- Agency PDF downloads now use the scoped saved result, include the client workspace name, and apply owner branding only when the current Business plan entitles white-label branding. Private logo retrieval failure does not block an otherwise valid PDF. Deployed storage/PDF acceptance remains pending.
+- Agency PDF downloads now use the scoped saved result, include the client workspace name, and apply owner brand name/color plus a privately uploaded logo only when the current Business plan entitles white-label branding. External logo URLs are not fetched by the PDF renderer, and private logo retrieval failure does not block an otherwise valid PDF. Deployed storage/PDF acceptance remains pending.
 - Run the complete CI suite on the final consolidated commit and verify migration/API/browser/email behavior in an isolated staging environment.
 - Production migrations and deployment remain operator-controlled and have not been performed.
 
@@ -137,14 +137,14 @@ Remaining release work:
 - The agency owner can inspect the connected client website and revoke it from the customer portal. Revocation invalidates the site credential; the client can be reconnected using a newly generated token.
 - Agency website rows default to `pending`; a site becomes `active` only after a valid, unexpired owner-issued token is presented by the WordPress plugin.
 - This is an owner-authorized plugin connection, not a DNS challenge. The agency owner should issue the token only to the intended client site administrator.
-- Agency WordPress plugin can queue client page audits using its separate site credential. The agency portal exposes structured findings/evidence and a workspace-scoped PDF download; the PDF identifies the client workspace and applies the agency owner's entitled white-label identity. The standard single-license WordPress PDF flow is unchanged.
+- Agency WordPress plugin can queue client page audits using its separate site credential. The agency portal exposes structured findings/evidence and a workspace-scoped PDF download; the PDF identifies the client workspace and applies the agency owner's entitled brand name/color and private uploaded logo. The standard single-license WordPress PDF flow is unchanged.
 
 
 ### Client-specific audit evidence access
 
 - Business agency owners can retrieve saved structured audit results for one client workspace, including score, findings, check outcomes, coverage and summary JSON.
 - Accepted agency teammates can retrieve the same structured evidence only for workspaces explicitly granted to their team identity.
-- Both result APIs are workspace-tenant scoped, private/no-store, and paginated (maximum 25 result records per request). Separate owner and team PDF routes re-check license/workspace/grant ownership before rendering from checksum-verified private evidence.
+- Both result APIs are workspace-tenant scoped, private/no-store, and paginated (maximum 25 result records per request). Separate owner and team PDF routes re-check license/workspace/grant ownership before rendering from checksum-verified private evidence; optional white-label content is plan-gated and uses only privately uploaded logos.
 - Agency bulk scan submissions now require an active connected WordPress website for the selected client workspace and reject URLs whose hostname does not match that registered website.
 - Client audit PDF/report export is now available to the agency owner and explicitly granted team members. Reports carry the client workspace name; white-label identity is included only when the current owner plan grants that entitlement.
 
