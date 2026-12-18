@@ -40,7 +40,7 @@ def _postgres_schema_contract(base):
 
 
 
-def _hostinger_foreign_key_contract(base):
+def _mapped_foreign_key_contract(base):
     """Represent operational ORM foreign keys without relying on generated names."""
     required = set()
     for table in base.metadata.tables.values():
@@ -288,8 +288,10 @@ async def main() -> int:
     import models  # noqa: F401
 
     required_tables, required_columns, required_indexes = _postgres_schema_contract(Base)
+    required_postgres_foreign_keys = _mapped_foreign_key_contract(Base)
 
     missing: list[str] = []
+    postgres_missing_foreign_keys: list[tuple] = []
     async with AsyncSessionLocal() as db:
         await db.execute(text("SELECT 1"))
         rows = (await db.execute(text("""
@@ -301,6 +303,28 @@ async def main() -> int:
             SELECT indexname
             FROM pg_indexes
             WHERE schemaname = current_schema()
+        """))).all()
+        postgres_foreign_key_rows = (await db.execute(text("""
+            SELECT source.relname AS table_name, constraint_row.conname AS constraint_name,
+                   source_column.attname AS column_name,
+                   target.relname AS referenced_table_name,
+                   target_column.attname AS referenced_column_name,
+                   key_columns.ordinality
+            FROM pg_constraint AS constraint_row
+            JOIN pg_class AS source ON source.oid = constraint_row.conrelid
+            JOIN pg_namespace AS source_schema ON source_schema.oid = source.relnamespace
+            JOIN pg_class AS target ON target.oid = constraint_row.confrelid
+            CROSS JOIN LATERAL unnest(constraint_row.conkey, constraint_row.confkey)
+                WITH ORDINALITY AS key_columns(source_attnum, target_attnum, ordinality)
+            JOIN pg_attribute AS source_column
+              ON source_column.attrelid = constraint_row.conrelid
+             AND source_column.attnum = key_columns.source_attnum
+            JOIN pg_attribute AS target_column
+              ON target_column.attrelid = constraint_row.confrelid
+             AND target_column.attnum = key_columns.target_attnum
+            WHERE constraint_row.contype = 'f'
+              AND source_schema.nspname = current_schema()
+            ORDER BY source.relname, constraint_row.conname, key_columns.ordinality
         """))).all()
 
     observed: dict[str, set[str]] = {}
@@ -316,13 +340,40 @@ async def main() -> int:
 
     observed_indexes = {row[0] for row in index_rows}
     missing_indexes = sorted(required_indexes - observed_indexes)
+    postgres_foreign_key_groups = {}
+    for table_name, constraint_name, column_name, referenced_table, referenced_column, ordinal in postgres_foreign_key_rows:
+        group = postgres_foreign_key_groups.setdefault(
+            (table_name, constraint_name),
+            {"columns": [], "referenced_table": referenced_table, "referenced_columns": []},
+        )
+        group["columns"].append((ordinal, column_name))
+        group["referenced_columns"].append((ordinal, referenced_column))
+    observed_postgres_foreign_keys = {
+        (
+            table_name,
+            tuple(column for _, column in sorted(group["columns"])),
+            group["referenced_table"],
+            tuple(column for _, column in sorted(group["referenced_columns"])),
+        )
+        for (table_name, _), group in postgres_foreign_key_groups.items()
+    }
+    postgres_missing_foreign_keys = sorted(
+        _missing_foreign_keys(required_postgres_foreign_keys, observed_postgres_foreign_keys)
+    )
 
     print(f"postgres_connectivity: PASS ({len(observed)} tables visible in current schema)")
-    print("postgres_schema_readiness: " + ("PASS" if not missing and not missing_indexes else "FAIL"))
+    postgres_schema_ready = not missing and not missing_indexes and not postgres_missing_foreign_keys
+    print("postgres_schema_readiness: " + ("PASS" if postgres_schema_ready else "FAIL"))
     for item in missing:
         print(f"postgres_missing_schema_item: {item}")
     for index_name in missing_indexes:
         print(f"postgres_missing_schema_index: {index_name}")
+    for table_name, columns, referenced_table, referenced_columns in postgres_missing_foreign_keys:
+        print(
+            "postgres_missing_foreign_key: "
+            f"{table_name}({','.join(columns)}) -> "
+            f"{referenced_table}({','.join(referenced_columns)})"
+        )
 
     # The operational tables share the existing WordPress MySQL database. They
     # are a separate schema owner within that same database; a healthy Supabase
@@ -402,7 +453,7 @@ async def main() -> int:
                 )
                 for (table_name, _), group in foreign_key_groups.items()
             }
-            hostinger_required_foreign_keys = _hostinger_foreign_key_contract(HostingerBase)
+            hostinger_required_foreign_keys = _mapped_foreign_key_contract(HostingerBase)
             hostinger_missing_foreign_keys = sorted(
                 _missing_foreign_keys(hostinger_required_foreign_keys, hostinger_observed_foreign_keys)
             )
@@ -429,7 +480,7 @@ async def main() -> int:
     for detail in details:
         print(f"configuration_detail: {detail}")
 
-    return 1 if missing or missing_indexes or hostinger_missing or hostinger_missing_indexes or hostinger_missing_foreign_keys or failed_configuration else 0
+    return 1 if missing or missing_indexes or postgres_missing_foreign_keys or hostinger_missing or hostinger_missing_indexes or hostinger_missing_foreign_keys or failed_configuration else 0
 
 
 if __name__ == "__main__":
