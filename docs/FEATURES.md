@@ -28,7 +28,7 @@
 - Security-header, cookie-attribute, exposed-path and public-configuration signal checks.
 - Analytics/pixel tag detection and visible consent-interface signals.
 - Conversion/checkout and trust-signal observations limited to publicly observable evidence.
-- Content visible-text volume and exact duplicate-copy comparisons within the bounded fetched sample.
+- Content visible-text volume, exact duplicate-copy fingerprints, and bounded five-word-shingle near-duplicate comparisons within the fetched sample; similarity results remain editorial review signals, not search-engine duplicate-content verdicts.
 - Cross-page duplicate title/meta-description comparisons within the bounded crawl sample.
 - Explicit per-check outcomes: pass, issue, warning, not_assessed or error; missing findings are not silently treated as passes.
 - Evidence, affected URLs, test method, confidence/limitations and remediation guidance in the audit result model.
