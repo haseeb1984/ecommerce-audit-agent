@@ -2230,11 +2230,16 @@ async def run_bounded_site_crawl(
                         "",
                     ))
                     sanitized_external = normalize_target(sanitized_external)
+                    referring_parts = urlsplit(final_url)
+                    safe_referring_page = urlunsplit((
+                        referring_parts.scheme.lower(), referring_parts.netloc,
+                        referring_parts.path or "/", "", ""
+                    ))
                     if sanitized_external not in external_link_candidates:
                         if len(external_link_candidates) >= MAX_EXTERNAL_LINKS:
                             external_link_sample_capped = True
                             continue
-                        external_link_candidates[sanitized_external] = (final_url, query_was_omitted)
+                        external_link_candidates[sanitized_external] = (safe_referring_page, query_was_omitted)
                 except (ValueError, UnicodeError):
                     continue
 
