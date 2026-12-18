@@ -571,6 +571,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                   }, true);
                   HTMLFormElement.prototype.submit = markBlocked;
                   HTMLFormElement.prototype.requestSubmit = markBlocked;
+                  window.open = () => null;
                 })();
                 """)
                 page = await context.new_page()
@@ -601,7 +602,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         return
                     await route.continue_()
     
-                await page.route("**/*", guard)
+                await context.route("**/*", guard)
                 page.on("console", lambda message: console_errors.add(_safe_diagnostic_text(message.text)) if message.type == "error" and len(console_errors) < 30 else None)
                 page.on("pageerror", lambda error: console_errors.add(_safe_diagnostic_text(str(error))) if len(console_errors) < 30 else None)
                 page.on("requestfailed", lambda req: failed_requests.add((_safe_evidence_url(req.url) + " — " + str(req.failure or "failed"))[:300]) if len(failed_requests) < 30 else None)
