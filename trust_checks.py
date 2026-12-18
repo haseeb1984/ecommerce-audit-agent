@@ -20,6 +20,7 @@ ASSET_HINTS = {
     "guarantee": re.compile(r"guarantee|money.?back|refund|warranty|return.?policy|secure.?checkout", re.I),
     "shipping": re.compile(r"shipping|delivery|dispatch|track.?order", re.I),
     "reviews": re.compile(r"review|testimonial|trustpilot|yotpo|judge.?me|rating|stars?", re.I),
+    "support": re.compile(r"contact|support|help|faq|privacy|terms|return|refund|customer.?service", re.I),
     "security": re.compile(r"ssl.?secure|secure|security|norton|mcafee|trust.?seal|verified|protection|badge", re.I),
 }
 class _TrustSignalParser(HTMLParser):
