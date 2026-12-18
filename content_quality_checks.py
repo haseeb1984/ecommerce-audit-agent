@@ -34,9 +34,13 @@ class _VisibleContentParser(HTMLParser):
         tag = tag.lower()
         attributes = {str(key).lower(): str(value or "").lower() for key, value in attrs}
         inline_style = attributes.get("style", "")
+        classes = set(re.split(r"[^a-z0-9]+", attributes.get("class", "")))
+        hidden_classes = {"hidden", "d-none", "is-hidden", "visually-hidden", "sr-only", "screen-reader-only"}
         hidden = (
             "hidden" in attributes
+            or "inert" in attributes
             or attributes.get("aria-hidden") == "true"
+            or bool(classes.intersection(hidden_classes))
             or re.search(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)", inline_style) is not None
         )
         if self._ignored_depth:
@@ -44,7 +48,10 @@ class _VisibleContentParser(HTMLParser):
                 self._ignored_depth += 1
             return
         if tag in self._IGNORED or hidden:
-            self._ignored_depth = 1
+            # Void elements have no closing tag; never leave the parser in an
+            # ignored state after a hidden img/input/meta element.
+            if tag not in self._VOID:
+                self._ignored_depth = 1
             return
         if tag in {"main", "article"}:
             self._main_depth += 1
