@@ -37,7 +37,7 @@ class _TrustSignalParser(HTMLParser):
         values = {key.lower(): value or "" for key, value in attrs}
         tag = tag.lower()
         classes = set(re.split(r"[^a-z0-9]+", values.get("class", "").lower()))
-        style = re.sub(r"\\s+", "", values.get("style", "").lower())
+        style = re.sub(r"\s+", "", values.get("style", "").lower())
         parent_skipped = self._skip_stack[-1] if self._skip_stack else False
         hidden = (
             parent_skipped
