@@ -163,6 +163,8 @@ class _VisibleProductSignals(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
+        if tag in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}:
+            return
         for index in range(len(self._captures) - 1, -1, -1):
             if self._captures[index]["tag"] == tag:
                 record = self._captures.pop(index)
