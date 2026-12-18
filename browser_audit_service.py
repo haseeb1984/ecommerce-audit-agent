@@ -1184,7 +1184,12 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                       return {...state};
                     }""")
                     lab_vitals = _summarize_lab_vitals(raw_lab_vitals)
-                    vitals_core_supported = lab_vitals["lcp_supported"] and lab_vitals["cls_supported"]
+                    vitals_core_supported = (
+                        lab_vitals["lcp_supported"]
+                        and lab_vitals["cls_supported"]
+                        and isinstance(lab_vitals.get("lcp_ms"), (int, float))
+                        and isinstance(lab_vitals.get("cls"), (int, float))
+                    )
                     outcomes.append({
                         "check_id": "performance.browser_lab_vitals",
                         "category": "performance", "page_url": _safe_evidence_url(page.url),
