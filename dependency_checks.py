@@ -7,6 +7,7 @@ on the initial HTML response.
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 import re
 from html.parser import HTMLParser
@@ -163,7 +164,7 @@ def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditF
                 continue
             try:
                 digest = base64.b64decode(match.group(2), validate=True)
-            except (ValueError, base64.binascii.Error):
+            except (ValueError, binascii.Error):
                 continue
             expected_length = {"sha256": 32, "sha384": 48, "sha512": 64}[match.group(1)]
             if len(digest) == expected_length:
