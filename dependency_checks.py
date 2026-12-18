@@ -1,7 +1,8 @@
 """Bounded detection of versioned frontend CDN dependencies and OSV advisories.
 
 This is not a complete software composition analysis: it only sees package versions
-explicitly visible in supported script URL patterns on the initial HTML response.
+explicitly visible in supported script, stylesheet and module-preload URL patterns
+on the initial HTML response.
 """
 from __future__ import annotations
 
@@ -39,16 +40,23 @@ class _ScriptSourceParser(HTMLParser):
         self.sources: list[str] = []
 
     def handle_starttag(self, tag: str, attrs) -> None:
-        if tag.lower() != "script":
-            return
+        tag_name = tag.lower()
         values = {key.lower(): value or "" for key, value in attrs}
-        src = values.get("src", "").strip()
-        if src and len(self.sources) < 200:
-            self.sources.append(src)
+        if tag_name == "script":
+            source = values.get("src", "").strip()
+        elif tag_name == "link":
+            rel_tokens = {token.lower() for token in values.get("rel", "").split()}
+            is_stylesheet = "stylesheet" in rel_tokens
+            is_script_preload = "modulepreload" in rel_tokens and values.get("as", "").lower() == "script"
+            source = values.get("href", "").strip() if is_stylesheet or is_script_preload else ""
+        else:
+            source = ""
+        if source and len(self.sources) < 200:
+            self.sources.append(source)
 
 
 def extract_versioned_dependencies(html: str, page_url: str) -> list[dict[str, str]]:
-    """Recognize a conservative allowlist of common versioned CDN script URL forms."""
+    """Recognize common versioned CDN script, stylesheet and module-preload URL forms."""
     parser = _ScriptSourceParser()
     parser.feed(html)
     found: dict[tuple[str, str], dict[str, str]] = {}
@@ -98,14 +106,14 @@ async def inspect_client_dependency_versions(html: str, page_url: str) -> tuple[
             "Frontend dependency vulnerabilities not assessed",
             "not_tested",
             "info",
-            "No supported, explicitly versioned frontend CDN script URL was detected in the initial HTML.",
+            "No supported, explicitly versioned frontend CDN script, stylesheet or module-preload URL was detected in the initial HTML.",
             "This does not mean the site has no dependencies or vulnerabilities. Bundled/minified assets, self-hosted scripts, dynamic imports, package manifests, and dependencies loaded after interaction are outside this narrow detector.",
             "For meaningful dependency coverage, review the site's package manifest and lockfile with a software composition analysis tool, then verify findings against the deployed asset versions.",
             ["Review package.json and the corresponding lockfile where available.", "Run a dependency scanner such as OSV-Scanner or the package manager's audit command.", "Confirm deployed production assets match the reviewed dependency versions."],
             page_url,
         )
         return [finding], [
-            "Target-site dependency vulnerability coverage is limited to explicitly versioned frontend CDN script URLs in the initial HTML; bundled and self-hosted dependencies are not inventoried."
+            "Target-site dependency vulnerability coverage is limited to explicitly versioned frontend CDN script, stylesheet and module-preload URLs in the initial HTML; bundled and self-hosted dependencies are not inventoried."
         ]
 
     try:
@@ -179,7 +187,7 @@ async def inspect_client_dependency_versions(html: str, page_url: str) -> tuple[
                 "Versioned frontend dependency has matching OSV advisories",
                 "manual_review_required",
                 "medium",
-                f"Detected {dependency['name']} {dependency['version']} in a public script URL; OSV returned {len(ids)} advisory ID(s): {', '.join(ids)}. The asset contents were not downloaded or independently verified.",
+                f"Detected {dependency['name']} {dependency['version']} in a public frontend asset URL; OSV returned {len(ids)} advisory ID(s): {', '.join(ids)}. The asset contents were not downloaded or independently verified.",
                 "The advisory service associates this declared package/version with known vulnerability records. Confirm the served asset really corresponds to that package and version and review each advisory's affected-version range and conditions before treating it as exploitable.",
                 "Upgrade to a supported, patched release after checking compatibility, then retest storefront behavior and rerun the advisory scan. Do not rely on URL version strings alone as proof of the exact served code.",
                 ["Verify the script URL and deployed asset provenance.", "Review each advisory and its affected-version conditions.", "Update the dependency through the site's normal release process and rerun checks."],
@@ -194,7 +202,7 @@ async def inspect_client_dependency_versions(html: str, page_url: str) -> tuple[
             "No matching OSV advisories returned for detected frontend CDN versions",
             "verified",
             "info",
-            f"OSV returned no matching advisory records for {checked_without_match} detected versioned frontend CDN dependency reference(s): "
+            f"OSV returned no matching advisory records for {checked_without_match} detected versioned frontend CDN asset reference(s): "
             + ", ".join(f"{item['name']} {item['version']}" for item in dependencies[:10])
             + ("; additional detected references are omitted." if len(dependencies) > 10 else "."),
             "No matching OSV records were returned for these detected references at check time. This is not proof that the site is free of vulnerabilities or that the inventory is complete.",
@@ -203,6 +211,6 @@ async def inspect_client_dependency_versions(html: str, page_url: str) -> tuple[
             page_url,
         ))
     limitations = [
-        f"Target dependency scan queried OSV for {len(dependencies)} explicitly versioned frontend CDN script reference(s); it does not inventory server-side packages, lockfiles, bundled/self-hosted assets, or runtime-loaded dependencies."
+        f"Target dependency scan queried OSV for {len(dependencies)} explicitly versioned frontend CDN asset reference(s); it does not inventory server-side packages, lockfiles, bundled/self-hosted assets, or runtime-loaded dependencies."
     ]
     return findings, limitations
