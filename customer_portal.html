@@ -265,7 +265,7 @@
   });
   async function api(path, options = {}) {
     const requestSessionVersion = accountSessionVersion;
-    const response = await fetch(path, {...options, headers: {...authHeaders(), ...(options.headers || {})}});
+    const response = await fetch(path, {...options, cache: "no-store", headers: {...authHeaders(), ...(options.headers || {})}});
     const assertCurrentSession = () => {
       if (requestSessionVersion !== accountSessionVersion) {
         throw new Error("Account connection changed while this request was in progress. Reload the current account view.");
