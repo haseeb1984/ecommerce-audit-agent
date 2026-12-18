@@ -39,6 +39,7 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
   let workspaceOffset = 0;
   let workspaceLoadMore = null;
   const screenshotObjectUrls = new Set();
+  let agencyBrandLogoObjectUrl = "";
   function clearScreenshotObjectUrls() {
     for (const objectUrl of screenshotObjectUrls) URL.revokeObjectURL(objectUrl);
     screenshotObjectUrls.clear();
@@ -78,7 +79,11 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
     document.documentElement.style.setProperty("--agency-brand-primary", color);
     $("agencyBrandName").textContent = name;
     const logo = $("agencyBrandLogo");
-    const logoUrl = typeof branding?.logo_url === "string" && /^https:\/\/[^\s]+$/i.test(branding.logo_url) ? branding.logo_url : "";
+    if (!branding?.logo_stored && agencyBrandLogoObjectUrl) {
+      URL.revokeObjectURL(agencyBrandLogoObjectUrl);
+      agencyBrandLogoObjectUrl = "";
+    }
+    const logoUrl = !branding?.logo_stored && typeof branding?.logo_url === "string" && /^https:\/\/[^\s]+$/i.test(branding.logo_url) ? branding.logo_url : "";
     logo.alt = name + " logo";
     logo.onerror = () => { logo.removeAttribute("src"); logo.style.display = "none"; };
     if (logoUrl) { logo.src = logoUrl; logo.style.display = "block"; }
@@ -88,6 +93,8 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
     sessionVersion += 1;
     authAttemptVersion += 1;
     clearScreenshotObjectUrls();
+    if (agencyBrandLogoObjectUrl) URL.revokeObjectURL(agencyBrandLogoObjectUrl);
+    agencyBrandLogoObjectUrl = "";
     token = ""; sessionStorage.removeItem(tokenKey);
     $("loginPanel").classList.remove("hidden"); $("workspacePanel").classList.add("hidden");
     $("verifyForm").classList.add("hidden");
@@ -313,7 +320,8 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
           try {
             const objectUrl=await privateBlob("/api/v1/agency/team/branding/logo",expectedVersion);
             assertCurrentSession(expectedVersion);
-            screenshotObjectUrls.add(objectUrl);
+            if (agencyBrandLogoObjectUrl) URL.revokeObjectURL(agencyBrandLogoObjectUrl);
+            agencyBrandLogoObjectUrl=objectUrl;
             const logo=$("agencyBrandLogo");
             logo.src=objectUrl;
             logo.style.display="block";
