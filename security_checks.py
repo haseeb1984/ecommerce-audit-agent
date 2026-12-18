@@ -538,10 +538,10 @@ async def inspect_transport_security(client, homepage_html: str, final_url: str)
         try:
             status_code, _, _, http_final = await _safe_get(client, http_url)
             final_http_scheme = urlsplit(http_final).scheme.lower()
-            if final_http_scheme == "https" and 200 <= status_code < 400:
+            if final_http_scheme == "https":
                 findings.append(_finding(
                     "security_transport", "HTTP redirects to HTTPS", "verified", "info",
-                    f"The HTTP homepage request ended on HTTPS (final response status: {status_code}).",
+                    f"The HTTP homepage request ended on HTTPS (final response status: {status_code}); the redirect destination's response status does not change the observed scheme transition.",
                     "Redirecting HTTP visits to HTTPS helps prevent visitors from remaining on an unencrypted page. HSTS is a separate browser-side control.",
                     "Keep a permanent HTTP-to-HTTPS redirect at the edge/server and ensure canonical URLs use HTTPS.",
                     ["Visit the http:// version in a clean browser session and confirm it redirects to the HTTPS canonical URL."],
