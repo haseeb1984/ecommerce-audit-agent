@@ -283,7 +283,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Per-page mobile viewport source review was not performed because no eligible HTML page was fetched.",
     ),
     (
-        "performance.static_resource_signals",
+        "performance.static_signals",
         "performance",
         "Per-page static performance signal review was not performed because no eligible HTML page was fetched.",
     ),
