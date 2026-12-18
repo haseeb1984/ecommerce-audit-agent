@@ -113,6 +113,21 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "No backlink or competitor dataset/API result is supplied to this run, so external link metrics and competitor rankings are not assessed.",
     ),
     (
+        "ecommerce.product_variant_interaction",
+        "ecommerce",
+        "Interactive size, color, and other product-variant selections were not changed; selected-variant price, availability, image, SKU, and URL updates require manual or owner-authorized browser review.",
+    ),
+    (
+        "ecommerce.catalog_filter_pagination_interaction",
+        "ecommerce",
+        "Interactive category filters, pagination, and load-more behavior were not exercised; the public scan only inventories bounded source links and parameter patterns.",
+    ),
+    (
+        "mobile_ux.manual_device_review",
+        "mobile_ux",
+        "Manual device review is not performed. Reviewer checklist: representative 320, 360, 375, 390, 414 CSS-pixel, tablet, and desktop widths; portrait and landscape; 200%/400% zoom and reflow; sticky header/footer obstruction; responsive navigation; readable text; visible focus; and touch target operation. Record viewport, browser/device, affected URL, and outcome for each item.",
+    ),
+    (
         "conversion.checkout_authorized_test",
         "conversion_paid_traffic",
         "No owner-authorized checkout test environment is used; this audit does not submit orders, payments, emails, or customer data.",
