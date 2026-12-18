@@ -1195,6 +1195,51 @@
             summary.textContent = "Score: " + (item.result.overall_score ?? "N/A") +
               " · Findings: " + item.result.finding_count + " · Saved: " + (item.result.created_at || "");
             card.append(summary);
+            const reportPath = typeof item.result.report_url === "string" ? item.result.report_url : "";
+            if (/^\/api\/v1\/scan-jobs\/[A-Za-z0-9_-]+\/report\.pdf$/.test(reportPath)) {
+              const download = document.createElement("button");
+              download.type = "button";
+              download.className = "secondary";
+              download.textContent = "Download client PDF";
+              const downloadStatus = document.createElement("p");
+              downloadStatus.className = "muted";
+              downloadStatus.setAttribute("role", "status");
+              downloadStatus.setAttribute("aria-live", "polite");
+              download.addEventListener("click", async () => {
+                const downloadSessionVersion = accountSessionVersion;
+                download.disabled = true;
+                downloadStatus.textContent = "Preparing the private client report…";
+                try {
+                  const pdfResponse = await api(reportPath);
+                  const pdfBlob = await pdfResponse.blob();
+                  if (downloadSessionVersion !== accountSessionVersion) return;
+                  if (!pdfBlob.size || pdfBlob.type !== "application/pdf") {
+                    throw new Error("The server response was not a valid PDF.");
+                  }
+                  const objectUrl = URL.createObjectURL(pdfBlob);
+                  scanEvidenceObjectUrls.add(objectUrl);
+                  const link = document.createElement("a");
+                  link.href = objectUrl;
+                  link.download = "agency-client-audit.pdf";
+                  link.hidden = true;
+                  document.body.append(link);
+                  link.click();
+                  link.remove();
+                  window.setTimeout(() => {
+                    URL.revokeObjectURL(objectUrl);
+                    scanEvidenceObjectUrls.delete(objectUrl);
+                  }, 30000);
+                  downloadStatus.textContent = "Client PDF downloaded.";
+                } catch (error) {
+                  if (downloadSessionVersion === accountSessionVersion) {
+                    downloadStatus.textContent = error.message || "Unable to download the client PDF.";
+                  }
+                } finally {
+                  if (downloadSessionVersion === accountSessionVersion) download.disabled = false;
+                }
+              });
+              card.append(download, downloadStatus);
+            }
             for (const finding of (Array.isArray(item.result.findings) ? item.result.findings : [])) {
               const detail = document.createElement("details");
               const label = document.createElement("summary");
