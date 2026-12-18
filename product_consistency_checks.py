@@ -33,6 +33,9 @@ _AVAILABILITY_MAP = {
     "unavailable": "out_of_stock", "backorder": "backorder",
     "preorder": "preorder", "pre order": "preorder",
     "presale": "preorder", "discontinued": "discontinued",
+    "limitedavailability": "limited_availability", "limited availability": "limited_availability",
+    "onlineonly": "online_only", "online only": "online_only",
+    "instoreonly": "in_store_only", "in store only": "in_store_only",
 }
 
 
