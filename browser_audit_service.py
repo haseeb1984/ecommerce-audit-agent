@@ -789,7 +789,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
                       };
                       const language = (document.documentElement?.getAttribute('lang') || '').trim();
-                      const mainLandmarks = [...document.querySelectorAll('main,[role="main"]')].filter(visible).length;
+                      const mainLandmarks = [...document.querySelectorAll('main,[role="main"]')].filter(el => visible(el) && !el.closest('[aria-hidden="true"]')).length;
                       const idCounts = new Map();
                       for (const el of document.querySelectorAll('[id]')) {
                         const id = el.id;
