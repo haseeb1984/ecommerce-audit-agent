@@ -573,7 +573,7 @@ async def health():
         replay_configuration_valid = False
     replay_mode = "durable_redis" if durable_replay_configured else "process_local"
     return {
-        "status": "ok" if replay_configuration_valid else "degraded",
+        "status": "ok" if replay_configuration_valid and (durable_replay_configured or not _durable_replay_required()) else "degraded",
         "browser": "playwright",
         "viewport_count": len(VIEWPORTS),
         "replay_protection": replay_mode,
