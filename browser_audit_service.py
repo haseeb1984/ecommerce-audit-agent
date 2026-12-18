@@ -25,6 +25,8 @@ from pydantic import BaseModel, Field, HttpUrl
 
 app = FastAPI(title="Ecommerce Audit Browser Worker", docs_url=None, redoc_url=None)
 MAX_REQUEST_BYTES = 16_384
+REQUEST_TIMESTAMP_TOLERANCE_SECONDS = 300
+_REPLAY_TTL_SECONDS = REQUEST_TIMESTAMP_TOLERANCE_SECONDS * 2 + 1
 
 
 class RequestBodyLimitMiddleware:
@@ -175,9 +177,6 @@ LAB_VITALS_INIT_SCRIPT = """(() => {
 VIEWPORTS = ((320, 800), (360, 800), (375, 812), (390, 844), (414, 896), (768, 1024), (1365, 900))
 _BROWSER_SEMAPHORE = asyncio.Semaphore(2)
 _SEEN_REQUESTS: dict[str, int] = {}
-_REPLAY_TTL_SECONDS = 300
-
-
 def _durable_replay_config() -> tuple[str, str] | None:
     endpoint = os.getenv("BROWSER_AUDIT_REPLAY_REDIS_URL", "").strip()
     token = os.getenv("BROWSER_AUDIT_REPLAY_REDIS_TOKEN", "").strip()
@@ -309,7 +308,7 @@ def _verify_signature(timestamp: str, signature: str, body: bytes) -> None:
         sent_at = int(timestamp)
     except (TypeError, ValueError):
         raise HTTPException(status_code=401, detail="Invalid request authentication") from None
-    if abs(int(time.time()) - sent_at) > 300:
+    if abs(int(time.time()) - sent_at) > REQUEST_TIMESTAMP_TOLERANCE_SECONDS:
         raise HTTPException(status_code=401, detail="Expired request authentication")
     expected = hmac.new(_secret(), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, signature.removeprefix("sha256=")):
