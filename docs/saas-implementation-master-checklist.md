@@ -165,7 +165,7 @@
 | Security/exposure checks | Partial | Passive/bounded checks include CORS review signals and OWASP Top 10:2025 awareness references; this is not full-category testing, exploit validation or certification. Unknown results remain unverified, not passes. |
 | CDN dependency advisory lookup | Partial / focused tests verified | `tests/test_dependency_checks.py` passes **9 tests** with `--noconftest`, including no-version `not_tested`, matching advisory manual-review semantics, provider-failure/malformed-payload handling, and the 1,000,000-byte response cap. Full CI, real OSV availability, PDF presentation, and complete dependency inventory remain unverified. |
 | Trust, analytics/pixel and mobile UX diagnostics | Partial | Source trust/pixel signals and bounded rendered mobile checks exist; badge authenticity, payment completion, consent-dependent event delivery and manual review remain unverified. |
-| Content quality signals | Partial | Bounded source-text volume and exact duplicate-copy review are implemented; CSS visibility, JS-rendered text, near-duplicates and subjective writing quality are not assessed. |
+| Content quality signals | Partial | Bounded source-text volume, exact fingerprints and capped five-word-shingle near-duplicate comparison are implemented; CSS visibility, JS-rendered text, and subjective writing quality remain unassessed. |
 
 ## Reporting discipline
 
