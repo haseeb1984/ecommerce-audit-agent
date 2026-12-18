@@ -318,6 +318,146 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Per-page tracking and consent source-signal review was not performed because no eligible HTML page was fetched.",
     ),
     (
+        "html.document_language",
+        "accessibility",
+        "The root HTML language declaration was not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "html.title_present",
+        "on_page_seo",
+        "Homepage title presence was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.title_count",
+        "on_page_seo",
+        "Homepage title-element count was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.meta_description_present",
+        "on_page_seo",
+        "Homepage meta-description presence was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.meta_description_count",
+        "on_page_seo",
+        "Homepage meta-description element count was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.meta_description_content",
+        "on_page_seo",
+        "Homepage meta-description content was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.h1_present",
+        "on_page_seo",
+        "Homepage H1 presence was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.h1_count",
+        "on_page_seo",
+        "Homepage H1 count was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.viewport_present",
+        "mobile_ux",
+        "Homepage viewport presence was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "mobile.viewport_configuration",
+        "mobile_ux",
+        "Homepage viewport width and initial-scale configuration was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.main_landmark_present",
+        "accessibility",
+        "Homepage main-landmark presence was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.charset_declared",
+        "technical_seo",
+        "Homepage HTTP and HTML character-encoding declarations were not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.images_alt_attribute",
+        "aria_alt_text",
+        "Homepage image alt-attribute presence was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.images_empty_alt_attribute",
+        "aria_alt_text",
+        "Homepage empty image alt attributes were not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.canonical_declaration",
+        "technical_seo",
+        "Homepage canonical declaration was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "international_seo.hreflang_links",
+        "international_seo",
+        "Homepage HTML hreflang links were not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "html.meta_robots_noindex",
+        "indexability",
+        "Homepage meta robots and X-Robots-Tag noindex signals were not assessed because no eligible HTML response/header set was available.",
+    ),
+    (
+        "structured_data.jsonld_parseability",
+        "structured_data",
+        "Homepage JSON-LD parseability was not assessed because no eligible HTML response was available.",
+    ),
+    (
+        "structured_data.product_name",
+        "structured_data",
+        "Product name properties were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.product_description",
+        "structured_data",
+        "Product description properties were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.product_image",
+        "structured_data",
+        "Product image properties were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.product_identifiers",
+        "structured_data",
+        "Product identifiers were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.product_offers",
+        "structured_data",
+        "Product offer objects were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.offer_price",
+        "structured_data",
+        "Offer price properties were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.offer_currency",
+        "structured_data",
+        "Offer currency properties were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.offer_availability",
+        "structured_data",
+        "Offer availability properties were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.aggregate_offer_price_range",
+        "structured_data",
+        "AggregateOffer price-range consistency was not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
+        "structured_data.product_group_variants",
+        "structured_data",
+        "ProductGroup variant relationships were not assessed because no eligible homepage HTML response was available.",
+    ),
+    (
         "on_page_seo.metadata",
         "technical_seo",
         "Per-page title and meta-description review was not performed because no eligible HTML page was fetched.",
