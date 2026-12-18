@@ -289,7 +289,8 @@
     };
     if (!response.ok) {
       let message = "Request failed (" + response.status + ")";
-      try { const body = await response.json(); if (body.detail) message += ": " + body.detail; } catch {}
+      try { const body = await response.json(); if (body.detail) message += ": " + body.detail; }
+      catch { assertCurrentSession(); }
       throw new Error(message);
     }
     return response;
