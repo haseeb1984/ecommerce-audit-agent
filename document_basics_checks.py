@@ -77,7 +77,7 @@ def inspect_document_basics(html: str, page_url: str) -> list[AuditFinding]:
 
     findings: list[AuditFinding] = []
     if parser.html_lang and not re.fullmatch(
-        r"(?:[A-Za-z]{2,8}|[ix])(?:-[A-Za-z0-9]{1,8})+",
+        r"(?:[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*|[ix](?:-[A-Za-z0-9]{1,8})+)",
         parser.html_lang,
         re.I,
     ):
