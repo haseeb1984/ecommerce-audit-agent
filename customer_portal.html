@@ -26,7 +26,7 @@
   <div><label for="loginEmail">Account email</label><input id="loginEmail" type="text" inputmode="email" autocomplete="email" maxlength="254" placeholder="you@example.com"></div>
   <div><label for="loginCode">Six-digit sign-in code</label><input id="loginCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456"></div>
 </div>
-<div class="report-actions"><button id="requestLoginCode" type="button">Email me a sign-in code</button><button id="verifyLoginCode" class="secondary" type="button">Verify code & sign in</button><button id="logoutOtherSessions" class="secondary" type="button" disabled>Sign out other devices</button><button id="logoutAllSessions" class="secondary" type="button" disabled>Sign out all devices</button></div>
+<div class="report-actions"><button id="requestLoginCode" type="button">Email me a sign-in code</button><button id="verifyLoginCode" class="secondary" type="button">Verify code & sign in</button><button id="logoutOtherSessions" class="secondary" type="button" disabled>Sign out other devices</button><button id="logoutAllSessions" class="secondary" type="button" disabled>Sign out all devices</button><button id="refreshDeviceSessions" class="secondary" type="button" disabled>Refresh device list</button></div>
 <div id="deviceSessions" class="reports" aria-live="polite" style="margin-top:14px"><p class="muted">Sign in to manage devices connected to your customer account.</p></div>
 <div id="loginStatus" class="status" role="status" aria-live="polite">Passwordless sign-in is available for accounts with a verified checkout email.</div>
 </section>
@@ -253,6 +253,7 @@
     for (const id of ["disconnectAccount", "saveProfile", "saveBranding", "uploadBrandLogo", "removeBrandLogo", "brandLogoFile", "refreshBranding", "createAgencyClient", "refreshAgencyClients", "inviteAgencyTeam", "refreshAgencyTeam", "loadMoreAgencyUsage", "loadMoreAgencyClients", "loadMoreAgencyTeam", "createApiKey", "refreshApiKeys", "openBillingPortal", "refreshBillingHistory", "generateWordPressLinkCode", "submitBulkScans", "refreshScanBatches"]) $(id).disabled = !connected;
     $("logoutOtherSessions").disabled = !connected || !sessionToken;
     $("logoutAllSessions").disabled = !connected || !sessionToken;
+    $("refreshDeviceSessions").disabled = !connected || !sessionToken;
   }
   setAccountControls(false);
   loadPlans();
@@ -2484,6 +2485,7 @@
     deviceNote.className = "muted";
     deviceNote.textContent = "Connect with email sign-in to view active devices.";
     $("deviceSessions").append(deviceNote);
+    $("refreshDeviceSessions").disabled = true;
     reportsRequestVersion += 1;
     reportsLoading = false;
     reportsLoadingSessionVersion = -1;
@@ -2619,6 +2621,18 @@
         setStatus("agencyStatus", "Agency client management is available on the Business plan.");
       }
       if (attemptSessionVersion !== accountSessionVersion) return;
+      if (sessionToken) {
+        try {
+          await loadDeviceSessions();
+          if (attemptSessionVersion !== accountSessionVersion) return;
+        } catch (deviceError) {
+          if (attemptSessionVersion !== accountSessionVersion) return;
+          const deviceMessage = document.createElement("p");
+          deviceMessage.className = "error";
+          deviceMessage.textContent = "Unable to load signed-in devices. Use Refresh device list to retry. " + deviceError.message;
+          $("deviceSessions").replaceChildren(deviceMessage);
+        }
+      }
       const unavailable = results.map((result, index) => result.status === "rejected" ? names[index] : null).filter(Boolean);
       auditAccess = results[1].status === "fulfilled" && results[1].value.entitlement_state === "active";
       $("credential").value = "";
@@ -2660,6 +2674,19 @@
       setStatus("loginStatus", String(data.revoked_count || 0) + " other device session(s) signed out. This browser remains signed in.", "success");
     } catch (error) {
       if (operationSessionVersion === accountSessionVersion) setStatus("loginStatus", error.message, "error");
+    } finally {
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !sessionToken;
+    }
+  });
+  $("refreshDeviceSessions").addEventListener("click", async () => {
+    const operationSessionVersion = accountSessionVersion;
+    const button = $("refreshDeviceSessions");
+    button.disabled = true;
+    try {
+      await loadDeviceSessions();
+      if (operationSessionVersion === accountSessionVersion) setStatus("loginStatus", "Signed-in device list refreshed.", "success");
+    } catch (error) {
+      if (operationSessionVersion === accountSessionVersion) setStatus("loginStatus", "Unable to refresh signed-in devices. " + error.message, "error");
     } finally {
       if (operationSessionVersion === accountSessionVersion) button.disabled = !sessionToken;
     }
