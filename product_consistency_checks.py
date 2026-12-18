@@ -275,7 +275,7 @@ def _identifier_values(values: list[str], *, gtin: bool = False) -> set[str]:
             if _is_valid_gtin(digits):
                 result.add(digits)
         else:
-            parts = re.sub(r"\\s+", " ", value).strip().upper().split()
+            parts = re.sub(r"\s+", " ", value).strip().upper().split()
             if not parts:
                 continue
             result.add(parts[0] if len(set(parts)) == 1 else " ".join(parts))
@@ -376,11 +376,11 @@ def inspect_visible_product_consistency(
     # Product title is a customer-visible identity signal. Compare only one
     # unambiguous H1 and one Product entity; do not normalize away meaningful text.
     visible_names = {
-        re.sub(r"\\s+", " ", value).strip().casefold()
+        re.sub(r"\s+", " ", value).strip().casefold()
         for value in visible["name"] if value.strip()
     }
     schema_names = {
-        re.sub(r"\\s+", " ", str(product.get("name"))).strip().casefold()
+        re.sub(r"\s+", " ", str(product.get("name"))).strip().casefold()
         for product in products
         if isinstance(product.get("name"), str) and product.get("name").strip()
     }
