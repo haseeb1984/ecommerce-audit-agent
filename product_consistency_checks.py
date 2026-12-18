@@ -36,7 +36,7 @@ class _VisibleProductSignals(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.values: dict[str, list[str]] = {
-            "price": [], "currency": [], "availability": [], "name": [], "sku": [], "gtin": []
+            "price": [], "currency": [], "availability": [], "name": [], "sku": [], "gtin": [], "brand": [], "mpn": []
         }
         self._hidden_stack: list[bool] = []
         self._captures: list[dict[str, Any]] = []
@@ -74,6 +74,10 @@ class _VisibleProductSignals(HTMLParser):
             capture_keys.append("sku")
         if itemprops.intersection({"gtin", "gtin8", "gtin12", "gtin13", "gtin14"}) or classes.intersection({"gtin", "barcode", "product-barcode", "barcode-number"}):
             capture_keys.append("gtin")
+        if "brand" in itemprops or classes.intersection({"brand", "product-brand", "manufacturer"}):
+            capture_keys.append("brand")
+        if "mpn" in itemprops or classes.intersection({"mpn", "product-mpn", "manufacturer-part-number"}):
+            capture_keys.append("mpn")
 
         void_tags = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
         if tag.lower() in void_tags:
@@ -94,6 +98,10 @@ class _VisibleProductSignals(HTMLParser):
                 attr_value = attrs_map.get("content") or attrs_map.get("data-sku") or attrs_map.get("value") or attr_value
             elif key == "gtin":
                 attr_value = attrs_map.get("content") or attrs_map.get("data-gtin") or attrs_map.get("data-barcode") or attrs_map.get("value") or attr_value
+            elif key == "brand":
+                attr_value = attrs_map.get("content") or attrs_map.get("data-brand") or attrs_map.get("value") or attr_value
+            elif key == "mpn":
+                attr_value = attrs_map.get("content") or attrs_map.get("data-mpn") or attrs_map.get("value") or attr_value
             if attr_value:
                 record["parts"].append(attr_value)
 
@@ -215,6 +223,24 @@ def _is_valid_gtin(value: str) -> bool:
     )
     expected_check_digit = (10 - weighted_sum % 10) % 10
     return expected_check_digit == int(value[-1])
+
+
+def _schema_brand_values(products: list[dict[str, Any]]) -> set[str]:
+    """Extract explicit Brand names without guessing from arbitrary Product text."""
+    result: set[str] = set()
+    for product in products:
+        raw = product.get("brand")
+        candidates = raw if isinstance(raw, list) else [raw]
+        for candidate in candidates:
+            if isinstance(candidate, str):
+                value = candidate
+            elif isinstance(candidate, dict):
+                value = candidate.get("name")
+            else:
+                value = None
+            if isinstance(value, str) and value.strip():
+                result.add(re.sub(r"\\s+", " ", value).strip().casefold())
+    return result
 
 
 def _identifier_values(values: list[str], *, gtin: bool = False) -> set[str]:
@@ -381,4 +407,46 @@ def inspect_visible_product_consistency(
                 f"Visible product {label} differs from structured product {label}",
                 f"The initial HTML exposes a different visible {label} and Product JSON-LD identifier. Confirm the selected product variant and source catalogue record before changing identifiers.",
             )
+    # Brand and MPN are compared only when both the visible page and the
+    # single Product entity expose one unambiguous value.
+    visible_brands = {
+        re.sub(r"\\s+", " ", value).strip().casefold()
+        for value in visible["brand"] if value.strip()
+    }
+    schema_brands = _schema_brand_values(products)
+    if len(products) != 1 or len(schema_brands) != 1 or len(visible_brands) != 1:
+        record(
+            "structured_data.visible_brand_consistency", "not_assessed",
+            f"Visible brand values: {len(visible_brands)}; Product JSON-LD brand names: {len(schema_brands)}. Comparison not assessed because one clear value was not available on both sides.",
+            "", "",
+        )
+    else:
+        matches = visible_brands == schema_brands
+        evidence = f"Visible brand: {next(iter(visible_brands))}; Product JSON-LD brand: {next(iter(schema_brands))}."
+        record(
+            "structured_data.visible_brand_consistency", "pass" if matches else "issue",
+            evidence, "Visible product brand differs from structured brand",
+            "The initial HTML exposes a different visible brand from Product JSON-LD. Confirm the manufacturer's canonical brand name and the selected product before changing catalogue data.",
+        )
+
+    schema_mpn = _identifier_values([
+        str(product.get("mpn"))
+        for product in products
+        if isinstance(product.get("mpn"), (str, int)) and not isinstance(product.get("mpn"), bool)
+    ])
+    visible_mpn = _identifier_values(visible["mpn"])
+    if len(products) != 1 or len(schema_mpn) != 1 or len(visible_mpn) != 1:
+        record(
+            "structured_data.visible_mpn_consistency", "not_assessed",
+            f"Visible MPN identifiers: {len(visible_mpn)}; Product JSON-LD MPN identifiers: {len(schema_mpn)}. Comparison not assessed because an explicit single identifier was not available on both sides.",
+            "", "",
+        )
+    else:
+        matches = visible_mpn == schema_mpn
+        evidence = f"Visible MPN: {next(iter(visible_mpn))}; Product JSON-LD MPN: {next(iter(schema_mpn))}."
+        record(
+            "structured_data.visible_mpn_consistency", "pass" if matches else "issue",
+            evidence, "Visible product MPN differs from structured MPN",
+            "The initial HTML exposes a different visible manufacturer part number from Product JSON-LD. Confirm the selected product variant and source catalogue record before changing identifiers.",
+        )
     return findings, outcomes
