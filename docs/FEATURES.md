@@ -15,7 +15,7 @@
 - Bounded same-origin crawling with page/link/response-size/time limits.
 - Safe HTTP target normalization, public-host DNS resolution and SSRF-aware fetching.
 - Technical SEO and crawlability signals.
-- Page titles, meta descriptions, headings, canonical/redirect/HTTP response and link diagnostics; external HTTP(S) destinations are checked only in a bounded public sample, while query-bearing URLs, paths resembling authentication/recovery/transaction routes, and paths containing opaque long identifiers are deliberately not requested and remain not assessed.
+- Page titles, meta descriptions, headings, canonical/redirect/HTTP response and link diagnostics; same-origin crawling avoids sensitive account/state-changing routes, while external HTTP(S) destinations are checked only in a bounded public sample and query-bearing URLs, sensitive paths, and opaque long identifiers remain not assessed.
 - Robots.txt and XML sitemap discovery/inspection.
 - LLMs.txt availability/basic-format inspection.
 - Structured-data and ecommerce product/catalog signals, including visible-vs-JSON-LD price/currency/availability consistency and AggregateOffer range consistency.
