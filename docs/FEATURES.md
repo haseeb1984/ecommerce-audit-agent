@@ -15,7 +15,7 @@
 - Bounded same-origin crawling with page/link/response-size/time limits.
 - Safe HTTP target normalization, public-host DNS resolution and SSRF-aware fetching.
 - Technical SEO and crawlability signals.
-- Page titles, meta descriptions, headings, canonical/redirect/HTTP response and link diagnostics where covered by the checker.
+- Page titles, meta descriptions, headings, canonical/redirect/HTTP response and link diagnostics; external HTTP(S) destinations are checked only in a bounded public sample, with query-bearing URLs explicitly not assessed to avoid forwarding potentially sensitive values.
 - Robots.txt and XML sitemap discovery/inspection.
 - LLMs.txt availability/basic-format inspection.
 - Structured-data and ecommerce product/catalog signals, including visible-vs-JSON-LD price/currency/availability consistency and AggregateOffer range consistency.
@@ -23,7 +23,7 @@
 - Image/alt and accessibility/ARIA signals.
 - Selected WCAG-oriented automated checks and manual-review flags.
 - Mobile viewport/responsive signals where measurable.
-- Performance diagnostics including PageSpeed/Lighthouse-derived metrics where configured.
+- Performance diagnostics including PageSpeed/Lighthouse-derived metrics where configured, with separate URL-level and origin-level LCP, CLS and INP field outcomes when Chrome UX Report data is returned; absent field data remains not assessed.
 - SSL/TLS, negotiated protocol/cipher, HTTPS redirect and mixed-content observations; missing HSTS on HTTPS storefronts is included in baseline hardening review.
 - Security-header, cookie-attribute, exposed-path and public-configuration signal checks.
 - Analytics/pixel tag detection and visible consent-interface signals.
