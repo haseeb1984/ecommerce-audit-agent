@@ -69,7 +69,7 @@ TRACKING_PATTERNS = {
     "Pinterest Tag": re.compile(r"(s\.pinimg\.com|pintrk\s*\(\s*['\"](?:load|track)['\"])", re.I),
     "Snapchat Pixel": re.compile(r"(sc-static\.net|snaptr\s*\(\s*['\"](?:init|track)['\"])", re.I),
     "LinkedIn Insight Tag": re.compile(r"(snap\.licdn\.com|linkedin_partner_id|lintrk\s*\(\s*['\"]track['\"])", re.I),
-    "Reddit Pixel": re.compile(r"(alb\.reddit\.com|rdt\s*\(\s*['\"](?:init|track)['\"])", re.I),
+    "Reddit Pixel": re.compile(r"(redditstatic\.com|alb\.reddit\.com|rdt\s*\(\s*['\"](?:init|track)['\"])", re.I),
     "Matomo": re.compile(r"(matomo|piwik|_paq\s*\.\s*push)", re.I),
     "Hotjar": re.compile(r"(hotjar\.com|hj\s*\()", re.I),
     "Segment": re.compile(r"(cdn\.segment\.com|analytics\.load\s*\()", re.I),
