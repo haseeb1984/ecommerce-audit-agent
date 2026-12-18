@@ -12,9 +12,9 @@ import sys
 from urllib.parse import urlsplit
 
 
-# This is an additional PostgreSQL partial index not represented by SQLAlchemy's
-# portable metadata. All mapped columns and ordinary indexes are derived from
-# the live ORM metadata to prevent this check drifting from application models.
+# Keep this critical PostgreSQL partial index explicit as a release invariant,
+# even though its dialect-specific predicate is also declared in ORM metadata.
+# Other mapped columns and indexes are derived from the live ORM contract.
 EXTRA_REQUIRED_INDEXES = {
     ("saas_plan_packages", "uq_saas_plan_packages_paddle_price_id"),
 }
