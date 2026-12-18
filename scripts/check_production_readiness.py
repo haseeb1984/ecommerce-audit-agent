@@ -251,10 +251,6 @@ def _configuration_status() -> tuple[list[str], list[str]]:
                 re.fullmatch(r"pri_[A-Za-z0-9]+", os.getenv(name, "").strip())
                 for name in names
             )
-        elif group == "customer_account_auth":
-            ready = len(os.getenv("ACCOUNT_AUTH_SECRET", "")) >= 32
-            if not ready:
-                details.append("ACCOUNT_AUTH_SECRET must contain at least 32 characters")
         elif group == "public_app_url":
             ready = _valid_public_app_url(os.getenv("PUBLIC_APP_URL", ""))
             if not ready:
