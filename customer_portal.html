@@ -1234,7 +1234,6 @@
                   let clientHost = "client";
                   try { clientHost = new URL(item.url).hostname.toLowerCase().replace(/[^a-z0-9.-]/g, "").slice(0, 120) || "client"; } catch (_) {}
                   link.download = "agency-" + clientHost + "-audit.pdf";
-                  link.hidden = true;
                   document.body.append(link);
                   link.click();
                   link.remove();
