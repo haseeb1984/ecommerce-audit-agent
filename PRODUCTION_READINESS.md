@@ -40,7 +40,7 @@ Migrations are explicit release operations. They are not run automatically at ap
 4. Confirm the schema using `GET /health-check`; both database engines must report connected and schema-ready.
 5. Preserve migration logs and rollback/recovery instructions.
 
-The Hostinger scan-evidence migration, private-storage bridge deployment, and related report/evidence metadata migrations remain external release gates until applied and accepted in a non-production environment.
+The Hostinger scan-evidence migration (`migrations/20261218_hostinger_scan_evidence.mysql.sql`), private-storage bridge deployment, and related report/branding/evidence metadata migrations remain external release gates until applied and accepted in a non-production environment.
 
 ## External integration acceptance gates
 
