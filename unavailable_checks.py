@@ -103,6 +103,16 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Manual WCAG review is not performed by this public automated scan. Reviewer checklist: keyboard-only operation and visible focus; screen-reader names, roles, states and announcements; 200%/400% zoom and 320 CSS-pixel reflow; text/non-text contrast and non-color cues; target size and spacing; form labels, error identification and recovery; media captions/transcripts; and consistent navigation. Record the affected page, browser/assistive technology, and pass/issue/not-assessed result for each item. This is not a conformance statement.",
     ),
     (
+        "structured_data.rich_results_validator",
+        "structured_data",
+        "JSON-LD parsing and source-level property checks do not replace an external Schema.org or Google Rich Results validation run; no third-party validator was queried.",
+    ),
+    (
+        "international_seo.hreflang_reciprocal",
+        "international_seo",
+        "Reciprocal hreflang links, locale targeting, and language suitability across every alternate destination were not verified across the full localized page set.",
+    ),
+    (
         "indexing.google_search_console",
         "indexing",
         "No owner-authorized Google Search Console connection or export is available in this audit request; public crawl signals do not establish exact Google index status.",
