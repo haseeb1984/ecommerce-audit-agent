@@ -206,8 +206,10 @@ def _durable_replay_config() -> tuple[str, str] | None:
 
 
 def _durable_replay_required() -> bool:
-    return os.getenv("BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY", "").strip().casefold() in {
-        "1", "true", "yes", "on"
+    # Fail closed by default, including direct process launches. Local single-instance
+    # development must explicitly opt out; production containers never do.
+    return os.getenv("BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY", "true").strip().casefold() not in {
+        "0", "false", "no", "off"
     }
 
 
