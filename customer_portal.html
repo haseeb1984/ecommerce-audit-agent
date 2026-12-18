@@ -2655,7 +2655,7 @@
       renderApiKeys();
       $("refreshApiKeys").disabled = results[2].status !== "fulfilled";
       setStatus("auditStatus", auditAccess ? "Ready. Enter a public URL to start an audit." : "Audit and report access is unavailable for this account. Billing management remains available.", auditAccess ? "" : "error");
-      setStatus("connectStatus", unavailable.length ? "Connected for billing. Unavailable features: " + unavailable.join(", ") + ". Credential input cleared." : "Connected. Report history, quota, API keys, and billing history are loaded. Credential input cleared.", unavailable.length ? "error" : "success");
+      setStatus("connectStatus", unavailable.length ? "Connected, but some account panels could not be loaded: " + unavailable.join(", ") + ". Retry the affected panel(s). Credential input cleared." : "Connected. Account panels and available features are loaded. Credential input cleared.", unavailable.length ? "error" : "success");
     } catch (e) {
       // An obsolete connection attempt must not clear or overwrite a newer session.
       if (attemptSessionVersion !== accountSessionVersion) return;
