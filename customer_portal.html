@@ -2598,7 +2598,7 @@
     const loginAttemptVersion = accountSessionVersion;
     try {
       const response = await fetch("/api/v1/account/auth/request-code", {
-        method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({email})
+        method: "POST", cache: "no-store", headers: {"Content-Type":"application/json"}, body: JSON.stringify({email})
       });
       const data = await response.json();
       if (loginAttemptVersion !== accountSessionVersion) return;
@@ -2618,7 +2618,7 @@
     const loginAttemptVersion = accountSessionVersion;
     try {
       const response = await fetch("/api/v1/account/auth/verify-code", {
-        method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({email, code})
+        method: "POST", cache: "no-store", headers: {"Content-Type":"application/json"}, body: JSON.stringify({email, code})
       });
       const data = await response.json();
       // A disconnect or newer account connection supersedes this OTP attempt. Never
