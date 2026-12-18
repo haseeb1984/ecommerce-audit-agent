@@ -41,6 +41,7 @@ class _ScriptSourceParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.sources: list[str] = []
         self.resources: list[dict[str, str]] = []
+        self.resource_sample_capped = False
 
     def handle_starttag(self, tag: str, attrs) -> None:
         tag_name = tag.lower()
@@ -62,14 +63,17 @@ class _ScriptSourceParser(HTMLParser):
             resource_kind = "style" if is_stylesheet or is_style_preload else "script"
         else:
             source = ""
-        if source and len(self.sources) < 200:
-            self.sources.append(source)
-            self.resources.append({
-                "url": source,
-                "kind": resource_kind,
-                "integrity": values.get("integrity", "").strip(),
-                "crossorigin": values.get("crossorigin", "").strip().lower(),
-            })
+        if source:
+            if len(self.sources) >= 200:
+                self.resource_sample_capped = True
+            else:
+                self.sources.append(source)
+                self.resources.append({
+                    "url": source,
+                    "kind": resource_kind,
+                    "integrity": values.get("integrity", "").strip(),
+                    "crossorigin": values.get("crossorigin", "").strip().lower(),
+                })
 
 
 def extract_versioned_dependencies(html: str, page_url: str) -> list[dict[str, str]]:
@@ -150,7 +154,8 @@ def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditF
             external_resources.append(resource)
 
     if not external_resources:
-        return [], "not_assessed", "No cross-origin script or stylesheet references were detected in the bounded initial-HTML resource sample; runtime-loaded resources were not inspected."
+        cap_note = " The parser reached its 200-resource limit, so additional references may exist." if parser.resource_sample_capped else ""
+        return [], "not_assessed", "No cross-origin script or stylesheet references were detected in the bounded initial-HTML resource sample; runtime-loaded resources were not inspected." + cap_note
 
     missing: list[str] = []
     malformed: list[str] = []
@@ -179,12 +184,12 @@ def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditF
 
     inspected = min(len(external_resources), MAX_DEPENDENCIES)
     omitted = max(0, len(external_resources) - inspected)
-    if missing or malformed or missing_cors or omitted:
+    if missing or malformed or missing_cors or omitted or parser.resource_sample_capped:
         evidence = (
             f"Cross-origin script/stylesheet references inspected: {inspected} of {len(external_resources)}; "
             f"missing integrity metadata: {len(missing)}; malformed/unusable integrity metadata: {len(malformed)}; "
             f"valid integrity without an explicit crossorigin mode: {len(missing_cors)}; "
-            f"additional references beyond the cap: {omitted}. This is a source-level review signal; "
+            f"additional references beyond the cap: {omitted}; HTML parser cap reached: {parser.resource_sample_capped}. This is a source-level review signal; "
             "the remote response's CORS behavior and actual downloaded bytes were not verified."
         )
         finding = _finding(
