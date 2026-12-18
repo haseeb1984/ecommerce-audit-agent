@@ -113,7 +113,7 @@ def build_coverage_manifest(
     for check_id, records in sorted(outcomes_by_check.items()):
         # One page must contribute at most once to a check's denominator. If duplicate
         # records disagree, use the most conservative state for that page.
-        severity_order = {"error": 5, "not_assessed": 4, "issue": 3, "warning": 2, "pass": 1}
+        severity_order = {"error": 5, "issue": 4, "warning": 3, "not_assessed": 2, "pass": 1}
         page_outcomes: dict[str, str] = {}
         unscoped_counts = Counter()
         for record in records:
