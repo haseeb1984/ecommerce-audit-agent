@@ -3160,6 +3160,21 @@ async def run_bounded_site_crawl(
                     evidence=f"At least one additional eligible external destination was omitted after the {MAX_EXTERNAL_LINKS}-URL sample limit was reached; destinations beyond the cap were not assessed.",
                     evidence_ref="broken_external_links.sampled_urls",
                 ))
+        if external_sensitive_path_skipped:
+            limitations.append(
+                f"External link inspection skipped {external_sensitive_path_skipped} URL(s) whose path segments resemble authentication, recovery, invitation, session, checkout, payment, order, or unsubscribe routes."
+            )
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="broken_external_links.sampled_urls",
+                    category="broken_external_links",
+                    page_url=normalized,
+                    outcome="not_assessed",
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method="sensitive-path exclusion in bounded external anchor sample",
+                    evidence=f"{external_sensitive_path_skipped} external URL occurrence(s) were deliberately not requested because their path segments resemble sensitive authentication or transaction routes.",
+                    evidence_ref="broken_external_links.sampled_urls",
+                ))
         if not external_link_candidates and outcome_records is not None:
             outcome_records.append(CheckOutcome(
                 check_id="broken_external_links.sampled_urls",
