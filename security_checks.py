@@ -464,6 +464,15 @@ async def inspect_transport_security(client, homepage_html: str, final_url: str)
                 limitations.append("TLS protocol and cipher evidence represents one negotiated connection; other server-supported protocols and cipher suites were not enumerated.")
             else:
                 limitations.append("The negotiated TLS protocol or cipher details were unavailable for this connection; no configuration pass is inferred.")
+                findings.append(_finding(
+                    "security_transport", "Negotiated TLS protocol and cipher not assessed",
+                    "not_tested", "info",
+                    "The TLS handshake completed, but the negotiated protocol or cipher details were unavailable to this audit connection.",
+                    "Without negotiated protocol and cipher details, this check cannot characterize the sampled TLS connection.",
+                    "Review the complete server TLS configuration with a dedicated scanner and confirm the server supports modern protocol versions and cipher suites.",
+                    ["Inspect a representative HTTPS connection with a reputable TLS configuration scanner."],
+                    final_url,
+                ))
             not_after = certificate.get("notAfter")
             if not_after:
                 expiry = dt.datetime.fromtimestamp(ssl.cert_time_to_seconds(not_after), tz=dt.timezone.utc)
@@ -487,6 +496,15 @@ async def inspect_transport_security(client, homepage_html: str, final_url: str)
                 ))
             else:
                 limitations.append("TLS connection succeeded, but the certificate expiry date was not available for automated inspection.")
+                findings.append(_finding(
+                    "security_transport", "TLS certificate expiry not assessed",
+                    "not_tested", "info",
+                    "The TLS handshake succeeded, but the peer certificate did not expose a usable expiry date to this audit connection.",
+                    "The certificate's validity chain and hostname may have been accepted, but expiry could not be independently reported.",
+                    "Inspect the certificate chain and expiry in a browser or certificate-management tool and confirm automated renewal monitoring.",
+                    ["Inspect the served certificate's notAfter value and full chain."],
+                    final_url,
+                ))
             writer.close()
             await writer.wait_closed()
         except ssl.SSLCertVerificationError as exc:
@@ -499,7 +517,16 @@ async def inspect_transport_security(client, homepage_html: str, final_url: str)
                 final_url,
             ))
         except Exception as exc:
-            limitations.append(f"TLS certificate expiry inspection could not be completed ({type(exc).__name__}); this is not treated as a pass.")
+            limitations.append(f"TLS certificate and negotiated-configuration inspection could not be completed ({type(exc).__name__}); this is not treated as a pass.")
+            findings.append(_finding(
+                "security_transport", "TLS certificate and configuration not assessed",
+                "not_tested", "info",
+                f"The TLS certificate/configuration inspection could not complete ({type(exc).__name__}); no transport-security pass is inferred from this subcheck.",
+                "The audit could not complete its bounded certificate and negotiated-configuration inspection.",
+                "Verify the certificate chain, hostname, expiry, negotiated protocol and cipher using a dedicated TLS scanner and review server configuration.",
+                ["Inspect the exact public hostname with a reputable TLS configuration scanner.", "Confirm certificate renewal and modern protocol/cipher configuration."],
+                final_url,
+            ))
 
     http_url = urlunsplit(("http", parsed.netloc, "/", "", "")) if host else ""
     if http_url:
