@@ -1239,6 +1239,65 @@ async def comprehensive_audit_pdf(
                                 f"{metric_name} distribution ({unit or 'provider unit'}): "
                                 + "; ".join(distribution_bands)
                             )
+            field_metric_check_specs = (
+                ("lcp", "Largest Contentful Paint (LCP)", "LARGEST_CONTENTFUL_PAINT_MS"),
+                ("cls", "Cumulative Layout Shift (CLS)", "CUMULATIVE_LAYOUT_SHIFT_SCORE"),
+                ("inp", "Interaction to Next Paint (INP)", "INTERACTION_TO_NEXT_PAINT"),
+            )
+            field_outcome_by_category = {
+                "GOOD": "pass",
+                "NEEDS_IMPROVEMENT": "warning",
+                "POOR": "issue",
+            }
+            for scope_key, scope_label in (("url", "URL-level"), ("origin", "origin-level")):
+                for metric_short, metric_label, provider_metric_key in field_metric_check_specs:
+                    metric_data = field_metrics.get(f"{scope_key}:{provider_metric_key}") if isinstance(field_metrics, dict) else None
+                    metric_check_id = f"performance.field_{metric_short}_{scope_key}"
+                    if not isinstance(metric_data, dict):
+                        metric_outcome = "not_assessed"
+                        metric_evidence = (
+                            f"No {scope_label.lower()} Chrome UX Report field data for {metric_label} "
+                            "was returned by PageSpeed Insights in this run; this is not a pass."
+                        )
+                    else:
+                        percentile = metric_data.get("percentile")
+                        normalized_value = metric_data.get("normalized_value", percentile)
+                        unit = metric_data.get("unit")
+                        category_value = metric_data.get("category")
+                        normalized_category = category_value.strip().upper() if isinstance(category_value, str) else ""
+                        if (
+                            isinstance(percentile, (int, float))
+                            and not isinstance(percentile, bool)
+                            and math.isfinite(float(percentile))
+                            and isinstance(normalized_value, (int, float))
+                            and not isinstance(normalized_value, bool)
+                            and math.isfinite(float(normalized_value))
+                            and normalized_category in field_outcome_by_category
+                        ):
+                            metric_outcome = field_outcome_by_category[normalized_category]
+                            metric_evidence = (
+                                f"{scope_label} PageSpeed/Chrome UX Report {metric_label}: "
+                                f"p75={normalized_value}{(' ' + unit) if isinstance(unit, str) else ''}; "
+                                f"field category={normalized_category}. "
+                                + str(field_data_context.get("collection_window") or "Collection window not exposed.")
+                                + " Sample count and exact collection dates are not exposed by this response."
+                            )
+                        else:
+                            metric_outcome = "not_assessed"
+                            metric_evidence = (
+                                f"{scope_label} PageSpeed response included {metric_label} data, but its "
+                                "percentile or field category was missing/invalid; no pass or issue is inferred."
+                            )
+                    result.check_outcomes.append(CheckOutcome(
+                        check_id=metric_check_id,
+                        category="performance",
+                        page_url=target_url,
+                        outcome=metric_outcome,
+                        observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                        method="PageSpeed Insights loadingExperience/originLoadingExperience Chrome UX Report field data",
+                        evidence=metric_evidence[:1800],
+                        evidence_ref=metric_check_id,
+                    ))
             performance_evidence = (
                 "Google PageSpeed Insights lab measurements: " + "; ".join(lab_metric_parts) + ". "
                 + (
