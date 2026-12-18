@@ -57,7 +57,7 @@ class _TrustSignalParser(HTMLParser):
             return
 
         if tag in {"img", "iframe", "source"}:
-            for key in ("src", "data-src", "alt", "title", "aria-label"):
+            for key in ("src", "data-src", "data-lazy-src", "data-original", "srcset", "data-srcset", "alt", "title", "aria-label"):
                 value = values.get(key, "").strip()
                 if value and len(self.asset_refs) < MAX_ASSET_REFERENCES:
                     self.asset_refs.append(value[:500])
