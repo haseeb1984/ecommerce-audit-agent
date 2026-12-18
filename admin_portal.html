@@ -292,7 +292,7 @@ async function loadCustomerAccount(email){
  box.append(sessionBox);
  const billingBox=el("div",undefined,"historybox");billingBox.append(el("h4","Billing lifecycle"));
  if(!d.billing_events.length)billingBox.append(el("p","No billing events recorded.","muted"));
- const appendBilling=(items)=>{for(const x of items){const row=el("div",undefined,"historyitem");row.append(el("strong",x.status+" · "+x.event_id),el("span","License #"+x.license_id+" · Transaction "+(x.transaction_id||"—")+" · Subscription "+(x.subscription_id||"—")+" · "+date(x.updated_at),"small"));if(licenseEmailRetryEligible(x)){const retry=el("button","Retry license email","secondary");retry.addEventListener("click",()=>retryLicenseEmail(x.event_id,retry));row.append(retry)}if(x.subscription_id){const reconcile=el("button","Reconcile current Paddle state","secondary");reconcile.addEventListener("click",()=>reconcileCustomerSubscription(x.subscription_id,reconcile));row.append(reconcile);const cancel=el("button","Cancel at period end","secondary");cancel.addEventListener("click",()=>cancelCustomerSubscription(x.subscription_id,"next_billing_period"));row.append(cancel)}billingBox.append(row)}};
+ const appendBilling=(items)=>{for(const x of items){const row=el("div",undefined,"historyitem");row.append(el("strong",x.status+" · "+x.event_id),el("span","License #"+x.license_id+" · Transaction "+(x.transaction_id||"—")+" · Subscription "+(x.subscription_id||"—")+" · "+date(x.updated_at),"small"));if(licenseEmailRetryEligible(x)){const retry=el("button","Retry license email","secondary");retry.addEventListener("click",()=>retryLicenseEmail(x.event_id,retry));row.append(retry)}if(x.subscription_id){const reconcile=el("button","Reconcile current Paddle state","secondary");reconcile.addEventListener("click",()=>reconcileCustomerSubscription(x.subscription_id,reconcile));row.append(reconcile);const cancel=el("button","Cancel at period end","secondary");cancel.addEventListener("click",()=>cancelCustomerSubscription(x.subscription_id,"next_billing_period",cancel));row.append(cancel)}billingBox.append(row)}};
  appendBilling(d.billing_events);
  if(d.billing_page&&d.billing_page.has_more){
   const more=el("button","Load more billing events","secondary");more.addEventListener("click",async()=>{more.disabled=true;try{const p=d.billing_page;const next=await api("/api/v1/admin/customers/detail?email="+encodeURIComponent(d.email)+"&billing_offset="+(p.offset+p.limit)+"&billing_limit="+p.limit);if(requestVersion!==customerDetailRequestVersion||selectedCustomerEmail!==d.email)return;appendBilling(next.billing_events);d.billing_page=next.billing_page;if(!next.billing_page.has_more)more.remove();else more.disabled=false}catch(e){if(requestVersion===customerDetailRequestVersion&&selectedCustomerEmail===d.email){more.disabled=false;status(e.message,"error")}}});billingBox.append(more);
@@ -339,17 +339,35 @@ async function reconcileCustomerSubscription(subscriptionId,button){
  }catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
  finally{if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)button.disabled=false}
 }
-async function cancelCustomerSubscription(subscriptionId,effectiveFrom){
+async function cancelCustomerSubscription(subscriptionId,effectiveFrom,button){
  const actionSessionVersion=adminSessionVersion;
  const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;
- const typed=window.prompt("Enter the exact Paddle subscription ID to confirm cancellation:\\n"+subscriptionId);
- if(typed===null||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
- if(typed.trim()!==subscriptionId){status("Subscription confirmation did not match. No changes were made.","error");return}
- const reason=window.prompt("Enter the support reason for this cancellation request:");
- if(reason===null||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
- if(reason.trim().length<3){status("A cancellation reason of at least 3 characters is required.","error");return}
- if(!window.confirm("Request Paddle cancellation at the next billing period for "+subscriptionId+"?")||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
- try{const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});const d=await r.json().catch(()=>({}));if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");if(targetDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;const detailRefresh=loadCustomerAccount(targetEmail),detailRefreshVersion=customerDetailRequestVersion;await detailRefresh;if(actionSessionVersion!==adminSessionVersion||detailRefreshVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;await refreshActions(true);if(actionSessionVersion===adminSessionVersion&&detailRefreshVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status(d.message||"Paddle accepted cancellation request.","success")}catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
+ if(button?.disabled)return;
+ if(button)button.disabled=true;
+ let currentDetailVersion=targetDetailVersion;
+ try{
+  const typed=window.prompt("Enter the exact Paddle subscription ID to confirm cancellation:\\n"+subscriptionId);
+  if(typed===null||actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(typed.trim()!==subscriptionId){status("Subscription confirmation did not match. No changes were made.","error");return}
+  const reason=window.prompt("Enter the support reason for this cancellation request:");
+  if(reason===null||actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(reason.trim().length<3){status("A cancellation reason of at least 3 characters is required.","error");return}
+  if(!window.confirm("Request Paddle cancellation at the next billing period for "+subscriptionId+"?")||actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});
+  const d=await r.json().catch(()=>({}));
+  if(actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");
+  const detailRefresh=loadCustomerAccount(targetEmail);
+  currentDetailVersion=customerDetailRequestVersion;
+  await detailRefresh;
+  if(actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
+  await refreshActions(true);
+  if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status(d.message||"Paddle accepted the cancellation request.","success");
+ }catch(e){
+  if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error");
+ }finally{
+  if(button&&actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)button.disabled=false;
+ }
 }
 async function runCustomerAccountAction(action){
  const actionSessionVersion=adminSessionVersion;
