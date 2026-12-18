@@ -960,11 +960,49 @@ def record_homepage_outcomes(
                 "warning" if aggregate_ranges_incomplete else
                 "not_assessed" if aggregate_ranges_unavailable == len(aggregate_offers) else "pass"
             )
+            aggregate_range_evidence = (
+                f"AggregateOffer objects inspected: {len(aggregate_offers)}; objects with neither usable lowPrice nor highPrice: {aggregate_ranges_unavailable}; objects with only one usable lowPrice/highPrice bound: {aggregate_ranges_incomplete}; objects where lowPrice exceeds highPrice: {aggregate_ranges_inverted}. "
+                "A single bound is reported for review rather than treated as universally invalid; an inverted numeric range is internally inconsistent."
+            )
             record(
                 "structured_data.aggregate_offer_price_range", "structured_data", aggregate_range_outcome,
-                f"AggregateOffer objects inspected: {len(aggregate_offers)}; objects with neither usable lowPrice nor highPrice: {aggregate_ranges_unavailable}; objects with only one usable lowPrice/highPrice bound: {aggregate_ranges_incomplete}; objects where lowPrice exceeds highPrice: {aggregate_ranges_inverted}. "
-                "A single bound is reported for review rather than treated as universally invalid; an inverted numeric range is internally inconsistent.",
+                aggregate_range_evidence,
             )
+            if aggregate_ranges_inverted:
+                findings.append(AuditFinding(
+                    category="structured_data",
+                    title="AggregateOffer price range is internally inconsistent",
+                    status="verified",
+                    severity="medium",
+                    evidence=aggregate_range_evidence,
+                    explanation="At least one AggregateOffer in the returned JSON-LD exposes a lowPrice greater than its highPrice. This is an internally inconsistent numeric range; it does not establish the actual catalog price.",
+                    recommendation="Correct the source catalog/template so every AggregateOffer range uses a lowPrice less than or equal to highPrice. Confirm the displayed price range and all selectable variants before publishing the change.",
+                    verification_steps=[
+                        "Inspect each AggregateOffer listed on the affected product page.",
+                        "Compare lowPrice and highPrice with the authoritative catalog values.",
+                        "Recheck the rendered product page and structured data after correcting the range.",
+                    ],
+                    source_url=page_url,
+                    test_method="bounded JSON-LD AggregateOffer lowPrice/highPrice numeric consistency check",
+                    evidence_confidence="moderate",
+                ))
+            if aggregate_ranges_incomplete:
+                findings.append(AuditFinding(
+                    category="structured_data",
+                    title="AggregateOffer price range needs review",
+                    status="manual_review_required",
+                    severity="low",
+                    evidence=aggregate_range_evidence,
+                    explanation="At least one AggregateOffer exposes only one usable lowPrice/highPrice bound. Schema.org permits flexible property usage, so this is a review signal rather than a universal validity failure.",
+                    recommendation="Confirm whether the product genuinely has a range of prices. If it does, provide accurate lowPrice and highPrice values; otherwise review whether a single Offer better represents the product.",
+                    verification_steps=[
+                        "Inspect the affected AggregateOffer and the visible product price range.",
+                        "Confirm the intended price model with the catalog owner before changing markup.",
+                    ],
+                    source_url=page_url,
+                    test_method="bounded JSON-LD AggregateOffer lowPrice/highPrice presence review",
+                    evidence_confidence="limited",
+                ))
 
     # Breadcrumb and Organization are presence-only checks. Missing markup
     # is not treated as a failure because applicability varies by page/site.
