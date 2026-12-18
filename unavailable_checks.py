@@ -13,6 +13,11 @@ from audit_checks import CheckOutcome
 
 UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     (
+        "broken_external_links.sampled_urls",
+        "broken_external_links",
+        "External destination health was not assessed because no eligible HTML page was available for the bounded external-link sample.",
+    ),
+    (
         "content.visible_text_volume",
         "content_quality",
         "Visible-text volume was not assessed because no bounded HTML page completed successfully.",
