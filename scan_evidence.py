@@ -235,7 +235,7 @@ async def render_scan_result_pdf(
     coverage: dict,
     summary: dict,
     client_name: str | None = None,
-    branding_enabled: bool = True,
+    branding_enabled: bool = False,
 ) -> bytes:
     """Render a scoped scan result using authorized captures and entitled owner branding."""
     branding = None
