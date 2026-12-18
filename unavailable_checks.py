@@ -303,6 +303,51 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Product structured-data source review was not performed because no eligible product page was fetched.",
     ),
     (
+        "structured_data.visible_price_consistency",
+        "structured_data",
+        "Visible product price and Product/Offer JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
+        "structured_data.visible_currency_consistency",
+        "structured_data",
+        "Visible product currency and Product/Offer JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
+        "structured_data.visible_availability_consistency",
+        "structured_data",
+        "Visible product availability and Product/Offer JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
+        "structured_data.visible_name_consistency",
+        "structured_data",
+        "Visible product name and Product JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
+        "structured_data.visible_sku_consistency",
+        "structured_data",
+        "Visible SKU and Product JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
+        "structured_data.visible_gtin_consistency",
+        "structured_data",
+        "Visible GTIN and Product JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
+        "structured_data.visible_brand_consistency",
+        "structured_data",
+        "Visible brand and Product JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
+        "structured_data.visible_mpn_consistency",
+        "structured_data",
+        "Visible MPN and Product JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
+        "structured_data.visible_condition_consistency",
+        "structured_data",
+        "Visible product condition and Offer JSON-LD consistency were not compared because no eligible product detail page was fetched.",
+    ),
+    (
         "ecommerce_catalog.navigation",
         "ecommerce_catalog",
         "Product/category navigation source review was not performed because no eligible catalog page was fetched.",
