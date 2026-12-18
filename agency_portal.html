@@ -300,8 +300,24 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
       const me=await api("/api/v1/agency/team/auth/me",{},expectedVersion);
       assertCurrentSession(expectedVersion);
       $("identity").textContent=me.email+" · "+me.role;
-      try { const branding=await api("/api/v1/agency/team/branding",{},expectedVersion); assertCurrentSession(expectedVersion); applyAgencyBranding(branding); }
-      catch (_) { assertCurrentSession(expectedVersion); applyAgencyBranding(null); }
+      try {
+        const branding=await api("/api/v1/agency/team/branding",{},expectedVersion);
+        assertCurrentSession(expectedVersion);
+        applyAgencyBranding(branding);
+        if (branding.logo_stored === true) {
+          try {
+            const objectUrl=await privateBlob("/api/v1/agency/team/branding/logo",expectedVersion);
+            assertCurrentSession(expectedVersion);
+            screenshotObjectUrls.add(objectUrl);
+            const logo=$("agencyBrandLogo");
+            logo.src=objectUrl;
+            logo.style.display="block";
+          } catch (_) {
+            assertCurrentSession(expectedVersion);
+            // Keep the agency name/color even if the private logo service is unavailable.
+          }
+        }
+      } catch (_) { assertCurrentSession(expectedVersion); applyAgencyBranding(null); }
       await loadWorkspaces(expectedVersion);
     } catch(error){if(expectedVersion===sessionVersion){showSignedOut();$("loginStatus").textContent=error.message;}}
   }
