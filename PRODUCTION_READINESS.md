@@ -1,45 +1,73 @@
-# Backend production-readiness checklist
+# Production readiness and release gates
 
-## Why quota reservations exist
+## System architecture
 
-The previous request flow held a PostgreSQL `SELECT ... FOR UPDATE` lock while PageSpeed and Groq requests ran. That allowed a slow external request to hold a database lock long enough for a second request to hit the configured database command timeout.
+- **Supabase PostgreSQL** is the canonical licensing, quota, audit-engine, package, and billing-event database.
+- **Hostinger MySQL** is the SaaS operational database for customer accounts/sessions, websites, scan jobs, agencies/workspaces, operational events, and report/evidence metadata.
+- **Hostinger private storage** stores PDFs, uploaded logos, and scan screenshots through the signed PHP bridge.
+- **Vercel** hosts the API, portals, and scheduled retention endpoint.
+- **Isolated Playwright browser service** performs bounded, authenticated-by-HMAC rendered-page inspection. The browser worker blocks state-changing HTTP methods and service workers.
+- **GitHub Actions scheduler** invokes the scan-worker endpoint using a strong bearer secret.
 
-The new flow creates a short-lived quota reservation in a short transaction, commits it, and only then calls external services. The successful audit record and reservation deletion are committed together. Failed audits release their reservation. Reservations expire after 15 minutes so an interrupted invocation cannot block quota indefinitely.
+Do not add cross-database foreign keys or joins. Do not place SaaS operational tables in Supabase or Supabase credentials in the WordPress plugin. Application startup must not apply DDL automatically.
 
-## Required database migration
+## Required deployment configuration
 
-**Do not deploy the application code until this migration has been applied to the production Supabase PostgreSQL database.**
+Configure secrets in the relevant platform secret managers. Never commit real values or print secret values in diagnostics.
 
-Run the SQL in `migrations/001_audit_quota_reservations.sql` once. It creates `audit_quota_reservations` and its indexes. The statement is safe to re-run.
+| Area | Required settings | Notes |
+|---|---|---|
+| Supabase | `DATABASE_URL`, `DATABASE_SSL=true` | TLS-enabled PostgreSQL connection. |
+| Hostinger MySQL | `HOSTINGER_DATABASE_URL`, `HOSTINGER_DB_SSL=true` | Separate operational database. |
+| AI and performance | `GROQ_API_KEY`, `PAGE_SPEED_API_KEY` | Provider credentials for audit execution. |
+| Private storage | `HOSTINGER_STORAGE_BASE_URL`, `HOSTINGER_STORAGE_HMAC_SECRET` | HTTPS bridge URL; HMAC secret at least 32 random bytes and identical to the bridge configuration. |
+| Browser worker | `BROWSER_AUDIT_SERVICE_URL`, `BROWSER_AUDIT_SHARED_SECRET` | HTTPS origin and shared secret of at least 32 random bytes; values must match the isolated service. |
+| Account/admin security | `ACCOUNT_AUTH_SECRET`, `ADMIN_API_KEY` | Each must contain at least 32 random bytes. |
+| Retention/worker scheduling | `CRON_SECRET`, `SCAN_WORKER_URL` | Cron/worker bearer secret at least 32 random bytes. Optional `SCAN_WORKER_TOKEN` must also be at least 32 bytes. |
+| Paddle | `PADDLE_ENVIRONMENT`, `PADDLE_API_KEY`, `PADDLE_CLIENT_TOKEN`, `PADDLE_WEBHOOK_SECRET` | Use sandbox until the billing acceptance gate is approved. `PADDLE_CHECKOUT_URL` is an optional hosted-checkout override. |
+| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_TLS_MODE` | Required for passwordless sign-in and transactional delivery. |
+| Public app/contact | `PUBLIC_APP_URL`, `EAA_CONTACT_FORM_SECRET`, `EAA_CONTACT_TO_EMAIL` | Contact-form HMAC secret must contain at least 32 random bytes. |
 
-Before deploying the partial-audit/PageSpeed-fallback change, also apply `migrations/20261025_optional_pagespeed_metrics.sql`. It allows the legacy `audit_leads.mobile_score` and `audit_leads.speed_index_sec` columns to be NULL when an external PageSpeed measurement is unavailable. NULL means “not measured”; do not backfill missing results with zero or other synthetic values.
+The admin operations panel reports configuration readiness for the critical integrations without returning secret values. A valid configuration indicator is not proof that an external service is reachable or that a full workflow has passed acceptance.
 
-## Automated tests
+## Database migration gate
 
-Run:
+Migrations are explicit release operations. They are not run automatically at application startup and must not be applied to production without approval.
 
-```bash
-pip install -r requirements-dev.txt
-pytest -q
-```
+1. Review the Supabase PostgreSQL migration set and the Hostinger MySQL migration set separately.
+2. Take verified backups and identify the exact target environment before applying any migration.
+3. Apply migrations in their documented dependency order.
+4. Confirm the schema using `GET /health-check`; both database engines must report connected and schema-ready.
+5. Preserve migration logs and rollback/recovery instructions.
 
-The test suite uses a dedicated PostgreSQL database. Never point `DATABASE_URL` at production when running tests: the fixture drops and recreates tables.
+The Hostinger scan-evidence migration, private-storage bridge deployment, and related report/evidence metadata migrations remain external release gates until applied and accepted in a non-production environment.
 
-GitHub Actions runs the tests against an isolated PostgreSQL service on pushes to the main/fix branches and pull requests.
+## External integration acceptance gates
 
-## Deployment gate
+These actions require a user-approved non-production environment and credentials. Source implementation alone does not close them.
 
-Before merging/deploying:
+- [ ] **Hostinger database:** apply the approved operational schema migrations; confirm required tables, columns, and indexes.
+- [ ] **Private storage:** deploy the signed Hostinger PHP bridge; verify authenticated PDF/logo/screenshot upload, download, checksum validation, delete, and retryable cleanup.
+- [ ] **Browser service:** deploy the isolated Playwright worker; confirm HMAC request/response handling, public-egress restrictions, bounded navigation, blocked state-changing requests, and screenshot retrieval.
+- [ ] **Paddle sandbox:** configure products/prices and complete hosted checkout, webhook signature handling, subscription changes, cancellation, failed-payment and reconciliation workflows.
+- [ ] **Transactional email:** verify passwordless sign-in, account email change, invitation, billing and lifecycle messages through controlled SMTP.
+- [ ] **WordPress runtime:** install the plugin on a non-production store; verify license/site linking, audit enqueueing, status/results, disconnect/revoke, and tenant boundaries.
+- [ ] **Customer/agency browser acceptance:** exercise customer and agency portals against a controlled test store; verify saved findings, evidence, workspace/team permissions, private PDF downloads, branding, and session revocation.
+- [ ] **Retention and worker scheduling:** confirm Vercel retention cron and GitHub Actions scan-worker scheduler use the same configured strong bearer secret and process due work safely.
+- [ ] **Operational sign-off:** review admin readiness indicators, queues, failures, retention behavior, and recovery procedures.
 
-- [ ] GitHub Actions test workflow passes.
-- [ ] Apply the quota-reservation migration to production Supabase.
-- [ ] Apply `migrations/20261025_optional_pagespeed_metrics.sql` before deploying code that permits PageSpeed-unavailable partial reports.
-- [ ] Confirm Vercel production environment has `DATABASE_URL`, `GROQ_API_KEY`, and `PAGE_SPEED_API_KEY`.
-- [ ] Confirm database TLS remains enabled in production (`DATABASE_SSL` unset or set to `true`).
-- [ ] Confirm `GET /health-check` returns database connectivity.
-- [ ] Run a production concurrency test using a temporary license with monthly quota 1: two overlapping requests should return exactly one 200 and one 429, and save exactly one audit record.
-- [ ] Remove the temporary test license and test audit row after verifying the result.
+## Test execution policy
 
-## Security note
+Automated tests, test scaffolding, and repeated verification runs are deliberately deferred until the complete product implementation is finished, as instructed by the project owner. Do not run tests or create test-only milestones before that gate is released.
 
-Database TLS certificate verification is enabled by default. `DATABASE_SSL=false` is intended only for local/CI test databases and must not be set in production.
+When implementation is declared complete and the owner explicitly authorizes the verification phase, use isolated non-production databases only. Never point test fixtures at production; existing fixtures may drop and recreate their configured test schema.
+
+## Production deployment gate
+
+- [ ] All source requirements are implemented and reviewed.
+- [ ] All non-production migrations and external integration acceptance gates are complete.
+- [ ] The owner has approved the production change window, migrations, provider operations, email delivery, DNS changes, and deployment.
+- [ ] Production environment variables are independently reviewed without exposing their values.
+- [ ] Backups, rollback steps, monitoring, and incident ownership are confirmed.
+
+Do not merge to the default branch, apply production migrations, change DNS, send live provider messages, run live payments/audits, or deploy production without explicit approval.
