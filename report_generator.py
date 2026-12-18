@@ -1769,6 +1769,9 @@ def render_audit_pdf(
             "exact duplicate visible content across sampled pages": "content.exact_duplicate_copy",
             "near-duplicate visible content needs editorial review": "content.near_duplicate_copy",
             "some links use generic text that may not explain their destination": "accessibility.link_text_descriptive",
+            "baseline browser security headers need review": "security_headers.standard_headers",
+            "hsts policy may need review": "security_headers.header_quality",
+            "cookie security attributes need review": "security_cookies.cookie_attributes",
         }
         expected_check_id = check_id_by_title.get(title_key)
         recorded_outcomes = [
