@@ -803,6 +803,7 @@ def record_homepage_outcomes(
             ("structured_data.offer_price", "Offer price"),
             ("structured_data.offer_currency", "Offer currency"),
             ("structured_data.offer_availability", "Offer availability"),
+            ("structured_data.aggregate_offer_price_range", "AggregateOffer price-range consistency"),
         ):
             record(check_id, "structured_data", "not_assessed", f"{description} not assessed. {product_not_assessed}")
     else:
