@@ -1772,6 +1772,7 @@ def render_audit_pdf(
             "baseline browser security headers need review": "security_headers.standard_headers",
             "hsts policy may need review": "security_headers.header_quality",
             "cookie security attributes need review": "security_cookies.cookie_attributes",
+            "cross-origin access policy needs review": "security_headers.cors_policy",
         }
         expected_check_id = check_id_by_title.get(title_key)
         recorded_outcomes = [
