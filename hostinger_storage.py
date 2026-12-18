@@ -66,6 +66,15 @@ def storage_configured() -> bool:
                 and os.getenv("HOSTINGER_STORAGE_HMAC_SECRET", ""))
 
 
+def storage_configuration_valid() -> bool:
+    """Return whether the private storage bridge settings pass URL and secret validation."""
+    try:
+        _storage_config()
+    except HostingerStorageError:
+        return False
+    return True
+
+
 def _storage_config() -> tuple[str, bytes]:
     base_url = os.getenv("HOSTINGER_STORAGE_BASE_URL", "").strip().rstrip("/")
     secret = os.getenv("HOSTINGER_STORAGE_HMAC_SECRET", "")
