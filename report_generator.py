@@ -1740,6 +1740,7 @@ def render_audit_pdf(
             "rendered main content landmark needs review": "accessibility.rendered_main_landmark",
             "duplicate ids were detected in the rendered document": "accessibility.rendered_duplicate_ids",
             "rendered aria references do not resolve uniquely": "accessibility.rendered_aria_references",
+            "cross-origin frontend assets need subresource-integrity review": "security_dependency.subresource_integrity",
             "focusable controls are inside aria-hidden content": "accessibility.rendered_aria_hidden_focusables",
             "robots.txt availability": "robots_txt.discovery_rules",
             "robots.txt directive summary": "discovery.robots_txt.directives",
