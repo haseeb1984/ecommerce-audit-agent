@@ -6,6 +6,7 @@ on the initial HTML response.
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 from html.parser import HTMLParser
@@ -38,12 +39,15 @@ class _ScriptSourceParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.sources: list[str] = []
+        self.resources: list[dict[str, str]] = []
 
     def handle_starttag(self, tag: str, attrs) -> None:
         tag_name = tag.lower()
         values = {key.lower(): value or "" for key, value in attrs}
+        resource_kind = ""
         if tag_name == "script":
             source = values.get("src", "").strip()
+            resource_kind = "script"
         elif tag_name == "link":
             rel_tokens = {token.lower() for token in values.get("rel", "").split()}
             asset_type = values.get("as", "").lower()
@@ -54,10 +58,17 @@ class _ScriptSourceParser(HTMLParser):
                 and asset_type == "script"
             )
             source = values.get("href", "").strip() if is_stylesheet or is_style_preload or is_script_preload else ""
+            resource_kind = "style" if is_stylesheet or is_style_preload else "script"
         else:
             source = ""
         if source and len(self.sources) < 200:
             self.sources.append(source)
+            self.resources.append({
+                "url": source,
+                "kind": resource_kind,
+                "integrity": values.get("integrity", "").strip(),
+                "crossorigin": values.get("crossorigin", "").strip().lower(),
+            })
 
 
 def extract_versioned_dependencies(html: str, page_url: str) -> list[dict[str, str]]:
@@ -104,6 +115,95 @@ def extract_versioned_dependencies(html: str, page_url: str) -> list[dict[str, s
         if len(found) >= MAX_DEPENDENCIES:
             break
     return list(found.values())
+
+
+def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditFinding], str, str]:
+    """Review SRI metadata on cross-origin scripts/styles in the initial HTML."""
+    parser = _ScriptSourceParser()
+    try:
+        parser.feed(html)
+        parser.close()
+    except Exception as exc:
+        return [], "not_assessed", f"External resource integrity metadata could not be parsed ({type(exc).__name__})."
+
+    try:
+        page = urlsplit(page_url)
+        page_port = page.port or (443 if page.scheme.lower() == "https" else 80)
+        page_origin = (page.scheme.lower(), (page.hostname or "").lower().rstrip("."), page_port)
+    except ValueError:
+        return [], "not_assessed", "The audited page origin was invalid; external resource integrity could not be assessed."
+
+    external_resources: list[dict[str, str]] = []
+    for resource in parser.resources:
+        try:
+            parts = urlsplit(urljoin(page_url, resource["url"]))
+            if parts.scheme.lower() not in {"http", "https"} or not parts.hostname:
+                continue
+            if parts.username is not None or parts.password is not None:
+                continue
+            port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+            origin = (parts.scheme.lower(), parts.hostname.lower().rstrip("."), port)
+        except (ValueError, UnicodeError):
+            continue
+        if origin != page_origin:
+            external_resources.append(resource)
+
+    if not external_resources:
+        return [], "not_assessed", "No cross-origin script or stylesheet references were detected in the bounded initial-HTML resource sample; runtime-loaded resources were not inspected."
+
+    missing: list[str] = []
+    malformed: list[str] = []
+    missing_cors: list[str] = []
+    for resource in external_resources[:MAX_DEPENDENCIES]:
+        tokens = resource["integrity"].split()
+        valid_integrity = False
+        for token in tokens:
+            match = re.fullmatch(r"(sha256|sha384|sha512)-([A-Za-z0-9+/]+={0,2})(?:\?.*)?", token)
+            if not match:
+                continue
+            try:
+                digest = base64.b64decode(match.group(2), validate=True)
+            except (ValueError, base64.binascii.Error):
+                continue
+            expected_length = {"sha256": 32, "sha384": 48, "sha512": 64}[match.group(1)]
+            if len(digest) == expected_length:
+                valid_integrity = True
+                break
+        if not tokens:
+            missing.append(resource["kind"])
+        elif not valid_integrity:
+            malformed.append(resource["kind"])
+        elif resource["crossorigin"] not in {"anonymous", "use-credentials"}:
+            missing_cors.append(resource["kind"])
+
+    inspected = min(len(external_resources), MAX_DEPENDENCIES)
+    omitted = max(0, len(external_resources) - inspected)
+    if missing or malformed or missing_cors or omitted:
+        evidence = (
+            f"Cross-origin script/stylesheet references inspected: {inspected} of {len(external_resources)}; "
+            f"missing integrity metadata: {len(missing)}; malformed/unusable integrity metadata: {len(malformed)}; "
+            f"valid integrity without an explicit crossorigin mode: {len(missing_cors)}; "
+            f"additional references beyond the cap: {omitted}. This is a source-level review signal; "
+            "the remote response's CORS behavior and actual downloaded bytes were not verified."
+        )
+        finding = _finding(
+            "security_dependency",
+            "Cross-origin frontend assets need subresource-integrity review",
+            "manual_review_required",
+            "low",
+            evidence,
+            "Subresource Integrity can let browsers verify that a fetched cross-origin script or stylesheet matches an expected cryptographic digest. Missing or unusable metadata increases reliance on the third-party host and does not by itself prove that an asset was tampered with.",
+            "For stable third-party assets, pin an immutable version and add a valid sha256/sha384/sha512 integrity value with an appropriate crossorigin mode. For frequently changing assets, consider self-hosting and an explicit update process.",
+            ["Review each cross-origin script and stylesheet in the rendered page source.", "Generate SRI hashes from the exact approved asset bytes.", "Confirm the provider returns compatible CORS headers and that the page still loads after enabling SRI."],
+            page_url,
+        )
+        return [finding], "warning", evidence
+
+    evidence = (
+        f"All {inspected} sampled cross-origin script/stylesheet references included a syntactically valid SRI digest "
+        "and an explicit crossorigin mode. The remote bytes and CORS response were not independently verified."
+    )
+    return [], "pass", evidence
 
 
 async def inspect_client_dependency_versions(html: str, page_url: str) -> tuple[list[AuditFinding], list[str]]:
