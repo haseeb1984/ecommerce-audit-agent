@@ -22,18 +22,39 @@ ASSET_HINTS = {
     "security": re.compile(r"ssl.?secure|secure|security|norton|mcafee|trust.?seal|verified|protection|badge", re.I),
 }
 class _TrustSignalParser(HTMLParser):
+    _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+    _IGNORED = {"script", "style", "noscript", "svg", "template"}
+    _HIDDEN_CLASSES = {"hidden", "d-none", "is-hidden", "visually-hidden", "sr-only", "screen-reader-only"}
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.text_parts = []
         self.asset_refs = []
         self.text_length = 0
-        self.ignored_depth = 0
+        self._skip_stack: list[bool] = []
+
     def handle_starttag(self, tag, attrs):
         values = {key.lower(): value or "" for key, value in attrs}
         tag = tag.lower()
-        if tag in {"script", "style", "noscript", "svg"}:
-            self.ignored_depth += 1
+        classes = set(re.split(r"[^a-z0-9]+", values.get("class", "").lower()))
+        style = re.sub(r"\\s+", "", values.get("style", "").lower())
+        parent_skipped = self._skip_stack[-1] if self._skip_stack else False
+        hidden = (
+            parent_skipped
+            or tag in self._IGNORED
+            or "hidden" in values
+            or "inert" in values
+            or values.get("aria-hidden", "").strip().lower() == "true"
+            or bool(classes.intersection(self._HIDDEN_CLASSES))
+            or "display:none" in style
+            or "visibility:hidden" in style
+        )
+        self._skip_stack.append(hidden)
+        if hidden:
+            if tag in self._VOID:
+                self._skip_stack.pop()
             return
+
         if tag in {"img", "iframe", "source"}:
             for key in ("src", "data-src", "alt", "title", "aria-label"):
                 value = values.get(key, "").strip()
@@ -54,11 +75,21 @@ class _TrustSignalParser(HTMLParser):
                         safe_href_signal = href.split("?", 1)[0].split("#", 1)[0]
                     if safe_href_signal:
                         self.asset_refs.append(safe_href_signal[:500])
+
+        if tag in self._VOID:
+            self._skip_stack.pop()
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag.lower() not in self._VOID:
+            self.handle_endtag(tag)
+
     def handle_endtag(self, tag):
-        if tag.lower() in {"script", "style", "noscript", "svg"} and self.ignored_depth:
-            self.ignored_depth -= 1
+        if self._skip_stack:
+            self._skip_stack.pop()
+
     def handle_data(self, data):
-        if self.ignored_depth or self.text_length >= MAX_TEXT_CHARS:
+        if (self._skip_stack and self._skip_stack[-1]) or self.text_length >= MAX_TEXT_CHARS:
             return
         clean = " ".join(data.split())
         if clean:
