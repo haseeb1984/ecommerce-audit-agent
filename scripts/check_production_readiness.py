@@ -190,6 +190,17 @@ def _configuration_status() -> tuple[list[str], list[str]]:
             ready = len(os.getenv("ADMIN_API_KEY", "").encode("utf-8")) >= 32
             if not ready:
                 details.append("ADMIN_API_KEY must contain at least 32 bytes of secret material")
+        elif group == "paddle_billing":
+            paddle_api_ready = bool(os.getenv("PADDLE_API_KEY", "").strip())
+            paddle_client_ready = bool(os.getenv("PADDLE_CLIENT_TOKEN", "").strip())
+            paddle_webhook_ready = len(os.getenv("PADDLE_WEBHOOK_SECRET", "").encode("utf-8")) >= 32
+            ready = paddle_api_ready and paddle_client_ready and paddle_webhook_ready
+            if not paddle_api_ready:
+                details.append("PADDLE_API_KEY must be configured")
+            if not paddle_client_ready:
+                details.append("PADDLE_CLIENT_TOKEN must be configured")
+            if not paddle_webhook_ready:
+                details.append("PADDLE_WEBHOOK_SECRET must contain at least 32 bytes")
         elif group == "hostinger_private_storage":
             storage_url_ready = _valid_hostinger_storage_url(
                 os.getenv("HOSTINGER_STORAGE_BASE_URL", "")
