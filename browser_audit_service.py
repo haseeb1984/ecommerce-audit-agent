@@ -1195,6 +1195,15 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         "evidence_ref": "browser.performance.lab_vitals",
                     })
                     outcomes.append({
+                        "check_id": "performance.browser_inp_interaction",
+                        "category": "performance", "page_url": _safe_evidence_url(page.url),
+                        "outcome": "not_assessed",
+                        "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "method": "passive read-only browser render without synthetic user interaction",
+                        "evidence": "Lab INP was not measured because this audit does not generate user interactions. Use owner-authorized interaction testing or Chrome UX Report field data; no INP pass is inferred.",
+                        "evidence_ref": "browser.performance.inp_not_assessed",
+                    })
+                    outcomes.append({
                         "check_id": "performance.browser_navigation_timing",
                         "category": "performance", "page_url": _safe_evidence_url(page.url),
                         "outcome": "pass" if performance_data["navigation"] else "not_assessed",
