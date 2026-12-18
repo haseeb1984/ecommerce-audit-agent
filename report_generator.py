@@ -1742,6 +1742,7 @@ def render_audit_pdf(
             "rendered aria references do not resolve uniquely": "accessibility.rendered_aria_references",
             "cross-origin frontend assets need subresource-integrity review": "security_dependency.subresource_integrity",
             "focusable controls are inside aria-hidden content": "accessibility.rendered_aria_hidden_focusables",
+            "rendered interactive targets may be too small": "mobile_ux.rendered_touch_targets",
             "robots.txt availability": "robots_txt.discovery_rules",
             "robots.txt directive summary": "discovery.robots_txt.directives",
             "robots.txt may block the entire site": "discovery.robots_txt.wildcard_block",
