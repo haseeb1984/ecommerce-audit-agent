@@ -602,7 +602,7 @@ async def download_scan_job_report(
             client_name=client_name,
             branding_enabled=plan_features(license_obj.tier)["white_label_branding"],
         )
-    except (TypeError, ValueError) as exc:
+    except Exception as exc:
         logger.error(
             "Persisted scan result could not be rendered (job_id=%s, error_type=%s)",
             job_id,
