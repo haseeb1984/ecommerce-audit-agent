@@ -25,7 +25,7 @@
 - Mobile viewport/responsive signals where measurable.
 - Performance diagnostics including PageSpeed/Lighthouse-derived metrics where configured, with separate URL-level and origin-level LCP, CLS and INP field outcomes when Chrome UX Report data is returned; absent field data remains not assessed.
 - SSL/TLS, negotiated protocol/cipher, HTTPS redirect and mixed-content observations; missing HSTS on HTTPS storefronts is included in baseline hardening review.
-- Security-header, cookie-attribute, exposed-path and public-configuration signal checks.
+- Security-header, cookie-attribute, CORS, HSTS, privacy-risky Referrer-Policy, exposed-path and public-configuration signal checks.
 - Analytics/pixel tag detection and visible consent-interface signals.
 - Conversion/checkout and trust-signal observations limited to publicly observable evidence.
 - Content visible-text volume, exact duplicate-copy fingerprints, and bounded five-word-shingle near-duplicate comparisons within the fetched sample; similarity results remain editorial review signals, not search-engine duplicate-content verdicts.
