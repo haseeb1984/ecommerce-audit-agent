@@ -495,6 +495,64 @@ async def health_check(
     operational_db: AsyncSession | None = Depends(get_optional_hostinger_db),
 ):
     """Check licensing/audit PostgreSQL and SaaS operational MySQL independently."""
+    from sqlalchemy import ForeignKeyConstraint, PrimaryKeyConstraint, UniqueConstraint
+
+    def mapped_indexes(tables, postgres: bool) -> set[tuple[str, str]]:
+        required = {
+            (table.name, index.name)
+            for table in tables
+            for index in table.indexes
+            if index.name
+        }
+        required.update(
+            (table.name, constraint.name)
+            for table in tables
+            for constraint in table.constraints
+            if isinstance(constraint, UniqueConstraint) and constraint.name
+        )
+        for table in tables:
+            if table.primary_key.columns:
+                primary_name = table.primary_key.name or (
+                    f"{table.name}_pkey" if postgres else "PRIMARY"
+                )
+                required.add((table.name, primary_name))
+        return required
+
+    def mapped_foreign_keys(tables) -> set[tuple]:
+        required = set()
+        for table in tables:
+            for constraint in table.constraints:
+                if not isinstance(constraint, ForeignKeyConstraint):
+                    continue
+                elements = list(constraint.elements)
+                if not elements:
+                    continue
+                required.add((
+                    table.name,
+                    tuple(element.parent.name for element in elements),
+                    constraint.referred_table.name,
+                    tuple(element.column.name for element in elements),
+                ))
+        return required
+
+    def observed_foreign_keys(rows) -> set[tuple]:
+        grouped = {}
+        for table_name, constraint_name, column_name, referenced_table, referenced_column, ordinal in rows:
+            group = grouped.setdefault(
+                (table_name, constraint_name),
+                {"columns": [], "referenced_table": referenced_table, "referenced_columns": []},
+            )
+            group["columns"].append((ordinal, column_name))
+            group["referenced_columns"].append((ordinal, referenced_column))
+        return {
+            (
+                table_name,
+                tuple(column for _, column in sorted(group["columns"])),
+                group["referenced_table"],
+                tuple(column for _, column in sorted(group["referenced_columns"])),
+            )
+            for (table_name, _), group in grouped.items()
+        }
     licensing_tables = {
         "software_licenses",
         "api_keys",
@@ -516,9 +574,11 @@ async def health_check(
     pg_missing_tables = []
     pg_missing_columns = {}
     pg_missing_indexes = []
+    pg_missing_foreign_keys = []
     mysql_missing_tables = []
     mysql_missing_columns = {}
     mysql_missing_indexes = []
+    mysql_missing_foreign_keys = []
     try:
         pg_ping = await db.execute(text("SELECT 1"))
         licensing_connected = True
@@ -551,21 +611,42 @@ async def health_check(
                 name: columns for name, columns in pg_missing_columns.items() if columns
             }
 
+            licensing_metadata = [Base.metadata.tables[name] for name in licensing_tables]
             pg_index_result = await db.execute(text(
-                "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()"
+                "SELECT tablename, indexname FROM pg_indexes WHERE schemaname = current_schema()"
             ))
-            pg_existing_indexes = set(pg_index_result.scalars().all())
-            pg_required_indexes = {
-                index.name
-                for table_name in licensing_tables
-                for index in Base.metadata.tables[table_name].indexes
-                if index.name
-            }
-            pg_required_indexes.add("uq_saas_plan_packages_paddle_price_id")
+            pg_existing_indexes = {(row[0], row[1]) for row in pg_index_result.all()}
+            pg_required_indexes = mapped_indexes(licensing_metadata, postgres=True)
+            pg_required_indexes.add(("saas_plan_packages", "uq_saas_plan_packages_paddle_price_id"))
             pg_missing_indexes = sorted(pg_required_indexes - pg_existing_indexes)
 
+            pg_fk_result = await db.execute(text("""
+                SELECT source.relname AS table_name, constraint_row.conname AS constraint_name,
+                       source_column.attname AS column_name,
+                       target.relname AS referenced_table_name,
+                       target_column.attname AS referenced_column_name,
+                       key_columns.ordinality
+                FROM pg_constraint AS constraint_row
+                JOIN pg_class AS source ON source.oid = constraint_row.conrelid
+                JOIN pg_namespace AS source_schema ON source_schema.oid = source.relnamespace
+                JOIN pg_class AS target ON target.oid = constraint_row.confrelid
+                CROSS JOIN LATERAL unnest(constraint_row.conkey, constraint_row.confkey)
+                    WITH ORDINALITY AS key_columns(source_attnum, target_attnum, ordinality)
+                JOIN pg_attribute AS source_column
+                  ON source_column.attrelid = constraint_row.conrelid
+                 AND source_column.attnum = key_columns.source_attnum
+                JOIN pg_attribute AS target_column
+                  ON target_column.attrelid = constraint_row.confrelid
+                 AND target_column.attnum = key_columns.target_attnum
+                WHERE constraint_row.contype = 'f'
+                  AND source_schema.nspname = current_schema()
+            """))
+            pg_observed_foreign_keys = observed_foreign_keys(pg_fk_result.all())
+            pg_required_foreign_keys = mapped_foreign_keys(licensing_metadata)
+            pg_missing_foreign_keys = sorted(pg_required_foreign_keys - pg_observed_foreign_keys)
+
         licensing_ready = not (
-            pg_missing_tables or pg_missing_columns or pg_missing_indexes
+            pg_missing_tables or pg_missing_columns or pg_missing_indexes or pg_missing_foreign_keys
         )
 
         active_database = "operational"
@@ -604,35 +685,39 @@ async def health_check(
             mysql_missing_columns = {
                 name: columns for name, columns in mysql_missing_columns.items() if columns
             }
-            from sqlalchemy import UniqueConstraint
+            hostinger_metadata = list(HostingerBase.metadata.tables.values())
             mysql_index_result = await operational_db.execute(text(
-                "SELECT DISTINCT index_name FROM information_schema.statistics "
+                "SELECT DISTINCT table_name, index_name FROM information_schema.statistics "
                 "WHERE table_schema = DATABASE()"
             ))
-            mysql_existing_indexes = set(mysql_index_result.scalars().all())
-            mysql_required_indexes = {
-                index.name
-                for table in HostingerBase.metadata.tables.values()
-                for index in table.indexes
-                if index.name
-            } | {
-                constraint.name
-                for table in HostingerBase.metadata.tables.values()
-                for constraint in table.constraints
-                if isinstance(constraint, UniqueConstraint) and constraint.name
-            }
+            mysql_existing_indexes = {(row[0], row[1]) for row in mysql_index_result.all()}
+            mysql_required_indexes = mapped_indexes(hostinger_metadata, postgres=False)
             mysql_missing_indexes = sorted(mysql_required_indexes - mysql_existing_indexes)
 
+            mysql_fk_result = await operational_db.execute(text("""
+                SELECT table_name, constraint_name, column_name,
+                       referenced_table_name, referenced_column_name, ordinal_position
+                FROM information_schema.key_column_usage
+                WHERE table_schema = DATABASE()
+                  AND referenced_table_name IS NOT NULL
+                ORDER BY table_name, constraint_name, ordinal_position
+            """))
+            mysql_observed_foreign_keys = observed_foreign_keys(mysql_fk_result.all())
+            mysql_required_foreign_keys = mapped_foreign_keys(hostinger_metadata)
+            mysql_missing_foreign_keys = sorted(mysql_required_foreign_keys - mysql_observed_foreign_keys)
+
         operational_ready = not (
-            mysql_missing_tables or mysql_missing_columns or mysql_missing_indexes
+            mysql_missing_tables or mysql_missing_columns or mysql_missing_indexes or mysql_missing_foreign_keys
         )
         overall_ready = licensing_ready and operational_ready
 
         if not overall_ready:
             logger.error(
-                "Database readiness failed (licensing_missing_tables=%s, operational_missing_tables=%s)",
+                "Database readiness failed (licensing_missing_tables=%s, licensing_missing_fks=%s, operational_missing_tables=%s, operational_missing_fks=%s)",
                 len(pg_missing_tables),
+                len(pg_missing_foreign_keys),
                 len(mysql_missing_tables),
+                len(mysql_missing_foreign_keys),
             )
             raise HTTPException(
                 status_code=503,
@@ -645,6 +730,7 @@ async def health_check(
                         "missing_tables": pg_missing_tables,
                         "missing_columns": pg_missing_columns,
                         "missing_indexes": pg_missing_indexes,
+                        "missing_foreign_keys": pg_missing_foreign_keys,
                     },
                     "operational_database": {
                         "engine": "mysql",
@@ -653,6 +739,7 @@ async def health_check(
                         "missing_tables": mysql_missing_tables,
                         "missing_columns": mysql_missing_columns,
                         "missing_indexes": mysql_missing_indexes,
+                        "missing_foreign_keys": mysql_missing_foreign_keys,
                     },
                 },
             )
