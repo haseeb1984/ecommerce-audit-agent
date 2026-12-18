@@ -53,6 +53,12 @@ _SENSITIVE_EXTERNAL_PATH_SEGMENT = re.compile(
     r"(^|[-_.])(?:auth|authorize|authorization|oauth|sso|callback|login|logout|log-out|signout|sign-out|account|profile|billing|cart|basket|token|secret|password|reset|recovery|invite|invitation|verify|verification|confirm|confirmation|session|magic|otp|checkout|payment|order|delete|remove|cancel|revoke|unsubscribe|optout|opt-out|deactivate|disable|activation|activate|consent)(?:$|[-_.])",
     re.IGNORECASE,
 )
+
+def _has_sensitive_path_segment(path: str) -> bool:
+    """Avoid GET requests to routes that commonly perform or expose sensitive actions."""
+    decoded_path = unquote(path)
+    segments = [segment.casefold() for segment in decoded_path.split("/") if segment]
+    return any(_SENSITIVE_EXTERNAL_PATH_SEGMENT.search(segment) for segment in segments)
 MAX_URLS_FROM_SITEMAP = 100
 MAX_CHILD_SITEMAPS = 3
 MAX_SITEMAP_DOCUMENTS = 8
@@ -2101,11 +2107,21 @@ async def run_bounded_site_crawl(
         external_link_candidates: dict[str, tuple[str, bool]] = {}
         external_link_sample_capped = False
         external_sensitive_path_skipped = 0
+        sensitive_internal_paths_skipped = 0
+        sensitive_sitemap_paths_skipped = 0
         # Keep the initial homepage/sitemap discoveries, then append newly found
         # same-origin links as pages are inspected. Python's list iterator observes
         # appended entries, providing bounded breadth-first traversal without an
         # unbounded queue or a second crawler implementation.
-        crawl_queue = [_canonical_page_url(final_home), *candidates]
+        safe_initial_candidates = []
+        for candidate in candidates:
+            if _has_sensitive_path_segment(urlsplit(candidate).path):
+                sensitive_internal_paths_skipped += 1
+                if candidate in sitemap_discovered_urls:
+                    sensitive_sitemap_paths_skipped += 1
+                continue
+            safe_initial_candidates.append(candidate)
+        crawl_queue = [_canonical_page_url(final_home), *safe_initial_candidates]
         queued_urls = set(crawl_queue)
         processed_page_keys: set[str] = set()
         for url in crawl_queue:
@@ -2240,12 +2256,9 @@ async def run_bounded_site_crawl(
                         for segment in decoded_external_path.split("/")
                         if segment
                     ]
-                    if any(
-                        _SENSITIVE_EXTERNAL_PATH_SEGMENT.search(segment)
-                        or (
-                            len(segment) >= 32
-                            and re.fullmatch(r"[A-Za-z0-9_.=-]+", segment) is not None
-                        )
+                    if _has_sensitive_path_segment(external_parts.path) or any(
+                        len(segment) >= 32
+                        and re.fullmatch(r"[A-Za-z0-9_.=-]+", segment) is not None
                         for segment in path_segments
                     ):
                         external_sensitive_path_skipped += 1
@@ -2330,6 +2343,11 @@ async def run_bounded_site_crawl(
                         )):
                             continue
                         if not _robots_path_allowed(candidate_url, robots_rules):
+                            continue
+                        if _has_sensitive_path_segment(urlsplit(candidate_url).path):
+                            sensitive_internal_paths_skipped += 1
+                            if candidate_url in sitemap_discovered_urls:
+                                sensitive_sitemap_paths_skipped += 1
                             continue
                         record_parameterized_url(absolute)
                         if candidate_url in queued_urls:
