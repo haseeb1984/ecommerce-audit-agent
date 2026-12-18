@@ -70,7 +70,7 @@ def storage_configuration_valid() -> bool:
     """Return whether the private storage bridge settings pass URL and secret validation."""
     try:
         _storage_config()
-    except HostingerStorageError:
+    except (HostingerStorageError, ValueError):
         return False
     return True
 
