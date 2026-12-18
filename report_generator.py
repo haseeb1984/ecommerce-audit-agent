@@ -1253,6 +1253,14 @@ def render_audit_pdf(
     """Render an audit result into a readable, text-selectable PDF."""
     buffer = BytesIO()
     safe_target_url = _safe_public_url(result.target_url) or "Target URL omitted (unsupported or unsafe URL)"
+    safe_client_name = re.sub(r"[\x00-\x1f\x7f]+", " ", client_name or "").strip()[:80]
+    safe_client_name = safe_client_name.encode("cp1252", errors="replace").decode("cp1252")
+    safe_brand_author = re.sub(r"[\x00-\x1f\x7f]+", " ", brand_name or "").strip()[:100]
+    safe_brand_author = safe_brand_author.encode("cp1252", errors="replace").decode("cp1252")
+    document_title = (
+        f"{safe_client_name} — ecommerce website audit — {safe_target_url}"
+        if safe_client_name else f"Ecommerce website audit — {safe_target_url}"
+    )
     doc = AuditPDFDocTemplate(
         buffer,
         pagesize=A4,
@@ -1260,9 +1268,12 @@ def render_audit_pdf(
         leftMargin=18 * mm,
         topMargin=18 * mm,
         bottomMargin=18 * mm,
-        title=f"Ecommerce website audit — {safe_target_url}",
-        author="Ecommerce Audit Agent",
-        subject="Evidence-first public website audit",
+        title=document_title,
+        author=safe_brand_author or "Ecommerce Audit Agent",
+        subject=(
+            f"Evidence-first public website audit for {safe_client_name}"
+            if safe_client_name else "Evidence-first public website audit"
+        ),
     )
     base = getSampleStyleSheet()
     title_style = ParagraphStyle(
