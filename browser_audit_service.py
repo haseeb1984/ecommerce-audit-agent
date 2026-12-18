@@ -16,6 +16,8 @@ import os
 import re
 import socket
 import time
+
+import httpx
 from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -173,6 +175,82 @@ LAB_VITALS_INIT_SCRIPT = """(() => {
 VIEWPORTS = ((320, 800), (360, 800), (375, 812), (390, 844), (414, 896), (768, 1024), (1365, 900))
 _BROWSER_SEMAPHORE = asyncio.Semaphore(2)
 _SEEN_REQUESTS: dict[str, int] = {}
+_REPLAY_TTL_SECONDS = 300
+
+
+def _durable_replay_config() -> tuple[str, str] | None:
+    endpoint = os.getenv("BROWSER_AUDIT_REPLAY_REDIS_URL", "").strip()
+    token = os.getenv("BROWSER_AUDIT_REPLAY_REDIS_TOKEN", "").strip()
+    if not endpoint and not token:
+        return None
+    try:
+        parsed = urlsplit(endpoint)
+        valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+    except ValueError:
+        valid_port = False
+        parsed = urlsplit("")
+    if (
+        not endpoint or not token or parsed.scheme != "https" or not parsed.hostname
+        or parsed.username is not None or parsed.password is not None
+        or parsed.path not in ("", "/") or parsed.query or parsed.fragment
+        or not valid_port or endpoint.endswith(":")
+        or any(character.isspace() for character in endpoint)
+    ):
+        raise RuntimeError("Browser replay Redis URL/token configuration is invalid")
+    return endpoint.rstrip("/"), token
+
+
+def _durable_replay_required() -> bool:
+    return os.getenv("BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY", "").strip().casefold() in {
+        "1", "true", "yes", "on"
+    }
+
+
+async def _claim_browser_request(request_id: str) -> None:
+    """Atomically claim a signed request ID across service instances when Redis is configured."""
+    try:
+        config = _durable_replay_config()
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Browser replay protection is misconfigured") from None
+
+    if config:
+        endpoint, token = config
+        request_digest = hashlib.sha256(request_id.encode("utf-8")).hexdigest()
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(3.0, connect=1.5), follow_redirects=False
+            ) as client:
+                response = await client.post(
+                    endpoint,
+                    json=["SET", f"eaa:browser-audit:replay:{request_digest}", request_digest, "NX", "EX", _REPLAY_TTL_SECONDS],
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+                response.raise_for_status()
+                result = response.json()
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(status_code=503, detail="Browser replay protection is temporarily unavailable") from None
+        if not isinstance(result, dict) or "result" not in result:
+            raise HTTPException(status_code=503, detail="Browser replay protection returned an invalid response")
+        if result["result"] == "OK":
+            return
+        if result["result"] is None:
+            raise HTTPException(status_code=409, detail="Duplicate browser audit request")
+        raise HTTPException(status_code=503, detail="Browser replay protection returned an unexpected response")
+
+    if _durable_replay_required():
+        raise HTTPException(status_code=503, detail="Durable browser replay protection is not configured")
+
+    # Compatibility mode for a deliberately single-instance service. This cache is
+    # process-local and must not be used to claim cross-instance replay protection.
+    now = int(time.time())
+    expired = [key for key, expires_at in _SEEN_REQUESTS.items() if expires_at <= now]
+    for key in expired:
+        _SEEN_REQUESTS.pop(key, None)
+    if request_id in _SEEN_REQUESTS:
+        raise HTTPException(status_code=409, detail="Duplicate browser audit request")
+    if len(_SEEN_REQUESTS) >= 10_000:
+        raise HTTPException(status_code=429, detail="Browser request replay cache is at capacity")
+    _SEEN_REQUESTS[request_id] = now + _REPLAY_TTL_SECONDS
 
 
 class BrowserAuditRequest(BaseModel):
@@ -487,7 +565,21 @@ def _format_internal_crawl_evidence(summary: dict) -> str:
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "browser": "playwright", "viewport_count": len(VIEWPORTS)}
+    try:
+        durable_replay_configured = _durable_replay_config() is not None
+        replay_configuration_valid = True
+    except RuntimeError:
+        durable_replay_configured = False
+        replay_configuration_valid = False
+    replay_mode = "durable_redis" if durable_replay_configured else "process_local"
+    return {
+        "status": "ok" if replay_configuration_valid else "degraded",
+        "browser": "playwright",
+        "viewport_count": len(VIEWPORTS),
+        "replay_protection": replay_mode,
+        "durable_replay_required": _durable_replay_required(),
+        "replay_configuration_valid": replay_configuration_valid,
+    }
 
 
 @app.post("/v1/audit")
@@ -498,15 +590,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
     if len(body) > MAX_REQUEST_BYTES:
         raise HTTPException(status_code=413, detail="Request too large")
     _verify_signature(x_audit_timestamp, x_audit_signature, body)
-    now = int(time.time())
-    for seen_id, expires_at in list(_SEEN_REQUESTS.items()):
-        if expires_at <= now:
-            _SEEN_REQUESTS.pop(seen_id, None)
-    if payload.request_id in _SEEN_REQUESTS:
-        raise HTTPException(status_code=409, detail="Duplicate browser audit request")
-    if len(_SEEN_REQUESTS) >= 10_000:
-        raise HTTPException(status_code=429, detail="Browser request replay cache is at capacity")
-    _SEEN_REQUESTS[payload.request_id] = now + 300
+    await _claim_browser_request(payload.request_id)
     target = str(payload.target_url)
     target_host = urlsplit(target).hostname or ""
     if not await _public_http_url(target):
