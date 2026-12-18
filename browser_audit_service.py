@@ -159,7 +159,7 @@ LAB_VITALS_INIT_SCRIPT = """(() => {
   try {
     const cls = new PerformanceObserver(list => {
       for (const entry of list.getEntries()) {
-        if (!entry.hadRecentInput) state._cls_entries.push({start: entry.startTime, value: entry.value});
+        if (!entry.hadRecentInput && state._cls_entries.length < 500) state._cls_entries.push({start: entry.startTime, value: entry.value});
       }
     });
     cls.observe({type: 'layout-shift', buffered: true});
@@ -167,7 +167,9 @@ LAB_VITALS_INIT_SCRIPT = """(() => {
   } catch (_) {}
   try {
     const longTasks = new PerformanceObserver(list => {
-      for (const entry of list.getEntries()) state._long_tasks.push(entry.duration);
+      for (const entry of list.getEntries()) {
+        if (state._long_tasks.length < 500) state._long_tasks.push(entry.duration);
+      }
     });
     longTasks.observe({type: 'longtask', buffered: true});
     state.longtask_supported = true;
