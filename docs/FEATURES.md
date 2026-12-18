@@ -106,7 +106,7 @@
 
 ## Operational and report details
 - /health-check independently checks PostgreSQL licensing tables and Hostinger MySQL operational tables, including expected columns and indexes, and returns structured not-ready details when schema requirements are unmet.
-- Browser worker authenticates requests with timestamped HMAC-SHA256 signatures, rejects stale signatures, limits request body size, deduplicates request IDs in a bounded in-memory replay cache, validates public HTTP(S) targets, and caps rendered pages, browser requests and same-site navigation.
+- Browser worker authenticates requests with timestamped HMAC-SHA256 signatures, rejects stale signatures, limits request body size, validates public HTTP(S) targets, and caps rendered pages, browser requests and same-site navigation. Replay IDs use atomic Redis REST `SET NX EX` claims when configured; `BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY=true` fails closed if the shared store is absent. Process-local replay protection remains a single-instance compatibility mode only.
 - PDF reports consolidate findings, outcomes, evidence, limitations and prioritized remediation/business-impact content; report output includes designed scorecards and infographics. Security assessment is a structured heuristic summary, not a compliance certification.
 
 ## Private report and branding storage (source-verified)
