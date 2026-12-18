@@ -375,6 +375,8 @@ def inspect_standard_security_headers(headers: dict[str, str], source_url: str) 
 
     if not normalized.get("permissions-policy"):
         missing.append("Permissions-Policy")
+    if urlsplit(source_url).scheme.lower() == "https" and not normalized.get("strict-transport-security"):
+        missing.append("Strict-Transport-Security (HTTPS)")
 
     # A directive name alone is not a framing restriction: an empty or malformed
     # frame-ancestors directive is ignored by browsers. Preserve CSP's first
@@ -401,7 +403,7 @@ def inspect_standard_security_headers(headers: dict[str, str], source_url: str) 
         "manual_review_required", "low",
         "Missing or non-standard header signals: " + "; ".join(missing) + ". This is a hardening checklist, not proof of an exploitable vulnerability.",
         "Browser security headers can reduce selected risks involving MIME-type sniffing, referrer leakage, browser capabilities, and unwanted framing. Their absence or malformed values alone do not establish that a site is vulnerable.",
-        "Review X-Content-Type-Options: nosniff, a recognized Referrer-Policy, a non-empty CSP frame-ancestors source list or valid X-Frame-Options value, and a Permissions-Policy matched to features the storefront uses. Validate behavior before deployment.",
+        "Review X-Content-Type-Options: nosniff, a recognized Referrer-Policy, a non-empty CSP frame-ancestors source list or valid X-Frame-Options value, and a Permissions-Policy matched to features the storefront uses. On HTTPS, consider a deliberate Strict-Transport-Security policy only after confirming every affected host is HTTPS-ready. Validate behavior before deployment.",
         ["Inspect response headers on representative public pages.", "Test checkout, payment embeds, analytics, and identity flows before changing policy."],
         source_url,
     )]
