@@ -1731,6 +1731,8 @@ def render_audit_pdf(
             "mobile viewport": "html.viewport_present",
             "character encoding is not explicitly declared": "html.charset_declared",
             "http and html character encoding declarations differ": "html.charset_declared",
+            "conflicting character encoding declarations detected": "html.charset_declared",
+            "multiple character encoding declarations detected": "html.charset_declared",
             "main content landmark not detected": "html.main_landmark_present",
             "robots.txt availability": "discovery.robots_txt.availability",
             "robots.txt directive summary": "discovery.robots_txt.directives",
