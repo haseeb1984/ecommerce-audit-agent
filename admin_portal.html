@@ -330,10 +330,12 @@ async function reconcileCustomerSubscription(subscriptionId,button){
   const d=await r.json().catch(()=>({}));
   if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   if(!r.ok)throw Error(d.detail||"Subscription reconciliation failed ("+r.status+")");
-  if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);
-  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(targetDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
+  const detailRefresh=loadCustomerAccount(targetEmail),detailRefreshVersion=customerDetailRequestVersion;
+  await detailRefresh;
+  if(actionSessionVersion!==adminSessionVersion||detailRefreshVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
   await refreshActions(true);
-  if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status("Paddle state reconciled: "+d.provider_status+" · License "+(d.license_active?"active":"inactive")+(d.plan_reconciled?" · Plan "+d.tier:" · plan unchanged"),"success");
+  if(actionSessionVersion===adminSessionVersion&&detailRefreshVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status("Paddle state reconciled: "+d.provider_status+" · License "+(d.license_active?"active":"inactive")+(d.plan_reconciled?" · Plan "+d.tier:" · plan unchanged"),"success");
  }catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
  finally{if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)button.disabled=false}
 }
@@ -347,7 +349,7 @@ async function cancelCustomerSubscription(subscriptionId,effectiveFrom){
  if(reason===null||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
  if(reason.trim().length<3){status("A cancellation reason of at least 3 characters is required.","error");return}
  if(!window.confirm("Request Paddle cancellation at the next billing period for "+subscriptionId+"?")||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
- try{const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});const d=await r.json().catch(()=>({}));if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;await refreshActions(true);if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(d.message||"Paddle accepted cancellation request.","success")}catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
+ try{const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});const d=await r.json().catch(()=>({}));if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");if(targetDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;const detailRefresh=loadCustomerAccount(targetEmail),detailRefreshVersion=customerDetailRequestVersion;await detailRefresh;if(actionSessionVersion!==adminSessionVersion||detailRefreshVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;await refreshActions(true);if(actionSessionVersion===adminSessionVersion&&detailRefreshVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status(d.message||"Paddle accepted cancellation request.","success")}catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
 }
 async function runCustomerAccountAction(action){
  const actionSessionVersion=adminSessionVersion;
@@ -366,12 +368,14 @@ async function runCustomerAccountAction(action){
   const d=await r.json().catch(()=>({}));
   if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   if(!r.ok)throw Error(d.detail||"Customer action failed ("+r.status+")");
-  if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);
-  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(targetDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
+  const detailRefresh=loadCustomerAccount(targetEmail),detailRefreshVersion=customerDetailRequestVersion;
+  await detailRefresh;
+  if(actionSessionVersion!==adminSessionVersion||detailRefreshVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
   await loadCustomerDirectory();
-  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(actionSessionVersion!==adminSessionVersion||detailRefreshVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
   await refreshActions(true);
-  if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(d.message||labels[action]+" completed for "+targetEmail+".","success");
+  if(actionSessionVersion===adminSessionVersion&&detailRefreshVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status(d.message||labels[action]+" completed for "+targetEmail+".","success");
  }catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
 }
 $("customerDirectoryPrev").addEventListener("click",()=>loadCustomerDirectory(Math.max(0,customerDirectoryOffset-customerDirectoryLimit)).catch(e=>status(e.message,"error")));
