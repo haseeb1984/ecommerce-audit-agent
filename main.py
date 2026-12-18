@@ -8543,8 +8543,9 @@ async def admin_action_history(
 def _require_admin_key(request: Request) -> None:
     expected = os.getenv("ADMIN_API_KEY", "").strip()
     supplied = request.headers.get("x-admin-key", "")
-    if not expected:
-        raise HTTPException(status_code=503, detail="Admin access is not configured.")
+    if len(expected.encode("utf-8")) < 32:
+        logger.error("Admin access is unavailable because ADMIN_API_KEY is missing or too short.")
+        raise HTTPException(status_code=503, detail="Admin access is not securely configured.")
     if not supplied:
         raise HTTPException(status_code=401, detail="Admin authentication required.")
     if not hmac.compare_digest(expected, supplied):
@@ -9100,7 +9101,7 @@ async def admin_operations(
             "paddle_environment_valid": os.getenv("PADDLE_ENVIRONMENT", "sandbox").strip().lower() in {"sandbox", "production"},
             "smtp_configured": smtp_status["configured"],
             "smtp_configuration_issues": smtp_status["issues"],
-            "admin_key_configured": bool(os.getenv("ADMIN_API_KEY", "").strip()),
+            "admin_key_configured": len(os.getenv("ADMIN_API_KEY", "").encode("utf-8")) >= 32,
             "account_auth_secret_configured": len(os.getenv("ACCOUNT_AUTH_SECRET", "").encode("utf-8")) >= 32,
             "browser_audit_service_configured": browser_audit_configured(),
             "hostinger_storage_configured": storage_configured(),
