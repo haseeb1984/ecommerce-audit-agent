@@ -8,7 +8,7 @@ from audit_checks import AuditFinding, _finding
 MAX_TEXT_CHARS = 250_000
 MAX_ASSET_REFERENCES = 2_000
 PATTERNS = {
-    "payment": re.compile(r"visa|mastercard|american express|amex|paypal|apple pay|google pay|klarna|stripe|payment method|secure checkout", re.I),
+    "payment": re.compile(r"visa|mastercard|american express|amex|discover|diners club|unionpay|maestro|paypal|venmo|apple pay|google pay|shop pay|shopify payments|klarna|afterpay|clearpay|affirm|sezzle|zip pay|cash app pay|stripe|payment method|secure checkout", re.I),
     "guarantee": re.compile(r"money[- ]back|money back guarantee|satisfaction guarantee|free returns|easy returns|refund policy|warranty", re.I),
     "reviews": re.compile(r"customer reviews?|verified reviews?|testimonials?|trustpilot|reviews\.io|yotpo|judge\.me", re.I),
     "support": re.compile(r"contact us|customer support|help center|returns policy|privacy policy|terms and conditions", re.I),
@@ -16,7 +16,7 @@ PATTERNS = {
     "security": re.compile(r"ssl.?secure|secure site|security badge|verified secure|secure shopping|protected by|norton secured|mcafee secure|trust seal|security seal", re.I),
 }
 ASSET_HINTS = {
-    "payment": re.compile(r"visa|mastercard|amex|paypal|apple.?pay|google.?pay|klarna|payment|stripe", re.I),
+    "payment": re.compile(r"visa|mastercard|amex|discover|diners.?club|unionpay|maestro|paypal|venmo|apple.?pay|google.?pay|shop.?pay|klarna|afterpay|clearpay|affirm|sezzle|zip.?pay|cash.?app|payment|stripe", re.I),
     "guarantee": re.compile(r"guarantee|money.?back|refund|warranty|return.?policy|secure.?checkout", re.I),
     "shipping": re.compile(r"shipping|delivery|dispatch|track.?order", re.I),
     "reviews": re.compile(r"review|testimonial|trustpilot|yotpo|judge.?me|rating|stars?", re.I),
