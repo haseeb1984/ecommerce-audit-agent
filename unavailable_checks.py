@@ -509,7 +509,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "on_page_seo.metadata",
-        "technical_seo",
+        "on_page_seo",
         "Per-page title and meta-description review was not performed because no eligible HTML page was fetched.",
     ),
     (
