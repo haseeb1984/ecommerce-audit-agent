@@ -3423,6 +3423,25 @@ async def run_bounded_site_crawl(
                 evidence_ref="broken_internal_links.sampled_internal_urls",
             ))
     if outcome_records is not None and not any(
+        item.check_id == "broken_external_links.sampled_urls" for item in outcome_records
+    ):
+        external_outcome = "not_assessed" if external_sensitive_path_skipped else "pass"
+        external_evidence = (
+            f"{external_sensitive_path_skipped} external anchor destination(s) were skipped because their paths resembled sensitive or opaque identifiers; no request was sent."
+            if external_sensitive_path_skipped else
+            "No eligible public external HTTP(S) anchor destinations were found in the bounded HTML sample; external destination health was not applicable."
+        )
+        outcome_records.append(CheckOutcome(
+            check_id="broken_external_links.sampled_urls",
+            category="broken_external_links",
+            page_url=normalized,
+            outcome=external_outcome,
+            observed_at_utc=datetime.now(timezone.utc).isoformat(),
+            method="bounded public external-anchor discovery and response inspection",
+            evidence=external_evidence,
+            evidence_ref="broken_external_links.sampled_urls",
+        ))
+    if outcome_records is not None and not any(
         item.check_id == "crawl.bounded_crawl" for item in outcome_records
     ):
         outcome_records.append(CheckOutcome(
