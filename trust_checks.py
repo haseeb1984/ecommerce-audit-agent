@@ -24,7 +24,7 @@ ASSET_HINTS = {
 }
 class _TrustSignalParser(HTMLParser):
     _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
-    _IGNORED = {"script", "style", "noscript", "svg", "template"}
+    _IGNORED = {"script", "style", "noscript", "template"}
     _HIDDEN_CLASSES = {"hidden", "d-none", "is-hidden", "visually-hidden", "sr-only", "screen-reader-only"}
 
     def __init__(self):
@@ -61,7 +61,7 @@ class _TrustSignalParser(HTMLParser):
                 value = values.get(key, "").strip()
                 if value and len(self.asset_refs) < MAX_ASSET_REFERENCES:
                     self.asset_refs.append(value[:500])
-        elif tag in {"a", "button", "section", "div", "span"}:
+        elif tag in {"a", "button", "section", "div", "span", "svg"}:
             for key in ("aria-label", "title", "class", "id"):
                 value = values.get(key, "").strip()
                 if value and len(self.asset_refs) < MAX_ASSET_REFERENCES:
