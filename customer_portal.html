@@ -705,8 +705,8 @@
         if (site.status === "active") {
           const button = document.createElement("button"); button.className = "secondary"; button.type = "button"; button.textContent = "Disconnect site";
           button.addEventListener("click", async () => {
-            if (!window.confirm("Disconnect " + (site.site_host || "this WordPress site") + " from the currently selected license? Existing reports and billing history will remain available.")) return;
             const operationSessionVersion = accountSessionVersion;
+            if (!window.confirm("Disconnect " + (site.site_host || "this WordPress site") + " from the currently selected license? Existing reports and billing history will remain available.") || operationSessionVersion !== accountSessionVersion) return;
             button.disabled = true;
             try {
               await api("/api/v1/account/wordpress-sites/" + encodeURIComponent(site.site_id) + "/disconnect", {method:"POST"});
