@@ -412,7 +412,7 @@ A 100% completion claim is withheld until every applicable requirement below has
 | Gate | Required evidence | Current status |
 |---|---|---|
 | Requirement traceability | Every requirement in `comprehensive-audit-requirements.md` mapped to implementation, test, limitation, or an explicitly approved out-of-scope decision | Open; existing matrix is partial and not a line-by-line acceptance trace |
-| Backend and database | API contract tests, persistence/ownership isolation, quota reserve/release, migration compatibility and rollback plan | Code exists; full integrated acceptance and production migration confirmation pending |
+| Backend and database | API contract tests, persistence/ownership isolation, quota reserve/release, migration compatibility and rollback plan. Runtime `/health-check` and the read-only production readiness script now compare per-table index/primary/unique constraints and composite foreign-key contracts in PostgreSQL and Hostinger MySQL. | Code exists; full integrated acceptance and production migration confirmation pending |
 | Billing lifecycle | Sandbox webhook signature/idempotency, cancellation/renewal ordering, payment failure/recovery, portal and customer entitlement tests | Source and selected regression tests exist; complete sandbox event-path reconciliation pending |
 | Customer/admin UX | Login/account access, audit submission, usage, report history, evidence coverage, PDF download/email, admin search/pagination and authorization | Features exist; complete cross-role end-to-end acceptance pending |
 | Audit engine | Each module's check IDs, evidence provenance, unavailable/error classification, crawl caps, redirect/DNS safeguards and module-isolation tests | Partial; full module-by-module acceptance pending |
