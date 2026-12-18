@@ -10,18 +10,20 @@ from scan_worker import process_scan_queue
 router = APIRouter()
 
 
+def _valid_worker_bearer_tokens(*, include_legacy: bool = False) -> list[str]:
+    names = ("CRON_SECRET", "SCAN_WORKER_TOKEN", "SCAN_WORKER_SECRET") if include_legacy else ("CRON_SECRET", "SCAN_WORKER_TOKEN")
+    return [
+        value for name in names
+        if len((value := os.getenv(name, "").strip()).encode("utf-8")) >= 32
+    ]
+
+
 @router.get("/api/v1/internal/scan-worker", include_in_schema=False)
 async def run_legacy_scan_worker(
     authorization: str | None = Header(default=None),
 ):
     """Backward-compatible one-job scheduler endpoint for existing deployments."""
-    expected_tokens = [
-        value for value in (
-            os.getenv("CRON_SECRET", "").strip(),
-            os.getenv("SCAN_WORKER_TOKEN", "").strip(),
-            os.getenv("SCAN_WORKER_SECRET", "").strip(),
-        ) if value
-    ]
+    expected_tokens = _valid_worker_bearer_tokens(include_legacy=True)
     supplied = authorization or ""
     if not expected_tokens:
         raise HTTPException(status_code=503, detail="Scan worker is not configured.")
@@ -44,12 +46,7 @@ async def run_scan_worker(
     response.headers["Cache-Control"] = "no-store"
     # Vercel Cron sends Authorization: Bearer <CRON_SECRET> automatically.
     # SCAN_WORKER_TOKEN remains supported for controlled non-Vercel invocations.
-    expected_tokens = [
-        value for value in (
-            os.getenv("CRON_SECRET", "").strip(),
-            os.getenv("SCAN_WORKER_TOKEN", "").strip(),
-        ) if value
-    ]
+    expected_tokens = _valid_worker_bearer_tokens()
     if not expected_tokens:
         raise HTTPException(status_code=503, detail="Scan worker is not configured.")
     supplied = authorization or ""
