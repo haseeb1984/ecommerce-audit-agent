@@ -3186,6 +3186,32 @@ async def run_bounded_site_crawl(
                     evidence=f"At least one additional eligible external destination was omitted after the {MAX_EXTERNAL_LINKS}-URL sample limit was reached; destinations beyond the cap were not assessed.",
                     evidence_ref="broken_external_links.sampled_urls",
                 ))
+        if sensitive_internal_paths_skipped:
+            limitations.append(
+                f"Same-origin crawl deliberately skipped {sensitive_internal_paths_skipped} URL(s) whose path segments resemble sensitive account, authentication, recovery, transaction, logout, deletion, cancellation, or consent routes; these destinations were not requested."
+            )
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="broken_internal_links.sampled_internal_urls",
+                    category="broken_internal_links",
+                    page_url=normalized,
+                    outcome="not_assessed",
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method="sensitive-path exclusion in bounded same-origin crawl",
+                    evidence=f"{sensitive_internal_paths_skipped} same-origin URL occurrence(s) were deliberately not requested because their paths resemble sensitive account or state-changing routes.",
+                    evidence_ref="broken_internal_links.sampled_internal_urls",
+                ))
+        if sensitive_sitemap_paths_skipped and outcome_records is not None:
+            outcome_records.append(CheckOutcome(
+                check_id="sitemap.discovered_url_status",
+                category="indexing",
+                page_url=normalized,
+                outcome="not_assessed",
+                observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                method="sensitive-path exclusion for sitemap-listed URLs",
+                evidence=f"{sensitive_sitemap_paths_skipped} sitemap-listed URL occurrence(s) were deliberately not requested because their paths resemble sensitive account or state-changing routes.",
+                evidence_ref="sitemap.discovered_url_status",
+            ))
         if external_sensitive_path_skipped:
             limitations.append(
                 f"External link inspection skipped {external_sensitive_path_skipped} URL(s) whose path segments resemble authentication, account/profile, billing/cart, recovery, invitation, session, checkout/payment/order, logout, deletion, cancellation, revocation, activation, consent, unsubscribe routes, or opaque long identifiers."
