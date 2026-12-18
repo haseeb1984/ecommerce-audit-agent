@@ -389,7 +389,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "html.meta_robots_noindex",
-        "indexability",
+        "indexing_signals",
         "Homepage meta robots and X-Robots-Tag noindex signals were not assessed because no eligible HTML response/header set was available.",
     ),
     (
