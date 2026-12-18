@@ -488,12 +488,14 @@
     }
     setStatus("billingStatus", "Loaded " + billingOffset + " of " + billingTotal + " billing event(s).", "success");
     button.disabled = !page.has_more;
+    return true;
     } catch (error) {
       // Keep previously rendered history intact and show a recoverable error when
       // a refresh or next-page request fails (network, auth, or server error).
       if (requestVersion === billingRequestVersion && requestSessionVersion === accountSessionVersion) {
         setStatus("billingStatus", "Unable to load billing history. " + error.message, "error");
       }
+      return false;
     } finally {
       if (requestVersion === billingRequestVersion) {
         billingLoading = false;
@@ -1627,10 +1629,12 @@
       activityRows = reset ? page : [...activityRows, ...page];
       activityTotal = Math.max(0, Number(data.page && data.page.total) || 0);
       renderActivity();
+      return true;
     } catch (error) {
       if (requestVersion === activityRequestVersion && requestSessionVersion === accountSessionVersion) {
         $("activityPageStatus").textContent = "Unable to load audit activity. " + error.message;
       }
+      return false;
     } finally {
       if (requestVersion === activityRequestVersion) {
         activityLoading = false;
@@ -2596,7 +2600,7 @@
     credential = nextCredential; headerName = nextHeaderName;
     $("connect").disabled = true;
     try {
-      await loadBillingHistory();
+      const billingLoaded = await loadBillingHistory();
       if (attemptSessionVersion !== accountSessionVersion) return;
       const results = await Promise.allSettled([loadReports(), loadUsage(), loadApiKeys(), loadActivity(), loadProfile(), loadWordPressSites(), loadScanBatches()]);
       if (attemptSessionVersion !== accountSessionVersion) return;
@@ -2622,19 +2626,23 @@
         setStatus("agencyStatus", "Agency client management is available on the Business plan.");
       }
       if (attemptSessionVersion !== accountSessionVersion) return;
+      let deviceSessionsLoaded = true;
       if (sessionToken) {
         try {
           await loadDeviceSessions();
           if (attemptSessionVersion !== accountSessionVersion) return;
         } catch (deviceError) {
           if (attemptSessionVersion !== accountSessionVersion) return;
+          deviceSessionsLoaded = false;
           const deviceMessage = document.createElement("p");
           deviceMessage.className = "error";
           deviceMessage.textContent = "Unable to load signed-in devices. Use Refresh device list to retry. " + deviceError.message;
           $("deviceSessions").replaceChildren(deviceMessage);
         }
       }
-      const unavailable = results.map((result, index) => result.status === "rejected" ? names[index] : null).filter(Boolean);
+      const unavailable = results.map((result, index) => result.status === "rejected" || result.value === false ? names[index] : null).filter(Boolean);
+      if (billingLoaded === false) unavailable.push("billing history");
+      if (!deviceSessionsLoaded) unavailable.push("device sessions");
       auditAccess = results[1].status === "fulfilled" && results[1].value.entitlement_state === "active";
       $("credential").value = "";
       setAccountControls(true);
