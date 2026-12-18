@@ -495,7 +495,7 @@ async def health_check(
     operational_db: AsyncSession | None = Depends(get_optional_hostinger_db),
 ):
     """Check licensing/audit PostgreSQL and SaaS operational MySQL independently."""
-    from sqlalchemy import ForeignKeyConstraint, PrimaryKeyConstraint, UniqueConstraint
+    from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
 
     def mapped_indexes(tables, postgres: bool) -> set[tuple[str, str]]:
         required = {
@@ -553,6 +553,7 @@ async def health_check(
             )
             for (table_name, _), group in grouped.items()
         }
+
     licensing_tables = {
         "software_licenses",
         "api_keys",
