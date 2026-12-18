@@ -272,7 +272,7 @@ async function loadCustomerAccount(email){
  box.append(el("h3","Customer account: "+d.email),el("p",d.licenses.length+" linked licenses · "+d.sessions.filter(x=>x.status==="active").length+" active sessions · "+d.billing_events.length+" billing events","muted"));
  const actions=el("div",undefined,"row");
  for(const [action,label] of [["suspend","Suspend all licenses"],["reactivate","Reactivate all licenses"],["revoke_sessions","Revoke all sessions"]]){
-  const b=el("button",label,action==="suspend"?"secondary":"");b.addEventListener("click",()=>runCustomerAccountAction(action));actions.append(b);
+  const b=el("button",label,action==="suspend"?"secondary":"");b.addEventListener("click",()=>runCustomerAccountAction(action,b));actions.append(b);
  }
  box.append(actions);
  const licenseBox=el("div",undefined,"historybox");licenseBox.append(el("h4","Linked licenses"));
@@ -374,25 +374,25 @@ async function cancelCustomerSubscription(subscriptionId,effectiveFrom,button){
   if(button&&actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)button.disabled=false;
  }
 }
-async function runCustomerAccountAction(action){
+async function runCustomerAccountAction(action,button){
  const actionSessionVersion=adminSessionVersion;
- if(!selectedCustomerEmail)return;
+ if(!selectedCustomerEmail||button?.disabled)return;
+ if(button)button.disabled=true;
  const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;
- const typed=window.prompt("For account safety, enter this exact customer email to confirm:\n"+targetEmail);
- if(typed===null||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
- if(typed.trim().toLowerCase()!==targetEmail){status("Customer email confirmation did not match. No changes were made.","error");return}
- const reason=window.prompt("Enter the support reason for this account action (required):");
- if(reason===null||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
- if(reason.trim().length<3){status("A support reason of at least 3 characters is required.","error");return}
- const labels={suspend:"Suspend all licenses",reactivate:"Reactivate all licenses",revoke_sessions:"Revoke all browser sessions"};
- if(!window.confirm(labels[action]+" for "+targetEmail+"?")||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
  let currentDetailVersion=targetDetailVersion;
  try{
+  const typed=window.prompt("For account safety, enter this exact customer email to confirm:\\n"+targetEmail);
+  if(typed===null||actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(typed.trim().toLowerCase()!==targetEmail){status("Customer email confirmation did not match. No changes were made.","error");return}
+  const reason=window.prompt("Enter the support reason for this account action (required):");
+  if(reason===null||actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(reason.trim().length<3){status("A support reason of at least 3 characters is required.","error");return}
+  const labels={suspend:"Suspend all licenses",reactivate:"Reactivate all licenses",revoke_sessions:"Revoke all browser sessions"};
+  if(!window.confirm(labels[action]+" for "+targetEmail+"?")||actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   const r=await guardedFetch("/api/v1/admin/customers/actions",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({action,reason:reason.trim(),confirm_email:targetEmail})});
   const d=await r.json().catch(()=>({}));
-  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   if(!r.ok)throw Error(d.detail||"Customer action failed ("+r.status+")");
-  if(targetDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
   const detailRefresh=loadCustomerAccount(targetEmail);
   currentDetailVersion=customerDetailRequestVersion;
   await detailRefresh;
@@ -401,7 +401,11 @@ async function runCustomerAccountAction(action){
   if(actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
   await refreshActions(true);
   if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status(d.message||labels[action]+" completed for "+targetEmail+".","success");
- }catch(e){if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
+ }catch(e){
+  if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error");
+ }finally{
+  if(button&&actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)button.disabled=false;
+ }
 }
 $("customerDirectoryPrev").addEventListener("click",()=>loadCustomerDirectory(Math.max(0,customerDirectoryOffset-customerDirectoryLimit)).catch(e=>status(e.message,"error")));
 $("customerDirectoryNext").addEventListener("click",()=>loadCustomerDirectory(customerDirectoryOffset+customerDirectoryLimit).catch(e=>status(e.message,"error")));
