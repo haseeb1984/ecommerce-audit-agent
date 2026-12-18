@@ -2087,6 +2087,7 @@ async def run_bounded_site_crawl(
         # External link probes are a separate, tightly capped sample. Query strings
         # are never sent to third-party hosts because they may contain identifiers.
         external_link_candidates: dict[str, tuple[str, bool]] = {}
+        external_link_sample_capped = False
         # Keep the initial homepage/sitemap discoveries, then append newly found
         # same-origin links as pages are inspected. Python's list iterator observes
         # appended entries, providing bounded breadth-first traversal without an
@@ -2207,8 +2208,6 @@ async def run_bounded_site_crawl(
                 except (ValueError, UnicodeError):
                     pass
             for href in external_parser.links[:MAX_LINKS_FROM_HOME]:
-                if len(external_link_candidates) >= MAX_EXTERNAL_LINKS:
-                    break
                 try:
                     absolute_external = urljoin(external_base, href)
                     external_parts = urlsplit(absolute_external)
@@ -2231,9 +2230,11 @@ async def run_bounded_site_crawl(
                         "",
                     ))
                     sanitized_external = normalize_target(sanitized_external)
-                    external_link_candidates.setdefault(
-                        sanitized_external, (final_url, query_was_omitted)
-                    )
+                    if sanitized_external not in external_link_candidates:
+                        if len(external_link_candidates) >= MAX_EXTERNAL_LINKS:
+                            external_link_sample_capped = True
+                            continue
+                        external_link_candidates[sanitized_external] = (final_url, query_was_omitted)
                 except (ValueError, UnicodeError):
                     continue
 
@@ -3185,6 +3186,9 @@ async def run_bounded_site_crawl(
             elif 400 <= external_status < 500:
                 external_outcome = "warning"
                 external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status}. Access restrictions or bot controls may affect this result; confirm in a normal browser."
+            elif 300 <= external_status < 400:
+                external_outcome = "not_assessed"
+                external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status} without a usable redirect destination; no destination-health conclusion is inferred."
             else:
                 external_outcome = "error"
                 external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status}; destination availability is inconclusive."
@@ -3211,7 +3215,7 @@ async def run_bounded_site_crawl(
                     evidence=f"The external destination linked from {referring_page} could not be checked ({type(external_exc).__name__}); no pass or broken-link conclusion is inferred.",
                     evidence_ref="broken_external_links.sampled_urls",
                 ))
-    if len(external_link_candidates) > MAX_EXTERNAL_LINKS:
+    if external_link_sample_capped:
         limitations.append(f"External link inspection was capped at {MAX_EXTERNAL_LINKS} unique public URLs; additional external links were not checked.")
     if not external_link_candidates and outcome_records is not None:
         outcome_records.append(CheckOutcome(
