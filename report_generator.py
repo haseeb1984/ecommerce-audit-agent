@@ -1768,6 +1768,7 @@ def render_audit_pdf(
             "low visible-text volume needs editorial review": "content.visible_text_volume",
             "exact duplicate visible content across sampled pages": "content.exact_duplicate_copy",
             "near-duplicate visible content needs editorial review": "content.near_duplicate_copy",
+            "some links use generic text that may not explain their destination": "accessibility.link_text_descriptive",
         }
         expected_check_id = check_id_by_title.get(title_key)
         recorded_outcomes = [
