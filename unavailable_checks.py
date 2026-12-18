@@ -53,6 +53,36 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "A controlled browser did not complete the agreed rendered viewport matrix for this run.",
     ),
     (
+        "performance.field_lcp_url",
+        "performance",
+        "No URL-level PageSpeed/Chrome UX Report LCP field outcome was available because the PageSpeed field-data response was unavailable or did not contain this metric.",
+    ),
+    (
+        "performance.field_lcp_origin",
+        "performance",
+        "No origin-level PageSpeed/Chrome UX Report LCP field outcome was available because the PageSpeed field-data response was unavailable or did not contain this metric.",
+    ),
+    (
+        "performance.field_cls_url",
+        "performance",
+        "No URL-level PageSpeed/Chrome UX Report CLS field outcome was available because the PageSpeed field-data response was unavailable or did not contain this metric.",
+    ),
+    (
+        "performance.field_cls_origin",
+        "performance",
+        "No origin-level PageSpeed/Chrome UX Report CLS field outcome was available because the PageSpeed field-data response was unavailable or did not contain this metric.",
+    ),
+    (
+        "performance.field_inp_url",
+        "performance",
+        "No URL-level PageSpeed/Chrome UX Report INP field outcome was available because the PageSpeed field-data response was unavailable or did not contain this metric.",
+    ),
+    (
+        "performance.field_inp_origin",
+        "performance",
+        "No origin-level PageSpeed/Chrome UX Report INP field outcome was available because the PageSpeed field-data response was unavailable or did not contain this metric.",
+    ),
+    (
         "performance.browser_lab_vitals",
         "performance",
         "A controlled browser did not collect short-run LCP, CLS session-window, and Long Tasks observations for this run.",
