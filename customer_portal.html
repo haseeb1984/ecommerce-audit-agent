@@ -2684,12 +2684,13 @@
       if (operationSessionVersion === accountSessionVersion) button.disabled = !sessionToken;
     }
   });
-  $("disconnectAccount").addEventListener("click", () => {
+  $("disconnectAccount").addEventListener("click", async () => {
+    const logoutToken = sessionToken;
+    const hadSession = Boolean(logoutToken);
     accountSessionVersion += 1;
-    const hadSession = Boolean(sessionToken);
-    if (sessionToken) {
-      fetch("/api/v1/account/auth/logout", {method:"POST", headers:{Authorization:"Bearer " + sessionToken}}).catch(() => {});
-    }
+    const disconnectVersion = accountSessionVersion;
+
+    // Clear this browser immediately; server revocation is confirmed separately.
     sessionToken = "";
     credential = "";
     headerName = "X-License-Key";
@@ -2698,9 +2699,28 @@
     clearAccountView();
     setAccountControls(false);
     $("target").value = "";
-    setStatus("connectStatus", "Disconnected. Account data and credentials cleared from this page.", "success");
+    setStatus("connectStatus", hadSession
+      ? "Disconnected locally. Confirming server-side session revocation…"
+      : "Disconnected. Account data and credentials cleared from this page.", hadSession ? "" : "success");
     setStatus("auditStatus", "Connect your credential first.");
-    if (hadSession) setStatus("loginStatus", "Signed out. You can sign in again to manage devices.", "success");
+    if (!hadSession) return;
+
+    setStatus("loginStatus", "Signed out locally. Revoking the server session…");
+    try {
+      const response = await fetch("/api/v1/account/auth/logout", {
+        method: "POST",
+        cache: "no-store",
+        headers: {Authorization: "Bearer " + logoutToken}
+      });
+      if (!response.ok) throw new Error("The server returned HTTP " + response.status + ".");
+      if (disconnectVersion !== accountSessionVersion) return;
+      setStatus("connectStatus", "Disconnected. Account data and credentials were cleared, and the server session was revoked.", "success");
+      setStatus("loginStatus", "Signed out. The server confirmed session revocation; you can sign in again to manage devices.", "success");
+    } catch (error) {
+      if (disconnectVersion !== accountSessionVersion) return;
+      setStatus("connectStatus", "Disconnected locally, but server-side session revocation could not be confirmed. The old session may remain valid until it expires. Reconnect and sign out again when the service is available.", "error");
+      setStatus("loginStatus", "Local sign-out completed; server session revocation was not confirmed.", "error");
+    }
   });
   let emailChangeChallengeId = "";
   $("requestEmailChange").addEventListener("click", async () => {
