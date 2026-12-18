@@ -188,6 +188,16 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Manual device review is not performed. Reviewer checklist: representative 320, 360, 375, 390, 414 CSS-pixel, tablet, and desktop widths; portrait and landscape; 200%/400% zoom and reflow; sticky header/footer obstruction; responsive navigation; readable text; visible focus; and touch target operation. Record viewport, browser/device, affected URL, and outcome for each item.",
     ),
     (
+        "conversion.homepage_static_signals",
+        "conversion_paid_traffic",
+        "Static homepage conversion-path signals were not assessed because the conversion checker did not return an eligible public HTML page.",
+    ),
+    (
+        "conversion.campaign_attribution",
+        "conversion_paid_traffic",
+        "Campaign spend, clicks, CPC, CPA, ROAS, attributed orders, and live conversion-event delivery were not supplied or queried; no campaign-efficiency or revenue-loss conclusion is inferred.",
+    ),
+    (
         "conversion.checkout_authorized_test",
         "conversion_paid_traffic",
         "No owner-authorized checkout test environment is used; this audit does not submit orders, payments, emails, or customer data. In an approved sandbox, manually review product/variant selection, cart updates, shipping/tax totals, validation errors, payment-provider handoff, confirmation state, and analytics events without using real customer data or placing a live order.",
