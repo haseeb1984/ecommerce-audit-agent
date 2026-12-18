@@ -58,7 +58,17 @@ class _VisibleProductSignals(HTMLParser):
         attrs_map = {key.lower(): (value or "") for key, value in attrs}
         style = attrs_map.get("style", "").replace(" ", "").lower()
         parent_hidden = self._hidden_stack[-1] if self._hidden_stack else False
-        hidden = parent_hidden or "hidden" in attrs_map or attrs_map.get("aria-hidden", "").lower() == "true" or "display:none" in style or "visibility:hidden" in style
+        classes = set(re.split(r"[^a-z0-9]+", (attrs_map.get("class", "") + " " + attrs_map.get("id", "")).lower()))
+        visually_hidden_classes = {"hidden", "d-none", "is-hidden", "visually-hidden", "sr-only", "screen-reader-only"}
+        hidden = (
+            parent_hidden
+            or "hidden" in attrs_map
+            or "inert" in attrs_map
+            or attrs_map.get("aria-hidden", "").lower() == "true"
+            or "display:none" in style
+            or "visibility:hidden" in style
+            or bool(classes.intersection(visually_hidden_classes))
+        )
         self._hidden_stack.append(hidden)
         if hidden:
             if tag.lower() in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}:
@@ -66,7 +76,6 @@ class _VisibleProductSignals(HTMLParser):
             return
 
         itemprops = {token.lower() for token in re.split(r"\s+", attrs_map.get("itemprop", "").strip()) if token}
-        classes = set(re.split(r"[^a-z0-9]+", (attrs_map.get("class", "") + " " + attrs_map.get("id", "")).lower()))
         capture_keys: list[str] = []
         if "price" in itemprops or "price" in classes or ({"product", "sale", "current"} & classes and "price" in classes):
             capture_keys.append("price")
