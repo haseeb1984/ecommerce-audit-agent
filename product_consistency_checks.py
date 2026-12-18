@@ -219,7 +219,7 @@ def _decimal_values(values: list[str]) -> set[Decimal]:
     parsed: set[Decimal] = set()
     for value in values:
         # Attribute and visible text may repeat the same price; collapse identical tokens only.
-        matches = set(_PRICE_TOKEN.findall(value.replace("\\u00a0", " ")))
+        matches = set(_PRICE_TOKEN.findall(value.replace("\u00a0", " ")))
         if len(matches) != 1:
             continue
         token = next(iter(matches)).replace(",", "")
