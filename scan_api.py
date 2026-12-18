@@ -582,6 +582,7 @@ async def download_scan_job_report(
             check_outcomes=json.loads(result.check_outcomes_json or "[]"),
             coverage=json.loads(result.coverage_json or "{}"),
             summary=json.loads(result.summary_json or "{}"),
+            branding_enabled=plan_features(license_obj.tier)["white_label_branding"],
         )
     except (TypeError, ValueError) as exc:
         logger.error(
