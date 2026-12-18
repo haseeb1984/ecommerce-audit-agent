@@ -148,7 +148,7 @@ RENDERED_METADATA_SCRIPT = """() => {
 LAB_VITALS_INIT_SCRIPT = """(() => {
   const state = { lcp_supported: false, cls_supported: false, longtask_supported: false,
     lcp_ms: null, cls: null, long_task_count: null, long_task_total_ms: null, long_task_max_ms: null,
-    _cls_entries: [], _long_tasks: [] };
+    cls_entries_capped: false, long_tasks_capped: false, _cls_entries: [], _long_tasks: [] };
   try {
     const lcp = new PerformanceObserver(list => {
       for (const entry of list.getEntries()) state.lcp_ms = Math.round(entry.startTime);
@@ -159,7 +159,10 @@ LAB_VITALS_INIT_SCRIPT = """(() => {
   try {
     const cls = new PerformanceObserver(list => {
       for (const entry of list.getEntries()) {
-        if (!entry.hadRecentInput && state._cls_entries.length < 500) state._cls_entries.push({start: entry.startTime, value: entry.value});
+        if (!entry.hadRecentInput) {
+          if (state._cls_entries.length < 500) state._cls_entries.push({start: entry.startTime, value: entry.value});
+          else state.cls_entries_capped = true;
+        }
       }
     });
     cls.observe({type: 'layout-shift', buffered: true});
@@ -169,6 +172,7 @@ LAB_VITALS_INIT_SCRIPT = """(() => {
     const longTasks = new PerformanceObserver(list => {
       for (const entry of list.getEntries()) {
         if (state._long_tasks.length < 500) state._long_tasks.push(entry.duration);
+        else state.long_tasks_capped = true;
       }
     });
     longTasks.observe({type: 'longtask', buffered: true});
@@ -425,6 +429,8 @@ def _summarize_lab_vitals(raw: dict) -> dict:
         "long_task_count": len(tasks) if raw.get("longtask_supported") else None,
         "long_task_total_ms": round(sum(tasks)) if raw.get("longtask_supported") else None,
         "long_task_max_ms": round(max(tasks)) if tasks and raw.get("longtask_supported") else None,
+        "cls_entries_capped": bool(raw.get("cls_entries_capped")),
+        "long_tasks_capped": bool(raw.get("long_tasks_capped")),
     }
 
 
@@ -437,7 +443,9 @@ def _format_lab_vitals_evidence(summary: dict) -> str:
         f"maximum CLS session window: {cls if cls is not None else 'unavailable'}; "
         f"Long Tasks: {tasks if tasks is not None else 'API unavailable'} "
         f"(total {summary.get('long_task_total_ms') if summary.get('long_task_total_ms') is not None else 'n/a'}ms, "
-        f"maximum {summary.get('long_task_max_ms') if summary.get('long_task_max_ms') is not None else 'n/a'}ms). "
+        f"maximum {summary.get('long_task_max_ms') if summary.get('long_task_max_ms') is not None else 'n/a'}ms; "
+        f"CLS sample capped: {summary.get('cls_entries_capped', False)}; "
+        f"long-task sample capped: {summary.get('long_tasks_capped', False)}). "
         "Single-run browser lab observations collected during a short page render; not field Core Web Vitals, "
         "not a stable Lighthouse run, and not an INP measurement. Consent, page state, viewport changes, "
         "browser support and the observation window can affect these values."
@@ -449,6 +457,8 @@ def _lab_vitals_needs_review(summary: dict) -> bool:
         (isinstance(summary.get("lcp_ms"), (int, float)) and summary["lcp_ms"] > 2500)
         or (isinstance(summary.get("cls"), (int, float)) and summary["cls"] > 0.1)
         or (isinstance(summary.get("long_task_count"), int) and summary["long_task_count"] > 0)
+        or summary.get("cls_entries_capped")
+        or summary.get("long_tasks_capped")
     )
 
 
