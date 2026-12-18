@@ -462,6 +462,49 @@ def inspect_static_accessibility_signals(html: str, page_url: str) -> list[Audit
             source_url=page_url,
         ))
 
+    generic_link_phrases = {
+        "click here", "here", "read more", "learn more", "more info",
+        "more information", "view", "details", "link",
+    }
+    generic_links = [
+        item for item in parser.links
+        if str(item["text"]).strip().casefold() in generic_link_phrases
+        and not item["aria_label"]
+        and not has_resolvable_labelledby(item)
+        and not item["has_image_alt"]
+        and not item["has_svg_title"]
+    ]
+    if generic_links:
+        labels = sorted({
+            str(item["text"]).strip() for item in generic_links
+        })
+        findings.append(AuditFinding(
+            category="accessibility",
+            title="Some links use generic text that may not explain their destination",
+            status="manual_review_required",
+            severity="low",
+            evidence=(
+                f"Found {len(generic_links)} link(s) using generic visible text in returned HTML for {page_url}: "
+                + ", ".join(labels[:8])
+                + ". The checker cannot determine whether surrounding context makes each destination clear."
+            ),
+            explanation=(
+                "People navigating by a links list or assistive technology may encounter link text without "
+                "the surrounding paragraph. Generic phrases can make destinations difficult to distinguish, "
+                "although nearby context or a more descriptive accessible name may provide sufficient meaning."
+            ),
+            recommendation=(
+                "Where practical, replace generic link text with a concise description of the destination or "
+                "action, such as the name of the product, policy, guide, or next step. Preserve short labels "
+                "where their context is clear and avoid adding redundant accessible names."
+            ),
+            verification_steps=[
+                "Review each flagged link in context and in a screen reader links list.",
+                "Confirm the link's accessible name communicates its destination or purpose without relying on visual position.",
+            ],
+            source_url=page_url,
+        ))
+
     unnamed_buttons = [item for item in parser.buttons if not (
         str(item["text"]).strip() or item["aria_label"] or has_resolvable_labelledby(item) or
         item["title"] or item["has_image_alt"] or item["has_svg_title"]
