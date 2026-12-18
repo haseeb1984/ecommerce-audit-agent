@@ -21,6 +21,8 @@ The main API requires `BROWSER_AUDIT_SERVICE_URL` (the worker's credential-free 
 - `BROWSER_AUDIT_REPLAY_REDIS_TOKEN`: bearer token for that endpoint.
 - `BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY=true`: fail closed when durable replay protection is not configured. The browser-worker Docker image enables this by default; override it to `false` only for deliberate local, single-instance development.
 
+Use `browser-worker/.env.example` for worker-only Redis secrets; keep those credentials out of the main API and WordPress plugin environments.
+
 The service atomically claims each request ID with Redis `SET NX EX` for 601 seconds. This deliberately exceeds the maximum ten-minute validity span of a timestamp accepted within ±300 seconds, so a request signed with a future-skewed timestamp cannot become replayable when a five-minute cache entry expires. Redis outages or malformed responses reject the audit request rather than silently falling back to a per-process cache. The browser worker's `/health` response reports `replay_protection`, `durable_replay_required`, and configuration readiness without exposing credentials. Configure the Redis endpoint/token as secrets in the browser-worker host; do not put them in the main API or WordPress plugin environment. A single-instance deployment that intentionally uses the process-local cache must remain at one worker and one replica.
 
 These database and storage boundaries are deliberate. Do not use cross-database foreign keys or one SQL query that joins/unions Hostinger and Supabase tables. See the approved architecture in docs/architecture-source-of-truth.md.
