@@ -65,7 +65,7 @@ TRACKING_PATTERNS = {
     "Meta Pixel": re.compile(r"(connect\.facebook\.net|fbq\s*\()", re.I),
     "TikTok Pixel": re.compile(r"(analytics\.tiktok\.com|ttq\.load)", re.I),
     "Microsoft Clarity": re.compile(r"(clarity\.ms|clarity\s*\()", re.I),
-    "Microsoft Ads UET": re.compile(r"(bat\.bing\.com|uetq\s*\.)", re.I),
+    "Microsoft Ads UET": re.compile(r"(bat\.bing\.com|\buetq\b)", re.I),
     "Pinterest Tag": re.compile(r"(s\.pinimg\.com|pintrk\s*\(\s*['\"](?:load|track)['\"])", re.I),
     "Snapchat Pixel": re.compile(r"(sc-static\.net|snaptr\s*\(\s*['\"](?:init|track)['\"])", re.I),
     "LinkedIn Insight Tag": re.compile(r"(snap\.licdn\.com|linkedin_partner_id|lintrk\s*\(\s*['\"]track['\"])", re.I),
