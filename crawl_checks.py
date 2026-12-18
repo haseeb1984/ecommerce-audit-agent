@@ -1326,6 +1326,35 @@ async def run_bounded_site_crawl(
             )
             findings.extend(dependency_findings)
             limitations.extend(dependency_limitations)
+            dependency_manual_review = [
+                item for item in dependency_findings
+                if str(getattr(item, "status", "")).casefold() == "manual_review_required"
+            ]
+            dependency_not_tested = [
+                item for item in dependency_findings
+                if str(getattr(item, "status", "")).casefold() in {"not_tested", "not tested"}
+            ]
+            dependency_outcome = (
+                "warning" if dependency_manual_review
+                else "not_assessed" if dependency_not_tested or not dependency_findings
+                else "pass"
+            )
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="security_dependency.target_cdn_advisories",
+                    category="security_dependency",
+                    page_url=final_home,
+                    outcome=dependency_outcome,
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method="bounded initial-HTML versioned frontend CDN inventory with OSV advisory batch lookup",
+                    evidence=(
+                        f"The target-side dependency check returned {len(dependency_findings)} finding(s), "
+                        f"including {len(dependency_manual_review)} advisory/manual-review match(es) and "
+                        f"{len(dependency_not_tested)} unavailable or incomplete result(s). "
+                        "The scan does not inventory server-side, bundled, self-hosted, or runtime-loaded dependencies."
+                    ),
+                    evidence_ref="security_dependency.target_cdn_advisories",
+                ))
         except Exception as exc:
             if outcome_records is not None:
                 outcome_records.append(CheckOutcome(
