@@ -135,22 +135,22 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     (
         "structured_data.rich_results_validator",
         "structured_data",
-        "JSON-LD parsing and source-level property checks do not replace an external Schema.org or Google Rich Results validation run; no third-party validator was queried.",
+        "JSON-LD parsing and source-level property checks do not replace an external Schema.org or Google Rich Results validation run; no third-party validator was queried. Manually cross-check representative product URLs with Google's Rich Results Test and the Schema.org validator, then review applicable warnings without treating them as guaranteed rich-result eligibility.",
     ),
     (
         "international_seo.hreflang_reciprocal",
         "international_seo",
-        "Reciprocal hreflang links, locale targeting, and language suitability across every alternate destination were not verified across the full localized page set.",
+        "Reciprocal hreflang links, locale targeting, and language suitability across every alternate destination were not verified across the full localized page set. Manually compare each alternate URL's language/region code and verify that every localized page links back to the same alternate set.",
     ),
     (
         "indexing.google_search_console",
         "indexing",
-        "No owner-authorized Google Search Console connection or export is available in this audit request; public crawl signals do not establish exact Google index status.",
+        "No owner-authorized Google Search Console connection or export is available in this audit request; public crawl signals do not establish exact Google index status. An owner can provide a dated Search Console Page indexing, sitemap, URL Inspection, and Performance export for a separate evidence-backed review.",
     ),
     (
         "backlink_competitor.external_dataset",
         "backlink_competitor",
-        "No backlink or competitor dataset/API result is supplied to this run, so external link metrics and competitor rankings are not assessed.",
+        "No backlink or competitor dataset/API result is supplied to this run, so external link metrics and competitor rankings are not assessed. A separate review requires an owner-provided or authorized provider export with source, collection date, coverage, and plan limits recorded.",
     ),
     (
         "ecommerce.product_variant_interaction",
@@ -185,7 +185,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     (
         "trust.badge_authenticity_review",
         "trust",
-        "Visible trust marks can be detected, but their authenticity, business legitimacy, and legal sufficiency are not established by presence checks.",
+        "Visible trust marks can be detected, but their authenticity, business legitimacy, and legal sufficiency are not established by presence checks. Manually follow each badge to its issuing organization or verification record and compare payment, guarantee, review, returns, and support claims with the actual provider terms.",
     ),
 )
 
