@@ -253,21 +253,6 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Analytics/pixel tag and consent-interface source signals were not inspected because no eligible static HTML page was fetched.",
     ),
     (
-        "content_quality.duplicate_metadata",
-        "content_quality",
-        "Cross-page duplicate title/meta-description comparison was not performed because no eligible HTML page was fetched.",
-    ),
-    (
-        "ecommerce_catalog.parameterized_internal_urls",
-        "ecommerce_catalog",
-        "Parameterized internal catalog URL patterns were not inspected because no eligible static HTML page was fetched.",
-    ),
-    (
-        "broken_internal_links.sampled_internal_urls",
-        "broken_internal_links",
-        "Bounded same-origin internal-link response sampling was not performed because no eligible HTML page was fetched.",
-    ),
-    (
         "security.headers_and_forms",
         "security_baseline",
         "Per-page HTTP security-header and sensitive GET-form source review was not performed because no eligible HTML page was fetched.",
