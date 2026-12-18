@@ -293,6 +293,16 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Per-page static accessibility signal review was not performed because no eligible HTML page was fetched.",
     ),
     (
+        "mobile_ux.viewport",
+        "mobile_ux",
+        "Aggregate per-page mobile viewport review was not completed because no eligible HTML page was fetched.",
+    ),
+    (
+        "ecommerce_catalog.navigation",
+        "ecommerce_catalog",
+        "Per-page product and catalog navigation source signals were not inspected because no eligible HTML page was fetched.",
+    ),
+    (
         "aria_alt_text.images",
         "aria_alt_text",
         "Per-page image alternative-text source review was not performed because no eligible HTML page was fetched.",
