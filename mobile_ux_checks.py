@@ -82,14 +82,47 @@ def inspect_mobile_viewport(html: str, page_url: str) -> list[AuditFinding]:
     # Parse comma/semicolon-separated directives instead of substring matching:
     # maximum-scale=10 must not be misread as maximum-scale=1.
     directives: list[dict[str, str]] = []
-    for content in contents:
+    duplicate_directives: list[str] = []
+    for declaration_index, content in enumerate(contents, start=1):
         parsed: dict[str, str] = {}
+        seen_keys: set[str] = set()
         for item in content.replace(";", ",").split(","):
             if "=" not in item:
                 continue
             key, value = item.split("=", 1)
-            parsed[key.strip()] = value.strip()
+            normalized_key = key.strip()
+            if normalized_key in seen_keys and normalized_key:
+                duplicate_directives.append(f"declaration {declaration_index}: {normalized_key}")
+            seen_keys.add(normalized_key)
+            parsed[normalized_key] = value.strip()
         directives.append(parsed)
+
+    if duplicate_directives:
+        findings.append(AuditFinding(
+            category="mobile_ux",
+            title="Duplicate viewport directives need review",
+            status="manual_review_required",
+            severity="low",
+            evidence=(
+                f"Repeated viewport directive keys were found in returned HTML for {page_url}: "
+                + ", ".join(duplicate_directives[:8])
+                + ("; additional duplicates omitted." if len(duplicate_directives) > 8 else ".")
+            ),
+            explanation=(
+                "Repeated width, scale, or zoom directives within one viewport declaration can make "
+                "the intended mobile configuration ambiguous. This source check does not determine "
+                "which value a browser applies."
+            ),
+            recommendation=(
+                "Keep one intentional value for each viewport directive and verify the rendered "
+                "layout, initial scale, and user zoom behavior in supported mobile browsers."
+            ),
+            verification_steps=[
+                "Inspect the exact meta viewport content string in source and rendered DOM.",
+                "Test mobile reflow and user zoom after removing conflicting directives.",
+            ],
+            source_url=page_url,
+        ))
 
     if len(parser.declarations) > 1:
         findings.append(AuditFinding(
