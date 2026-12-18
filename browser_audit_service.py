@@ -206,6 +206,33 @@ def _durable_replay_required() -> bool:
     }
 
 
+async def _probe_durable_replay_store(endpoint: str, token: str) -> bool:
+    """Check Redis readiness with a bounded PING; never expose provider response details."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(2.5, connect=1.5), follow_redirects=False
+        ) as client:
+            async with client.stream(
+                "POST", endpoint, json=["PING"],
+                headers={"Authorization": f"Bearer {token}"},
+            ) as response:
+                response.raise_for_status()
+                content_length = response.headers.get("content-length")
+                if content_length is not None and (
+                    not content_length.isdecimal() or int(content_length) > 4096
+                ):
+                    return False
+                body = bytearray()
+                async for chunk in response.aiter_bytes(chunk_size=1024):
+                    body.extend(chunk)
+                    if len(body) > 4096:
+                        return False
+                payload = json.loads(body)
+        return isinstance(payload, dict) and payload.get("result") == "PONG"
+    except (httpx.HTTPError, ValueError, TypeError):
+        return False
+
+
 async def _claim_browser_request(request_id: str) -> None:
     """Atomically claim a signed request ID across service instances when Redis is configured."""
     try:
@@ -577,12 +604,22 @@ def _format_internal_crawl_evidence(summary: dict) -> str:
 @app.get("/health")
 async def health(response: Response):
     try:
-        durable_replay_configured = _durable_replay_config() is not None
+        replay_config = _durable_replay_config()
+        durable_replay_configured = replay_config is not None
         replay_configuration_valid = True
     except RuntimeError:
+        replay_config = None
         durable_replay_configured = False
         replay_configuration_valid = False
-    ready = replay_configuration_valid and (durable_replay_configured or not _durable_replay_required())
+    replay_store_reachable = (
+        await _probe_durable_replay_store(*replay_config)
+        if replay_config is not None else None
+    )
+    ready = (
+        replay_configuration_valid
+        and (not durable_replay_configured or replay_store_reachable is True)
+        and (durable_replay_configured or not _durable_replay_required())
+    )
     replay_mode = "durable_redis" if durable_replay_configured else "process_local"
     if not ready:
         response.status_code = 503
@@ -593,6 +630,7 @@ async def health(response: Response):
         "replay_protection": replay_mode,
         "durable_replay_required": _durable_replay_required(),
         "replay_configuration_valid": replay_configuration_valid,
+        "replay_store_reachable": replay_store_reachable,
     }
 
 
