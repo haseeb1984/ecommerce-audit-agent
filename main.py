@@ -3629,10 +3629,13 @@ async def get_agency_team_branding(
 ):
     """Return the owning agency's public white-label identity to its authenticated team portal."""
     from sqlalchemy import select
+    owner_license = identity.get("owner_license")
+    branding_enabled = bool(
+        owner_license and plan_features(owner_license.tier)["white_label_branding"]
+    )
     item = await operational_db.scalar(select(CustomerBranding).where(
         CustomerBranding.license_key == identity["agency"].owner_license_key
-    ))
-    owner_license = identity.get("owner_license")
+    )) if branding_enabled else None
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
     return {
