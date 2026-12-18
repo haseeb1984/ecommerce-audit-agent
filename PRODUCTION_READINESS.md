@@ -6,7 +6,7 @@
 - **Hostinger MySQL** is the SaaS operational database for customer accounts/sessions, websites, scan jobs, agencies/workspaces, operational events, and report/evidence metadata.
 - **Hostinger private storage** stores PDFs, uploaded logos, and scan screenshots through the signed PHP bridge.
 - **Vercel** hosts the API, portals, and scheduled retention endpoint.
-- **Isolated Playwright browser service** performs bounded, authenticated-by-HMAC rendered-page inspection. The browser worker blocks state-changing HTTP methods and service workers.
+- **Isolated Playwright browser service** performs bounded, authenticated-by-HMAC rendered-page inspection. The browser worker blocks state-changing HTTP methods, automatic HTML form submissions, WebSockets and service workers.
 - **GitHub Actions scheduler** invokes the scan-worker endpoint using a strong bearer secret.
 
 Do not add cross-database foreign keys or joins. Do not place SaaS operational tables in Supabase or Supabase credentials in the WordPress plugin. Application startup must not apply DDL automatically.
@@ -48,7 +48,7 @@ These actions require a user-approved non-production environment and credentials
 
 - [ ] **Hostinger database:** apply the approved operational schema migrations; confirm required tables, columns, and indexes.
 - [ ] **Private storage:** deploy the signed Hostinger PHP bridge; verify authenticated PDF/logo/screenshot upload, download, checksum validation, delete, and retryable cleanup.
-- [ ] **Browser service:** deploy the isolated Playwright worker; confirm HMAC request/response handling, public-egress restrictions, bounded navigation, blocked state-changing requests, and screenshot retrieval.
+- [ ] **Browser service:** deploy the isolated Playwright worker; confirm HMAC request/response handling, public-egress restrictions, bounded navigation, blocked state-changing requests/form submissions, and screenshot retrieval.
 - [ ] **Paddle sandbox:** configure products/prices and complete hosted checkout, webhook signature handling, subscription changes, cancellation, failed-payment and reconciliation workflows.
 - [ ] **Transactional email:** verify passwordless sign-in, account email change, invitation, billing and lifecycle messages through controlled SMTP.
 - [ ] **WordPress runtime:** install the plugin on a non-production store; verify license/site linking, audit enqueueing, status/results, disconnect/revoke, and tenant boundaries.
