@@ -274,7 +274,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "security.headers_and_forms",
-        "security_baseline",
+        "security",
         "Per-page HTTP security-header and sensitive GET-form source review was not performed because no eligible HTML page was fetched.",
     ),
     (
