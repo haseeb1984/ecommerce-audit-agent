@@ -15,6 +15,7 @@ REQUIRED_AUDIT_CATEGORIES: tuple[tuple[str, str], ...] = (
     ("technical_seo", "Technical SEO and on-page signals"),
     ("crawlability", "Bounded crawl and discovery"),
     ("broken_internal_links", "Internal-link response checks"),
+    ("broken_external_links", "External-link response checks"),
     ("robots_txt", "robots.txt"),
     ("sitemap_xml", "XML sitemap"),
     ("llms_txt", "llms.txt convention"),
