@@ -808,10 +808,14 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         }
                       }
                       const focusableSelector = 'a[href],area[href],button,input,select,textarea,iframe,object,embed,[tabindex]';
-                      const ariaHiddenFocusableCount = [...document.querySelectorAll('[aria-hidden="true"]')].reduce((total, hidden) => {
+                      const ariaHiddenFocusable = new Set();
+                      for (const hidden of document.querySelectorAll('[aria-hidden="true"]')) {
                         const candidates = [hidden, ...hidden.querySelectorAll(focusableSelector)];
-                        return total + candidates.filter(el => el.tabIndex >= 0 && visible(el)).length;
-                      }, 0);
+                        for (const el of candidates) {
+                          if (el.tabIndex >= 0 && visible(el)) ariaHiddenFocusable.add(el);
+                        }
+                      }
+                      const ariaHiddenFocusableCount = ariaHiddenFocusable.size;
                       return {image_count: images.length, images_missing_alt: missingAlt,
                         control_count: controls.length, controls_without_name: withoutName,
                         positive_tabindex_count: controls.filter(el => el.tabIndex > 0).length,
