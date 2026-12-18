@@ -3365,7 +3365,7 @@ async def run_bounded_site_crawl(
                 findings=broken_link_findings,
                 method=f"HTTP response inspection for up to {MAX_CRAWL_PAGES - 1} sampled same-origin internal URLs",
             )
-        else:
+        elif not sensitive_internal_paths_skipped:
             outcome_records.append(CheckOutcome(
                 check_id="broken_internal_links.sampled_internal_urls",
                 category="broken_internal_links", page_url=normalized,
