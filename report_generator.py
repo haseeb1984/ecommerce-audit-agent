@@ -395,6 +395,7 @@ def _service_offer_for_finding(finding: dict[str, object]) -> str | None:
         "technical_seo": "Technical SEO and on-page remediation review",
         "on_page_seo": "Technical SEO and on-page remediation review",
         "broken_internal_links": "Internal-link and crawl-path remediation",
+        "broken_external_links": "External-link and destination remediation",
         "accessibility": "Accessibility remediation and manual WCAG review",
         "aria": "Accessible-name and ARIA remediation review",
         "aria_alt_text": "Image alternative-text and accessibility review",
@@ -447,9 +448,9 @@ def _business_impact_context(finding: dict[str, object]) -> tuple[str, str]:
     elif category in {"ecommerce", "ecommerce_category"}:
         benefit = "Correct, consistent product and category signals can help shoppers understand the offer and help crawlers interpret important catalog pages."
         risk = "If product details, availability, canonical targets, or category navigation are inconsistent, shoppers and crawlers may encounter confusing or duplicate versions of catalog content."
-    elif category in {"broken_internal_links"}:
-        benefit = "Repairing a confirmed broken internal destination can help visitors reach the intended page and preserve useful navigation paths."
-        risk = "If the destination is genuinely broken and remains so, visitors may hit an error or fail to reach an important product, policy, or support page."
+    elif category in {"broken_internal_links", "broken_external_links"}:
+        benefit = "Repairing a confirmed broken link can help visitors reach the intended destination and keep useful navigation or reference paths working."
+        risk = "If the destination is genuinely broken and remains so, visitors may hit an error, lose access to a useful reference, or need to search for an alternative."
     elif category in {"content_quality", "duplicate_content"}:
         benefit = "Reviewing overlapping or thin content can help make each page more useful and distinguishable; content quality still needs human context."
         risk = "If substantial duplication or missing information is confirmed, visitors may have trouble finding the most useful page and search systems may have less clear page signals."
@@ -681,6 +682,7 @@ class FindingInsightInfographic(Flowable):
         "ecommerce": "ECOMMERCE EXPERIENCE",
         "ecommerce_category": "CATALOG / CATEGORY",
         "broken_internal_links": "INTERNAL LINKS",
+        "broken_external_links": "EXTERNAL LINKS",
         "content_quality": "CONTENT QUALITY",
         "duplicate_content": "DUPLICATE CONTENT",
         "international_seo": "INTERNATIONAL SEO",
@@ -709,7 +711,7 @@ class FindingInsightInfographic(Flowable):
             "speed" if self.category in {"performance", "static_performance", "mobile_ux"} else
             "accessibility" if self.category in {"accessibility", "aria", "aria_alt_text"} else
             "security" if self.category.startswith("security") or self.category in {"dependency_advisory", "security_dependency"} else
-            "seo" if any(term in self.category for term in ("seo", "index", "crawl", "robots", "sitemap", "llms", "structured_data", "content_quality", "duplicate_content", "broken_internal_links")) else
+            "seo" if any(term in self.category for term in ("seo", "index", "crawl", "robots", "sitemap", "llms", "structured_data", "content_quality", "duplicate_content", "broken_internal_links", "broken_external_links")) else
             "conversion" if any(term in self.category for term in ("conversion", "paid_traffic", "pixel", "ecommerce", "trust")) else
             "check"
         )
