@@ -278,7 +278,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Per-page HTTP security-header and sensitive GET-form source review was not performed because no eligible HTML page was fetched.",
     ),
     (
-        "mobile_ux.viewport",
+        "mobile_ux.viewport_declaration",
         "mobile_ux",
         "Per-page mobile viewport source review was not performed because no eligible HTML page was fetched.",
     ),
