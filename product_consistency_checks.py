@@ -19,6 +19,12 @@ _PRICE_TOKEN = re.compile(
     r"(?<![\w.])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?![\w.])"
 )
 _CURRENCY_TOKEN = re.compile(r"(?<![A-Za-z])([A-Z]{3})(?![A-Za-z])")
+_CONDITION_MAP = {
+    "new": "new", "newcondition": "new", "brand new": "new",
+    "used": "used", "usedcondition": "used", "preowned": "used", "pre owned": "used",
+    "refurbished": "refurbished", "refurbishedcondition": "refurbished", "reconditioned": "refurbished",
+    "damaged": "damaged", "damagedcondition": "damaged",
+}
 _AVAILABILITY_MAP = {
     "instock": "in_stock", "available": "in_stock", "in stock": "in_stock",
     "in-stock": "in_stock", "outofstock": "out_of_stock",
@@ -36,7 +42,7 @@ class _VisibleProductSignals(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.values: dict[str, list[str]] = {
-            "price": [], "currency": [], "availability": [], "name": [], "sku": [], "gtin": [], "brand": [], "mpn": []
+            "price": [], "currency": [], "availability": [], "name": [], "sku": [], "gtin": [], "brand": [], "mpn": [], "condition": []
         }
         self._hidden_stack: list[bool] = []
         self._captures: list[dict[str, Any]] = []
@@ -78,6 +84,8 @@ class _VisibleProductSignals(HTMLParser):
             capture_keys.append("brand")
         if "mpn" in itemprops or classes.intersection({"mpn", "product-mpn", "manufacturer-part-number"}):
             capture_keys.append("mpn")
+        if itemprops.intersection({"itemcondition", "condition"}) or classes.intersection({"condition", "product-condition", "item-condition"}):
+            capture_keys.append("condition")
 
         void_tags = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
         if tag.lower() in void_tags:
@@ -98,6 +106,8 @@ class _VisibleProductSignals(HTMLParser):
                     attr_value = attrs_map.get("content") or attrs_map.get("data-brand") or attrs_map.get("value")
                 elif key == "mpn":
                     attr_value = attrs_map.get("content") or attrs_map.get("data-mpn") or attrs_map.get("value")
+                elif key == "condition":
+                    attr_value = attrs_map.get("content") or attrs_map.get("data-condition") or attrs_map.get("value")
                 else:
                     attr_value = attrs_map.get("content") or attrs_map.get("value")
                 self._add(self.values[key], attr_value)
@@ -122,6 +132,8 @@ class _VisibleProductSignals(HTMLParser):
                 attr_value = attrs_map.get("content") or attrs_map.get("data-brand") or attrs_map.get("value") or attr_value
             elif key == "mpn":
                 attr_value = attrs_map.get("content") or attrs_map.get("data-mpn") or attrs_map.get("value") or attr_value
+            elif key == "condition":
+                attr_value = attrs_map.get("content") or attrs_map.get("data-condition") or attrs_map.get("value") or attr_value
             if attr_value:
                 record["parts"].append(attr_value)
 
@@ -232,6 +244,18 @@ def _availability_values(values: list[str]) -> set[str]:
         if normalized:
             result.add(normalized)
     return result
+
+def _condition_values(values: list[str]) -> set[str]:
+    result: set[str] = set()
+    for value in values:
+        token = value.strip().lower().rstrip("/").rsplit("/", 1)[-1]
+        token = token.rsplit("#", 1)[-1]
+        compact = re.sub(r"[^a-z]", "", token)
+        normalized = _CONDITION_MAP.get(token) or _CONDITION_MAP.get(compact)
+        if normalized:
+            result.add(normalized)
+    return result
+
 
 def _is_valid_gtin(value: str) -> bool:
     """Validate supported GTIN lengths and the GS1 modulo-10 check digit."""
@@ -468,5 +492,25 @@ def inspect_visible_product_consistency(
             "structured_data.visible_mpn_consistency", "pass" if matches else "issue",
             evidence, "Visible product MPN differs from structured MPN",
             "The initial HTML exposes a different visible manufacturer part number from Product JSON-LD. Confirm the selected product variant and source catalogue record before changing identifiers.",
+        )
+    schema_conditions = _condition_values([
+        str(offer.get("itemCondition", ""))
+        for offer in offers
+        if isinstance(offer.get("itemCondition"), str)
+    ])
+    visible_conditions = _condition_values(visible["condition"])
+    if not products or not offers or len(schema_conditions) != 1 or len(visible_conditions) != 1:
+        record(
+            "structured_data.visible_condition_consistency", "not_assessed",
+            f"Visible product condition states: {len(visible_conditions)}; Offer JSON-LD condition states: {len(schema_conditions)}. Comparison not assessed because a clear state was not available on both sides or multiple offers differed.",
+            "", "",
+        )
+    else:
+        matches = visible_conditions == schema_conditions
+        evidence = f"Visible product condition: {next(iter(visible_conditions))}; Offer JSON-LD itemCondition: {next(iter(schema_conditions))}."
+        record(
+            "structured_data.visible_condition_consistency", "pass" if matches else "issue",
+            evidence, "Visible product condition differs from structured offer condition",
+            "The initial HTML exposes a different product condition from Offer JSON-LD. Confirm whether the offer is new, used, refurbished, or damaged and align the visible catalogue state with the structured offer.",
         )
     return findings, outcomes
