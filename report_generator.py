@@ -1723,6 +1723,13 @@ def render_audit_pdf(
             "multiple meta robots elements": "html.meta_robots_noindex",
             "malformed json-ld structured data": "structured_data.jsonld_parseability",
             "sitemap-listed url returned a non-success http status": "discovery.sitemap_xml.listed_url_status",
+            "external link destination returned not found": "broken_external_links.sampled_urls",
+            "negotiated tls protocol and cipher need review": "security.transport_tls_and_mixed_content",
+            "negotiated tls protocol and cipher observed": "security.transport_tls_and_mixed_content",
+            "tls certificate validity and expiry": "security.transport_tls_and_mixed_content",
+            "tls certificate validation failed": "security.transport_tls_and_mixed_content",
+            "http redirects to https": "security.transport_tls_and_mixed_content",
+            "http does not redirect to https": "security.transport_tls_and_mixed_content",
         }
         expected_check_id = check_id_by_title.get(title_key)
         recorded_outcomes = [
