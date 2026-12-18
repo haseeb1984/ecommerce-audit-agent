@@ -505,6 +505,8 @@ async def health_check(
         "payment_webhook_events",
         "customer_lifecycle_sync_outbox",
         "billing_mirror_sync_outbox",
+        "public_contact_request_nonces",
+        "saas_operation_events",
     }
     licensing_connected = False
     operational_connected = None
