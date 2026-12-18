@@ -875,7 +875,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                       {
                         "check_id": "mobile_ux.rendered_touch_targets",
                         "category": "mobile_ux", "page_url": _safe_evidence_url(page.url),
-                        "outcome": "warning" if accessibility_summary["small_touch_target_count"] else "pass",
+                        "outcome": "not_assessed" if accessibility_summary["interactive_target_count"] == 0 else ("warning" if accessibility_summary["small_touch_target_count"] else "pass"),
                         "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "method": "Playwright rendered interactive-target bounding-box heuristic against 24 CSS-pixel minimum",
                         "evidence": f"Visible interactive targets inspected: {accessibility_summary['interactive_target_count']}; targets narrower or shorter than 24 CSS pixels: {accessibility_summary['small_touch_target_count']}. Inline-link and spacing exceptions require manual review.",
