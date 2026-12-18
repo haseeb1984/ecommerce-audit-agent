@@ -802,7 +802,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         for (const attribute of referenceAttributes) {
                           const value = (el.getAttribute(attribute) || '').trim();
                           if (!value) continue;
-                          for (const id of value.split(/\\s+/)) {
+                          for (const id of value.split(/\s+/)) {
                             if (!document.getElementById(id) || idCounts.get(id) !== 1) unresolvedAriaReferenceCount += 1;
                           }
                         }
