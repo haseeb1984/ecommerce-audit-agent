@@ -20,7 +20,7 @@ _PRICE_TOKEN = re.compile(
 )
 _CURRENCY_TOKEN = re.compile(r"(?<![A-Za-z])([A-Z]{3})(?![A-Za-z])")
 _CONDITION_MAP = {
-    "new": "new", "newcondition": "new", "brand new": "new",
+    "new": "new", "newcondition": "new", "brand new": "new", "brandnew": "new",
     "used": "used", "usedcondition": "used", "preowned": "used", "pre owned": "used",
     "refurbished": "refurbished", "refurbishedcondition": "refurbished", "reconditioned": "refurbished",
     "damaged": "damaged", "damagedcondition": "damaged",
