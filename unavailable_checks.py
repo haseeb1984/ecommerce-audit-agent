@@ -563,11 +563,6 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Visible product condition and Offer JSON-LD consistency were not compared because no eligible product detail page was fetched.",
     ),
     (
-        "ecommerce_catalog.navigation",
-        "ecommerce_catalog",
-        "Product/category navigation source review was not performed because no eligible catalog page was fetched.",
-    ),
-    (
         "security_headers.standard_headers",
         "security_headers",
         "Baseline browser-security response headers were not inspected because no eligible static HTML response was available.",
