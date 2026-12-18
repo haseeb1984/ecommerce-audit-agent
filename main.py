@@ -3627,7 +3627,7 @@ async def get_agency_team_branding(
     identity=Depends(require_agency_team_session),
     operational_db: AsyncSession = Depends(get_hostinger_db),
 ):
-    """Return the owning agency's public white-label identity to its authenticated team portal."""
+    """Return the owning agency's entitled saved branding identity to its authenticated team portal."""
     from sqlalchemy import select
     owner_license = identity.get("owner_license")
     branding_enabled = bool(
