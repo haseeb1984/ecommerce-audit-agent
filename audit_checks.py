@@ -885,6 +885,7 @@ def record_homepage_outcomes(
         missing_currency = 0
         missing_or_invalid_availability = 0
         aggregate_offers: list[dict[str, Any]] = []
+        aggregate_ranges_unavailable = 0
         aggregate_ranges_incomplete = 0
         aggregate_ranges_inverted = 0
         recognized_availability = {
@@ -902,6 +903,7 @@ def record_homepage_outcomes(
                 high_price = parse_source_price(offer.get("highPrice"))
                 if low_price is None and high_price is None:
                     missing_price += 1
+                    aggregate_ranges_unavailable += 1
                 elif low_price is None or high_price is None:
                     aggregate_ranges_incomplete += 1
                 elif low_price > high_price:
@@ -954,11 +956,12 @@ def record_homepage_outcomes(
         else:
             aggregate_range_outcome = (
                 "issue" if aggregate_ranges_inverted else
-                "warning" if aggregate_ranges_incomplete else "pass"
+                "warning" if aggregate_ranges_incomplete else
+                "not_assessed" if aggregate_ranges_unavailable == len(aggregate_offers) else "pass"
             )
             record(
                 "structured_data.aggregate_offer_price_range", "structured_data", aggregate_range_outcome,
-                f"AggregateOffer objects inspected: {len(aggregate_offers)}; objects with only one usable lowPrice/highPrice bound: {aggregate_ranges_incomplete}; objects where lowPrice exceeds highPrice: {aggregate_ranges_inverted}. "
+                f"AggregateOffer objects inspected: {len(aggregate_offers)}; objects with neither usable lowPrice nor highPrice: {aggregate_ranges_unavailable}; objects with only one usable lowPrice/highPrice bound: {aggregate_ranges_incomplete}; objects where lowPrice exceeds highPrice: {aggregate_ranges_inverted}. "
                 "A single bound is reported for review rather than treated as universally invalid; an inverted numeric range is internally inconsistent.",
             )
 
