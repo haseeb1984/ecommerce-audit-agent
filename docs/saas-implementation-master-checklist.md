@@ -65,7 +65,7 @@
 | WordPress integration and plugin lifecycle | Implemented but acceptance pending | Plugin/API source and contract tests exist. Database-backed API acceptance and real WordPress installation/runtime tests require infrastructure approval. |
 | Private report/logo/screenshot storage | Implemented but acceptance pending | Bridge, metadata, PDF, logo and evidence source tests pass. Hostinger bridge deployment, migration preflight/application and private-object round-trip are blocked. |
 | Database migrations and cross-database reconciliation | Implemented but acceptance pending | Schema/model/source-contract tests pass. Applying migrations or database-backed acceptance requires explicit approval and disposable/approved targets. |
-| Deployment, observability and production readiness | Partially implemented | Health/readiness, worker and scheduler code exists; live environment configuration, deployment, CI merge-head verification and production checks remain blocked. |
+| Deployment, observability and production readiness | Partially implemented | Dual-database schema readiness, strong-secret validation, browser/storage/Paddle/SMTP/contact/worker configuration diagnostics, and scheduled worker code are implemented. Live environment values, external-service reachability, migrations, staging acceptance and production deployment remain approval-gated. |
 
 ## Persistent execution queue
 
