@@ -63,6 +63,8 @@ class _VisibleContentParser(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
+        if tag in self._VOID:
+            return
         if self._ignored_depth:
             self._ignored_depth = max(0, self._ignored_depth - 1)
             return
