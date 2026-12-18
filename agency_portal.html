@@ -203,6 +203,11 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
                   const resultTitle=document.createElement("strong");resultTitle.textContent=audit.url+" · "+audit.status;resultCard.append(resultTitle);
                   if(audit.result){
                     const score=document.createElement("p");score.className="muted";score.textContent="Score: "+(audit.result.overall_score??"N/A")+" · Findings: "+audit.result.finding_count;resultCard.append(score);
+                    const coverageDetails=document.createElement("details");
+                    const coverageSummary=document.createElement("summary");coverageSummary.textContent="View evidence coverage and check outcomes";
+                    const coveragePre=document.createElement("pre");coveragePre.style.whiteSpace="pre-wrap";
+                    coveragePre.textContent=JSON.stringify({coverage:audit.result.coverage||{},check_outcomes:Array.isArray(audit.result.check_outcomes)?audit.result.check_outcomes:[]},null,2);
+                    coverageDetails.append(coverageSummary,coveragePre);resultCard.append(coverageDetails);
                     for(const finding of (Array.isArray(audit.result.findings)?audit.result.findings:[])){
                       const disclosure=document.createElement("details");
                       const summary=document.createElement("summary");summary.textContent=finding.title||finding.name||finding.check_id||"Audit finding";
@@ -228,7 +233,7 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
                       const reportButton=document.createElement("button");reportButton.type="button";reportButton.className="secondary";reportButton.textContent="Download private PDF";
                       reportButton.addEventListener("click",async()=>{
                         const reportVersion=sessionVersion;reportButton.disabled=true;
-                        try{const objectUrl=await privateBlob(audit.report_url,reportVersion);if(reportVersion!==sessionVersion){URL.revokeObjectURL(objectUrl);return;}screenshotObjectUrls.add(objectUrl);const link=document.createElement("a");link.href=objectUrl;link.download="agency-client-audit.pdf";link.click();}
+                        try{const objectUrl=await privateBlob(audit.report_url,reportVersion);if(reportVersion!==sessionVersion){URL.revokeObjectURL(objectUrl);return;}screenshotObjectUrls.add(objectUrl);const link=document.createElement("a");link.href=objectUrl;let clientHost="client";try{clientHost=new URL(audit.url).hostname.toLowerCase().replace(/[^a-z0-9.-]/g,"").slice(0,120)||"client";}catch(_){}link.download="agency-"+clientHost+"-audit.pdf";link.click();}
                         catch(error){if(reportVersion===sessionVersion){const message=document.createElement("p");message.className="status";message.textContent=error.message;resultCard.append(message);}}
                         finally{if(reportVersion===sessionVersion)reportButton.disabled=false;}
                       });
