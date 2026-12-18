@@ -3638,10 +3638,48 @@ async def get_agency_team_branding(
     return {
         "brand_name": item.brand_name if item else (owner_license.client_name if owner_license else "Agency team portal"),
         "logo_url": item.logo_url if item else None,
+        "logo_stored": bool(item and item.logo_storage_key),
         "primary_color": item.primary_color if item else "#155a8a",
         "configured": item is not None,
         "updated_at": item.updated_at.isoformat() if item and item.updated_at else None,
     }
+
+
+@app.get("/api/v1/agency/team/branding/logo", response_class=Response)
+async def get_agency_team_branding_logo(
+    response: Response,
+    identity=Depends(require_agency_team_session),
+    operational_db: AsyncSession = Depends(get_hostinger_db),
+):
+    """Stream the entitled agency owner's private logo to an authenticated teammate."""
+    if not plan_features(identity["owner_license"].tier)["white_label_branding"]:
+        raise HTTPException(status_code=403, detail="White-label branding is not included in this plan.")
+    from sqlalchemy import select
+    item = await operational_db.scalar(select(CustomerBranding).where(
+        CustomerBranding.license_key == identity["agency"].owner_license_key
+    ))
+    if item is None or not item.logo_storage_key:
+        raise HTTPException(status_code=404, detail="No uploaded agency logo is available.")
+    try:
+        logo_bytes = await asyncio.to_thread(
+            download_file, item.logo_storage_key, item.logo_sha256
+        )
+    except HostingerStorageError:
+        logger.error("Agency team brand logo read failed (error_type=storage)")
+        raise HTTPException(status_code=503, detail="Agency logo storage is temporarily unavailable.") from None
+    mime_type = item.logo_mime_type if item.logo_mime_type in {"image/png", "image/jpeg", "image/webp"} else "application/octet-stream"
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    return Response(
+        content=logo_bytes,
+        media_type=mime_type,
+        headers={
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline; filename=agency-brand-logo",
+        },
+    )
 
 
 @app.post("/api/v1/agency/team/auth/logout")
