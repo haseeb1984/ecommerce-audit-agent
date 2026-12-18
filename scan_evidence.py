@@ -17,7 +17,7 @@ from sqlalchemy import case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from audit_checks import AuditCheckResult, AuditFinding, CheckOutcome
-from hostinger_models import ScanEvidenceFile
+from hostinger_models import CustomerBranding, ScanEvidenceFile
 from hostinger_storage import HostingerStorageError, delete_file, download_file
 from report_generator import render_audit_pdf
 
@@ -234,8 +234,26 @@ async def render_scan_result_pdf(
     check_outcomes: list[dict],
     coverage: dict,
     summary: dict,
+    client_name: str | None = None,
 ) -> bytes:
-    """Render a scoped scan result using only its authorized, integrity-checked captures."""
+    """Render a scoped scan result using authorized captures and the owner's saved branding."""
+    branding = await db.scalar(select(CustomerBranding).where(
+        CustomerBranding.license_key == license_key
+    ))
+    brand_name = branding.brand_name if branding else None
+    brand_color = branding.primary_color if branding else None
+    brand_logo_bytes = None
+    if branding and branding.logo_storage_key:
+        try:
+            brand_logo_bytes = await asyncio.to_thread(
+                download_file, branding.logo_storage_key, branding.logo_sha256
+            )
+        except HostingerStorageError as exc:
+            logger.warning(
+                "Agency PDF branding logo unavailable (job_id=%s, error_type=%s)",
+                job_id,
+                type(exc).__name__,
+            )
     evidence_ids = {
         finding.get("screenshot_evidence_id")
         for finding in findings
@@ -329,6 +347,10 @@ async def render_scan_result_pdf(
         audit_result,
         issue_screenshots_by_url=issue_screenshots,
         coverage_manifest=coverage,
+        brand_name=brand_name,
+        brand_color=brand_color,
+        brand_logo_bytes=brand_logo_bytes,
+        client_name=client_name,
     )
 
 
