@@ -320,24 +320,29 @@ async function loadCustomerAccount(email){
 async function reconcileCustomerSubscription(subscriptionId,button){
  const actionSessionVersion=adminSessionVersion;
  const targetEmail=selectedCustomerEmail,targetDetailVersion=customerDetailRequestVersion;
- const typed=window.prompt("Enter the exact Paddle subscription ID to confirm state reconciliation:\\n"+subscriptionId);
- if(typed===null||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
- if(typed.trim()!==subscriptionId){status("Subscription confirmation did not match. No changes were made.","error");return}
- if(!window.confirm("Fetch the current subscription from Paddle and reconcile its canonical license state?")||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+ if(button.disabled)return;
  button.disabled=true;
+ let currentDetailVersion=targetDetailVersion;
  try{
+  const typed=window.prompt("Enter the exact Paddle subscription ID to confirm state reconciliation:\\n"+subscriptionId);
+  if(typed===null||actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(typed.trim()!==subscriptionId){status("Subscription confirmation did not match. No changes were made.","error");return}
+  if(!window.confirm("Fetch the current subscription from Paddle and reconcile its canonical license state?")||actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   const r=await guardedFetch("/api/v1/admin/subscriptions/"+encodeURIComponent(subscriptionId)+"/reconcile",{method:"POST",headers:{"X-Admin-Key":key}});
   const d=await r.json().catch(()=>({}));
-  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+  if(actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   if(!r.ok)throw Error(d.detail||"Subscription reconciliation failed ("+r.status+")");
-  if(targetDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
-  const detailRefresh=loadCustomerAccount(targetEmail),detailRefreshVersion=customerDetailRequestVersion;
+  const detailRefresh=loadCustomerAccount(targetEmail);
+  currentDetailVersion=customerDetailRequestVersion;
   await detailRefresh;
-  if(actionSessionVersion!==adminSessionVersion||detailRefreshVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
+  if(actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
   await refreshActions(true);
-  if(actionSessionVersion===adminSessionVersion&&detailRefreshVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status("Paddle state reconciled: "+d.provider_status+" · License "+(d.license_active?"active":"inactive")+(d.plan_reconciled?" · Plan "+d.tier:" · plan unchanged"),"success");
- }catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
- finally{if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)button.disabled=false}
+  if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status("Paddle state reconciled: "+d.provider_status+" · License "+(d.license_active?"active":"inactive")+(d.plan_reconciled?" · Plan "+d.tier:" · plan unchanged"),"success");
+ }catch(e){
+  if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error");
+ }finally{
+  if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)button.disabled=false;
+ }
 }
 async function cancelCustomerSubscription(subscriptionId,effectiveFrom,button){
  const actionSessionVersion=adminSessionVersion;
