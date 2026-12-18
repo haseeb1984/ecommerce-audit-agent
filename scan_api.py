@@ -571,6 +571,23 @@ async def download_scan_job_report(
     ))
     if result is None:
         raise HTTPException(status_code=404, detail="Scan result is not available.")
+    client_name = None
+    if job.batch_id:
+        batch = await db.scalar(select(ScanBatch).where(
+            ScanBatch.id == job.batch_id,
+            ScanBatch.license_key == license_obj.license_key,
+        ))
+        if batch is not None and batch.workspace_id:
+            client_name = await db.scalar(
+                select(AgencyClientWorkspace.display_name)
+                .join(AgencyAccount, AgencyAccount.id == AgencyClientWorkspace.agency_id)
+                .where(
+                    AgencyClientWorkspace.id == batch.workspace_id,
+                    AgencyClientWorkspace.status == "active",
+                    AgencyAccount.owner_license_key == license_obj.license_key,
+                    AgencyAccount.status == "active",
+                )
+            )
     try:
         pdf_bytes = await render_scan_result_pdf(
             db,
@@ -582,6 +599,7 @@ async def download_scan_job_report(
             check_outcomes=json.loads(result.check_outcomes_json or "[]"),
             coverage=json.loads(result.coverage_json or "{}"),
             summary=json.loads(result.summary_json or "{}"),
+            client_name=client_name,
             branding_enabled=plan_features(license_obj.tier)["white_label_branding"],
         )
     except (TypeError, ValueError) as exc:
