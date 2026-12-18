@@ -884,6 +884,9 @@ def record_homepage_outcomes(
         missing_price = 0
         missing_currency = 0
         missing_or_invalid_availability = 0
+        aggregate_offers: list[dict[str, Any]] = []
+        aggregate_ranges_incomplete = 0
+        aggregate_ranges_inverted = 0
         recognized_availability = {
             "backorder", "discontinued", "instoreonly", "limitedavailability",
             "madetoorder", "onlineonly", "outofstock", "presale", "preorder",
@@ -894,8 +897,15 @@ def record_homepage_outcomes(
             offer_types = offer_types if isinstance(offer_types, list) else [offer_types]
             aggregate = any(isinstance(t, str) and t.strip().rstrip("/").rsplit("/", 1)[-1].rsplit("#", 1)[-1].lower() == "aggregateoffer" for t in offer_types)
             if aggregate:
-                if parse_source_price(offer.get("lowPrice")) is None and parse_source_price(offer.get("highPrice")) is None:
+                aggregate_offers.append(offer)
+                low_price = parse_source_price(offer.get("lowPrice"))
+                high_price = parse_source_price(offer.get("highPrice"))
+                if low_price is None and high_price is None:
                     missing_price += 1
+                elif low_price is None or high_price is None:
+                    aggregate_ranges_incomplete += 1
+                elif low_price > high_price:
+                    aggregate_ranges_inverted += 1
             elif parse_source_price(offer.get("price")) is None:
                 missing_price += 1
             currency = offer.get("priceCurrency")
@@ -935,6 +945,21 @@ def record_homepage_outcomes(
                 "issue" if missing_or_invalid_availability else "pass",
                 f"Offer objects inspected: {len(offer_objects)}; objects missing or using an unrecognized availability token: {missing_or_invalid_availability}. "
                 "This is a markup-shape check only; real-time inventory, fulfillment, and visible stock consistency are not verified.",
+            )
+        if not aggregate_offers:
+            record(
+                "structured_data.aggregate_offer_price_range", "structured_data", "not_assessed",
+                "No AggregateOffer object was found; low/high price-range consistency was not applicable or assessable.",
+            )
+        else:
+            aggregate_range_outcome = (
+                "issue" if aggregate_ranges_inverted else
+                "warning" if aggregate_ranges_incomplete else "pass"
+            )
+            record(
+                "structured_data.aggregate_offer_price_range", "structured_data", aggregate_range_outcome,
+                f"AggregateOffer objects inspected: {len(aggregate_offers)}; objects with only one usable lowPrice/highPrice bound: {aggregate_ranges_incomplete}; objects where lowPrice exceeds highPrice: {aggregate_ranges_inverted}. "
+                "A single bound is reported for review rather than treated as universally invalid; an inverted numeric range is internally inconsistent.",
             )
 
     # Breadcrumb and Organization are presence-only checks. Missing markup
