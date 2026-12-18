@@ -3422,4 +3422,22 @@ async def run_bounded_site_crawl(
                 evidence="No page was successfully fetched; internal-link response health cannot be assessed.",
                 evidence_ref="broken_internal_links.sampled_internal_urls",
             ))
+    if outcome_records is not None and not any(
+        item.check_id == "crawl.bounded_crawl" for item in outcome_records
+    ):
+        outcome_records.append(CheckOutcome(
+            check_id="crawl.bounded_crawl",
+            category="crawlability",
+            page_url=normalized,
+            outcome="pass" if pages_checked else "not_assessed",
+            observed_at_utc=datetime.now(timezone.utc).isoformat(),
+            method=f"bounded same-origin crawl with a maximum of {MAX_CRAWL_PAGES} fetched HTML pages",
+            evidence=(
+                f"The bounded crawler completed and recorded {len(pages_checked)} successfully fetched page(s), "
+                f"with a maximum configured page budget of {MAX_CRAWL_PAGES}. This is a sample, not whole-site coverage."
+                if pages_checked else
+                "The bounded crawler completed without a successfully fetched HTML page; no crawl coverage pass is inferred."
+            ),
+            evidence_ref="crawl.bounded_crawl",
+        ))
     return findings, pages_checked, limitations
