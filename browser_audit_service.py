@@ -220,13 +220,24 @@ async def _claim_browser_request(request_id: str) -> None:
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(3.0, connect=1.5), follow_redirects=False
             ) as client:
-                response = await client.post(
+                async with client.stream(
+                    "POST",
                     endpoint,
                     json=["SET", f"eaa:browser-audit:replay:{request_digest}", request_digest, "NX", "EX", _REPLAY_TTL_SECONDS],
                     headers={"Authorization": f"Bearer {token}"},
-                )
-                response.raise_for_status()
-                result = response.json()
+                ) as response:
+                    response.raise_for_status()
+                    content_length = response.headers.get("content-length")
+                    if content_length is not None and (
+                        not content_length.isdecimal() or int(content_length) > 4096
+                    ):
+                        raise ValueError("Redis replay response exceeded the size limit")
+                    response_body = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=1024):
+                        response_body.extend(chunk)
+                        if len(response_body) > 4096:
+                            raise ValueError("Redis replay response exceeded the size limit")
+                    result = json.loads(response_body)
         except (httpx.HTTPError, ValueError, TypeError):
             raise HTTPException(status_code=503, detail="Browser replay protection is temporarily unavailable") from None
         if not isinstance(result, dict) or "result" not in result:
