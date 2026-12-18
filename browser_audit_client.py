@@ -21,7 +21,7 @@ MAX_BROWSER_RESPONSE_BYTES = 3_000_000
 
 def browser_audit_configured() -> bool:
     """Return whether the isolated browser service has a valid HTTPS origin and strong shared secret."""
-    secret = os.getenv("BROWSER_AUDIT_SHARED_SECRET", "")
+    secret = os.getenv("BROWSER_AUDIT_SHARED_SECRET", "").strip()
     if len(secret.encode("utf-8")) < 32:
         return False
     try:
