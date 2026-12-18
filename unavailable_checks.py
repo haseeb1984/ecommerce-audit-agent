@@ -243,9 +243,14 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Meta-refresh redirect declarations were not inspected because no eligible static HTML page was fetched.",
     ),
     (
-        "mobile_ux.viewport_declaration",
+        "html.viewport_present",
         "mobile_ux",
-        "The mobile viewport declaration was not inspected because no eligible static HTML page was fetched.",
+        "The homepage viewport declaration was not inspected because no eligible static HTML response was fetched.",
+    ),
+    (
+        "mobile.viewport_configuration",
+        "mobile_ux",
+        "The homepage viewport width and initial-scale configuration was not inspected because no eligible static HTML response was fetched.",
     ),
     (
         "performance.static_resource_signals",
