@@ -157,11 +157,11 @@
 | Safe public URL fetching / SSRF protections | Partial | Re-run current security regression suite; staging egress controls and redirect/DNS behavior remain release gates. |
 | Homepage technical audit | Partial | Confirm evidence/status semantics and limitations against representative storefronts. |
 | Bounded same-origin crawl and sitemap discovery | Partial | Crawl is deliberately bounded; verify duplicate outcomes, route applicability, and disclose unvisited/JS-rendered pages. |
-| Technical SEO and ecommerce schema | Partial | Product/category signals exist; continue schema edge-case coverage and never imply indexing certainty. |
-| Performance/mobile signals | Implemented in code / verification pending | Licensed synchronous audits and bulk scan workers invoke the isolated signed Playwright service for bounded rendered viewport/DOM checks. Field Core Web Vitals and INP remain unmeasured; run CI and browser acceptance. |
+| Technical SEO and ecommerce schema | Partial | Product/category signals include bounded Offer validation and AggregateOffer low/high range consistency; external rich-result validation, complete schema vocabulary coverage and indexing certainty remain outside the passive scan. |
+| Performance/mobile signals | Implemented in source / verification pending | Licensed synchronous audits and bulk scan workers invoke the isolated signed Playwright service for bounded rendered viewport/DOM checks. PageSpeed URL-level and origin-level LCP/CLS/INP field outcomes are recorded when the provider returns valid CrUX data; missing field data remains not assessed. Staging/browser acceptance remains open. |
 | Issue-specific screenshots in comprehensive and bulk-scan reports | Implemented in source / focused tests verified; runtime acceptance pending | Comprehensive audits retain exact-URL captures in private PDFs. Bulk scans persist bounded screenshots as owner-scoped private objects, expose them through authenticated customer/agency routes, and render on-demand PDFs from checksum-verified evidence. `scan_evidence_files` schema changes are authored but unapplied; deployed storage/browser acceptance remains open. |
-| Accessibility/ARIA source review | Partial / focused regressions verified | Static and rendered-accessibility contract tests passed (**45 tests**) with `-W error::SyntaxWarning`; the checker's inline JavaScript regex strings were made raw Python literals to eliminate invalid-escape warnings. This does not verify a live rendered accessibility tree, assistive technology, or WCAG 2.2 A/AA conformance; manual review remains required. |
-| SSL/TLS and transport | Partial | Test coverage exists; production TLS configuration and mixed-content limitations remain. |
+| Accessibility/ARIA source review | Partial / implementation pending runtime acceptance | Static source checks include labels, accessible names, ARIA references, image alt, generic link-text review and selected WCAG-oriented signals. This does not verify a live rendered accessibility tree, assistive technology, or WCAG 2.2 A/AA conformance; manual review remains required. |
+| SSL/TLS and transport | Partial | Source checks record certificate validity/expiry, negotiated protocol/cipher, HTTP-to-HTTPS redirect behavior, HSTS presence/policy and mixed-content signals. Production TLS configuration and deployed network behavior remain release gates. |
 | Security/exposure checks | Partial | Passive/bounded checks include CORS review signals and OWASP Top 10:2025 awareness references; this is not full-category testing, exploit validation or certification. Unknown results remain unverified, not passes. |
 | CDN dependency advisory lookup | Partial / focused tests verified | `tests/test_dependency_checks.py` passes **9 tests** with `--noconftest`, including no-version `not_tested`, matching advisory manual-review semantics, provider-failure/malformed-payload handling, and the 1,000,000-byte response cap. Full CI, real OSV availability, PDF presentation, and complete dependency inventory remain unverified. |
 | Trust, analytics/pixel and mobile UX diagnostics | Partial | Source trust/pixel signals and bounded rendered mobile checks exist; badge authenticity, payment completion, consent-dependent event delivery and manual review remain unverified. |
@@ -172,7 +172,7 @@
 - Do not publish a single completion percentage until every row has a defined weight and current evidence for its status.
 - Report **implementation progress** separately from **CI verification** and **production readiness**.
 - A passing CI run does not mean the whole SaaS is production-ready.
-- Keep PDF/audit-report presentation refinement for the final phase, as requested.
+- Source-level report refinement now includes agency client identity, plan-gated white-label cover/header/footer/metadata and private logo retrieval. Continue only with report correctness and staging acceptance; do not claim deployed storage/PDF acceptance from source changes alone.
 - Do not deploy, run production migrations, trigger real payments, or run live customer-site audits without explicit approval. Source consolidation PRs may be merged when the requested implementation is complete and checks are reviewed.
 
 ## Latest known verification snapshot
@@ -184,7 +184,7 @@
 - PR [#200](https://github.com/haseeb1984/ecommerce-audit-agent/pull/200) aligned the scheduler timeout with its bounded retry window, stopped retrying all HTTP errors, and added a scheduler contract test.
 - Vercel preview checks were successful on the PR heads for #198, #199 and #200. This is not evidence that Python tests ran. The latest backend CI execution previously failed before runner allocation with zero executed steps; current full-suite CI is still not established.
 - No live GitHub worker invocation, staging database migration, Hostinger/Supabase schema acceptance, Paddle sandbox lifecycle, SMTP inbox acceptance, WordPress runtime acceptance, or production deployment was performed.
-- PDF/private-storage refinement remains reserved for the final phase.
+- PDF/private-storage source refinement is implemented for scoped owner/team downloads and branded client reports. Schema migration, private-storage round-trip and deployed browser/PDF acceptance remain open release gates.
 
 
 
