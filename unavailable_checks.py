@@ -494,7 +494,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "ecommerce_catalog.parameterized_internal_urls",
-        "ecommerce",
+        "ecommerce_catalog",
         "Parameterized ecommerce navigation URL patterns were not inspected because no eligible HTML page set was available.",
     ),
     (
