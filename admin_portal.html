@@ -118,12 +118,14 @@ async function revokeClientSessions(){
  try{
   const response=await guardedFetch("/api/v1/admin/clients/"+encodeURIComponent(id)+"/sessions/revoke-all",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({reason:reason.trim()})});
   const data=await response.json().catch(()=>({}));
+  if(actionSessionVersion!==adminSessionVersion||actionDetailVersion!==clientDetailVersion||currentHistoryId!==id)return;
   if(!response.ok)throw Error(data.detail||"Session revocation failed ("+response.status+")");
   await loadClientSessions(id);
+  if(actionSessionVersion!==adminSessionVersion||actionDetailVersion!==clientDetailVersion||currentHistoryId!==id)return;
   await refreshActions();
-  status("Revoked "+Number(data.revoked_count||0)+" customer session(s) for client #"+id+".","success");
- }catch(error){status(error.message,"error")}
- finally{button.disabled=false}
+  if(actionSessionVersion===adminSessionVersion&&actionDetailVersion===clientDetailVersion&&currentHistoryId===id)status("Revoked "+Number(data.revoked_count||0)+" customer session(s) for client #"+id+".","success");
+ }catch(error){if(actionSessionVersion===adminSessionVersion&&actionDetailVersion===clientDetailVersion&&currentHistoryId===id)status(error.message,"error")}
+ finally{if(actionSessionVersion===adminSessionVersion&&actionDetailVersion===clientDetailVersion&&currentHistoryId===id)button.disabled=false}
 }
 async function createClientApiKey(){
  if(currentHistoryId===null){status("Open a client's history first.","error");return}
@@ -220,10 +222,11 @@ async function adminDisconnectWordPressSite(id,siteUrl,button){
    body:JSON.stringify({site_url:siteUrl,reason:reason.trim()})
   });
   const data=await response.json().catch(()=>({}));
+  if(actionSessionVersion!==adminSessionVersion||actionDetailVersion!==clientDetailVersion||currentHistoryId!==id)return;
   if(!response.ok)throw Error(data.detail||"WordPress site disconnect failed ("+response.status+")");
   await loadClientWordPressLinks(id);await refreshActions(true);
-  status("WordPress site disconnected for customer license #"+id+".","success");
- }catch(error){status(error.message,"error");button.disabled=false}
+  if(actionSessionVersion===adminSessionVersion&&actionDetailVersion===clientDetailVersion&&currentHistoryId===id)status("WordPress site disconnected for customer license #"+id+".","success");
+ }catch(error){if(actionSessionVersion===adminSessionVersion&&actionDetailVersion===clientDetailVersion&&currentHistoryId===id){status(error.message,"error");button.disabled=false}}
 }
 async function history(id){const detailVersion=++clientDetailVersion;currentHistoryId=id;try{const d=await api("/api/v1/admin/clients/"+id+"/history");if(detailVersion!==clientDetailVersion||currentHistoryId!==id)return;$("historyPanel").hidden=false;$("historyTitle").textContent="History: "+d.client.client_name+" (#"+id+")";$("historyMeta").textContent="Package "+String(d.client.tier).toUpperCase()+" · Monthly limit "+d.client.monthly_limit+" · "+(d.client.is_active?"Active":"Inactive")+" · Created "+date(d.client.created_at);$("history").replaceChildren(
 box("Audit activity",d.audits,a=>[a.domain,"#"+a.id+" · "+date(a.created_at)+" · Mobile score "+(a.mobile_score==null?"Not measured":a.mobile_score+"/100")+" · Speed Index "+(a.speed_index_sec==null?"Not measured":a.speed_index_sec+"s")+" · "+a.source]),
@@ -325,12 +328,14 @@ async function reconcileCustomerSubscription(subscriptionId,button){
  try{
   const r=await guardedFetch("/api/v1/admin/subscriptions/"+encodeURIComponent(subscriptionId)+"/reconcile",{method:"POST",headers:{"X-Admin-Key":key}});
   const d=await r.json().catch(()=>({}));
+  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   if(!r.ok)throw Error(d.detail||"Subscription reconciliation failed ("+r.status+")");
-  status("Paddle state reconciled: "+d.provider_status+" · License "+(d.license_active?"active":"inactive")+(d.plan_reconciled?" · Plan "+d.tier:" · plan unchanged"),"success");
   if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);
+  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   await refreshActions(true);
- }catch(e){status(e.message,"error")}
- finally{button.disabled=false}
+  if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status("Paddle state reconciled: "+d.provider_status+" · License "+(d.license_active?"active":"inactive")+(d.plan_reconciled?" · Plan "+d.tier:" · plan unchanged"),"success");
+ }catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
+ finally{if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)button.disabled=false}
 }
 async function cancelCustomerSubscription(subscriptionId,effectiveFrom){
  const actionSessionVersion=adminSessionVersion;
@@ -342,7 +347,7 @@ async function cancelCustomerSubscription(subscriptionId,effectiveFrom){
  if(reason===null||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
  if(reason.trim().length<3){status("A cancellation reason of at least 3 characters is required.","error");return}
  if(!window.confirm("Request Paddle cancellation at the next billing period for "+subscriptionId+"?")||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
- try{const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");status(d.message||"Paddle accepted cancellation request.","success");if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);await refreshActions(true)}catch(e){status(e.message,"error")}
+ try{const r=await guardedFetch("/api/v1/admin/subscriptions/cancel",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({subscription_id:subscriptionId,confirm_subscription_id:typed.trim(),effective_from:effectiveFrom,reason:reason.trim()})});const d=await r.json().catch(()=>({}));if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;if(!r.ok)throw Error(d.detail||"Subscription cancellation request failed ("+r.status+")");if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;await refreshActions(true);if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(d.message||"Paddle accepted cancellation request.","success")}catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
 }
 async function runCustomerAccountAction(action){
  const actionSessionVersion=adminSessionVersion;
@@ -359,12 +364,15 @@ async function runCustomerAccountAction(action){
  try{
   const r=await guardedFetch("/api/v1/admin/customers/actions",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({action,reason:reason.trim(),confirm_email:targetEmail})});
   const d=await r.json().catch(()=>({}));
+  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   if(!r.ok)throw Error(d.detail||"Customer action failed ("+r.status+")");
   if(targetDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)await loadCustomerAccount(targetEmail);
+  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   await loadCustomerDirectory();
+  if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   await refreshActions(true);
-  status(d.message||labels[action]+" completed for "+targetEmail+".","success");
- }catch(e){status(e.message,"error")}
+  if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(d.message||labels[action]+" completed for "+targetEmail+".","success");
+ }catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
 }
 $("customerDirectoryPrev").addEventListener("click",()=>loadCustomerDirectory(Math.max(0,customerDirectoryOffset-customerDirectoryLimit)).catch(e=>status(e.message,"error")));
 $("customerDirectoryNext").addEventListener("click",()=>loadCustomerDirectory(customerDirectoryOffset+customerDirectoryLimit).catch(e=>status(e.message,"error")));
@@ -591,21 +599,21 @@ async function addPackage(){
  const p=packagePayload(null,actionSessionVersion);if(!p||actionSessionVersion!==adminSessionVersion)return;
  try{const r=await guardedFetch("/api/v1/admin/packages",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify(p)});
  if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.detail||"Package creation failed ("+r.status+")")}
- await refreshPackages();status("Package created.","success")}catch(e){status(e.message,"error")}
+ if(actionSessionVersion!==adminSessionVersion)return;await refreshPackages();if(actionSessionVersion===adminSessionVersion)status("Package created.","success")}catch(e){if(actionSessionVersion===adminSessionVersion)status(e.message,"error")}
 }
 async function editPackage(old){
  const actionSessionVersion=adminSessionVersion;
  const p=packagePayload(old,actionSessionVersion);if(!p||actionSessionVersion!==adminSessionVersion)return;p.tier=old.tier;
  try{const r=await guardedFetch("/api/v1/admin/packages/"+encodeURIComponent(old.tier),{method:"PATCH",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify(p)});
  if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.detail||"Package update failed ("+r.status+")")}
- await refreshPackages();await refresh();status("Package updated.","success")}catch(e){status(e.message,"error")}
+ if(actionSessionVersion!==adminSessionVersion)return;await refreshPackages();if(actionSessionVersion!==adminSessionVersion)return;await refresh();if(actionSessionVersion===adminSessionVersion)status("Package updated.","success")}catch(e){if(actionSessionVersion===adminSessionVersion)status(e.message,"error")}
 }
 async function togglePackage(p){
  const actionSessionVersion=adminSessionVersion;
  try{let r;if(p.is_active){if(!window.confirm("Deactivate "+p.label+"? New checkouts will no longer be offered.")||actionSessionVersion!==adminSessionVersion)return;r=await guardedFetch("/api/v1/admin/packages/"+encodeURIComponent(p.tier),{method:"DELETE",headers:{"X-Admin-Key":key}})}
  else{const body={tier:p.tier,label:p.label,monthly_audit_allowance:p.monthly_audit_allowance,max_concurrent_audits:p.max_concurrent_audits,paddle_price_id:p.price_id,is_active:true};r=await guardedFetch("/api/v1/admin/packages/"+encodeURIComponent(p.tier),{method:"PATCH",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify(body)})}
  if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.detail||"Package status update failed ("+r.status+")")}
- await refreshPackages();status("Package status updated.","success")}catch(e){status(e.message,"error")}
+ if(actionSessionVersion!==adminSessionVersion)return;await refreshPackages();if(actionSessionVersion===adminSessionVersion)status("Package status updated.","success")}catch(e){if(actionSessionVersion===adminSessionVersion)status(e.message,"error")}
 }
 async function retryLicenseEmail(eventId,button){const requestSessionVersion=adminSessionVersion;button.disabled=true;const refreshHistory=currentHistoryId!==null&&!$("historyPanel").hidden;try{const response=await guardedFetch("/api/v1/admin/payment-events/"+encodeURIComponent(eventId)+"/retry-email",{method:"POST",headers:{"X-Admin-Key":key}});assertAdminSession(requestSessionVersion);const data=await response.json().catch(()=>({}));assertAdminSession(requestSessionVersion);if(!response.ok)throw Error(data.detail||"Email retry failed ("+response.status+")");status("License email status: "+data.status+" for event "+eventId+".","success")}catch(e){if(requestSessionVersion===adminSessionVersion)status(e.message,"error");return}try{await refreshOps();if(requestSessionVersion!==adminSessionVersion)return;if(refreshHistory)await history(currentHistoryId)}catch(e){if(requestSessionVersion===adminSessionVersion)status("Email retry request succeeded, but dashboard refresh failed: "+e.message,"error")}finally{if(requestSessionVersion===adminSessionVersion)button.disabled=false}}
 async function reconcilePayment(eventId,container){const requestSessionVersion=adminSessionVersion;try{const response=await guardedFetch("/api/v1/admin/payment-events/"+encodeURIComponent(eventId)+"/reconcile",{method:"POST",headers:{"X-Admin-Key":key}});assertAdminSession(requestSessionVersion);const data=await response.json().catch(()=>({}));assertAdminSession(requestSessionVersion);if(!response.ok)throw Error(data.detail||"Reconciliation failed ("+response.status+")");const result=el("pre",JSON.stringify(data,null,2),"small");result.style.whiteSpace="pre-wrap";result.style.overflowWrap="anywhere";container.append(result);status("Paddle transaction reconciled for event "+eventId+".","success")}catch(e){if(requestSessionVersion===adminSessionVersion)status(e.message,"error")}}
