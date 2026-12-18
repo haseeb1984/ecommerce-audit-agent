@@ -74,7 +74,7 @@
 - Admin package/price management and package actions.
 - Admin customer lifecycle/session controls and customer identity search.
 - Admin agency inventory/status and team operations.
-- Admin audit/activity logs and billing/operational diagnostics.
+- Admin audit/activity logs and billing/operational diagnostics, including safe configuration-readiness indicators for Paddle, SMTP, account auth, browser audit service, private storage, scheduled cleanup and public contact delivery (secret values are never returned).
 - Database migrations for core SaaS, billing, customer identity/session, WordPress, agency, scan jobs and outbox operations.
 - Operational runbooks, backup/restore and launch preflight documentation.
 - Backend automated test suite and browser-worker tests are present in the repository.
