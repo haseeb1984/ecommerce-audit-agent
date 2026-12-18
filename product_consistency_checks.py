@@ -184,7 +184,7 @@ def _jsonld_product_offers(html: str) -> tuple[list[dict[str, Any]], list[dict[s
     offers: list[dict[str, Any]] = []
     products: list[dict[str, Any]] = []
     for script_match in re.finditer(
-        r"""<script\b[^>]*type\s*=\s*['"]application/ld\+json['"][^>]*>(.*?)</script\s*>""",
+        r"""<script\b[^>]*\btype\s*=\s*(?:"application/ld\+json"|'application/ld\+json'|application/ld\+json(?=\s|>))\s*[^>]*>(.*?)</script\s*>""",
         html,
         re.I | re.S,
     ):
