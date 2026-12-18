@@ -47,6 +47,7 @@ from content_quality_checks import inspect_content_quality
 
 MAX_CRAWL_PAGES = 12
 MAX_LINKS_FROM_HOME = 100
+MAX_EXTERNAL_LINKS = 12
 MAX_URLS_FROM_SITEMAP = 100
 MAX_CHILD_SITEMAPS = 3
 MAX_SITEMAP_DOCUMENTS = 8
@@ -2083,6 +2084,9 @@ async def run_bounded_site_crawl(
         title_pages: dict[str, list[str]] = defaultdict(list)
         description_pages: dict[str, list[str]] = defaultdict(list)
         content_fingerprints: dict[str, str] = {}
+        # External link probes are a separate, tightly capped sample. Query strings
+        # are never sent to third-party hosts because they may contain identifiers.
+        external_link_candidates: dict[str, tuple[str, bool]] = {}
         # Keep the initial homepage/sitemap discoveries, then append newly found
         # same-origin links as pages are inspected. Python's list iterator observes
         # appended entries, providing bounded breadth-first traversal without an
@@ -2181,6 +2185,57 @@ async def run_bounded_site_crawl(
             page_findings_start = len(findings)
             page_parser = _PageParser()
             page_parser.feed(body)
+
+            # Collect a small sample of external anchor destinations separately
+            # from the same-origin crawl. Only public HTTP(S) URLs are eligible;
+            # userinfo is rejected and query/fragment data is removed before fetch.
+            external_parser = _LinkParser()
+            external_parser.feed(body)
+            external_base = final_url
+            if external_parser.base_href:
+                try:
+                    proposed_external_base = urljoin(final_url, external_parser.base_href)
+                    external_base_parts = urlsplit(proposed_external_base)
+                    _ = external_base_parts.port
+                    if (
+                        external_base_parts.scheme.lower() in {"http", "https"}
+                        and external_base_parts.hostname
+                        and external_base_parts.username is None
+                        and external_base_parts.password is None
+                    ):
+                        external_base = proposed_external_base
+                except (ValueError, UnicodeError):
+                    pass
+            for href in external_parser.links[:MAX_LINKS_FROM_HOME]:
+                if len(external_link_candidates) >= MAX_EXTERNAL_LINKS:
+                    break
+                try:
+                    absolute_external = urljoin(external_base, href)
+                    external_parts = urlsplit(absolute_external)
+                    _ = external_parts.port
+                    if (
+                        external_parts.scheme.lower() not in {"http", "https"}
+                        or not external_parts.hostname
+                        or external_parts.username is not None
+                        or external_parts.password is not None
+                    ):
+                        continue
+                    if _same_origin(absolute_external, final_home):
+                        continue
+                    query_was_omitted = bool(external_parts.query)
+                    sanitized_external = urlunsplit((
+                        external_parts.scheme.lower(),
+                        external_parts.netloc,
+                        external_parts.path or "/",
+                        "",
+                        "",
+                    ))
+                    sanitized_external = normalize_target(sanitized_external)
+                    external_link_candidates.setdefault(
+                        sanitized_external, (final_url, query_was_omitted)
+                    )
+                except (ValueError, UnicodeError):
+                    continue
 
             # Expand only from successfully fetched HTML pages, with a strict
             # per-page link cap, total page cap, same-origin enforcement, and
@@ -3085,6 +3140,89 @@ async def run_bounded_site_crawl(
             method="bounded same-origin internal-link query-parameter inventory",
             evidence=query_evidence,
             evidence_ref="ecommerce_catalog.parameterized_internal_urls",
+        ))
+
+    # Probe only a tiny sample of external links. The shared public-only
+    # resolver, redirect checks, response-size cap and timeout apply to every
+    # destination. Query strings are deliberately omitted to avoid forwarding
+    # tokens or personal identifiers to third-party hosts.
+    for external_url, (referring_page, query_was_omitted) in list(external_link_candidates.items())[:MAX_EXTERNAL_LINKS]:
+        if query_was_omitted:
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="broken_external_links.sampled_urls",
+                    category="broken_external_links",
+                    page_url=external_url,
+                    outcome="not_assessed",
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method="bounded public GET of external anchor URLs; query strings omitted",
+                    evidence=f"The external link was found on {referring_page}, but its query string was omitted to avoid sending potentially sensitive values to a third party. The path-only destination was not fetched.",
+                    evidence_ref="broken_external_links.sampled_urls",
+                ))
+            continue
+        try:
+            external_status, _external_body, _external_headers, external_final_url = await _safe_get(client, external_url)
+            final_parts = urlsplit(external_final_url)
+            safe_final_label = urlunsplit((
+                final_parts.scheme.lower(), final_parts.netloc,
+                final_parts.path or "/", "", ""
+            ))
+            if 200 <= external_status < 300:
+                external_outcome = "pass"
+                external_evidence = f"The sampled external link from {referring_page} resolved to HTTP {external_status} at {safe_final_label}. A successful response does not establish destination quality or safety."
+            elif external_status in {404, 410}:
+                external_outcome = "issue"
+                external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status} at {safe_final_label}."
+                findings.append(_finding(
+                    "broken_external_links", "External link destination returned not found",
+                    "verified", "medium",
+                    external_evidence,
+                    "A public link on the audited page led to an external destination that returned a not-found response to this audit request. The destination may have changed or may treat automated requests differently.",
+                    "Confirm the destination with the content owner. Replace the URL with the current official destination or remove the link if it is no longer relevant.",
+                    ["Open the referring page in a normal browser.", "Follow the external link and confirm whether the destination is still intended.", "Update the source link and rerun the audit."],
+                    external_url,
+                ))
+            elif 400 <= external_status < 500:
+                external_outcome = "warning"
+                external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status}. Access restrictions or bot controls may affect this result; confirm in a normal browser."
+            else:
+                external_outcome = "error"
+                external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status}; destination availability is inconclusive."
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="broken_external_links.sampled_urls",
+                    category="broken_external_links",
+                    page_url=external_url,
+                    outcome=external_outcome,
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method="bounded public GET of external anchor URLs; query strings omitted",
+                    evidence=external_evidence,
+                    evidence_ref="broken_external_links.sampled_urls",
+                ))
+        except Exception as external_exc:
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="broken_external_links.sampled_urls",
+                    category="broken_external_links",
+                    page_url=external_url,
+                    outcome="error",
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method="bounded public GET of external anchor URLs; query strings omitted",
+                    evidence=f"The external destination linked from {referring_page} could not be checked ({type(external_exc).__name__}); no pass or broken-link conclusion is inferred.",
+                    evidence_ref="broken_external_links.sampled_urls",
+                ))
+    if len(external_link_candidates) > MAX_EXTERNAL_LINKS:
+        limitations.append(f"External link inspection was capped at {MAX_EXTERNAL_LINKS} unique public URLs; additional external links were not checked.")
+    if not external_link_candidates and outcome_records is not None:
+        outcome_records.append(CheckOutcome(
+            check_id="broken_external_links.sampled_urls",
+            category="broken_external_links",
+            page_url=normalized,
+            outcome="not_assessed",
+            observed_at_utc=datetime.now(timezone.utc).isoformat(),
+            method="bounded external anchor inventory",
+            evidence="No eligible external HTTP(S) anchor URL was found in the successfully fetched HTML sample; external destination health was not assessed.",
+            evidence_ref="broken_external_links.sampled_urls",
         ))
 
     # The link-response category is assessed only for the bounded same-origin
