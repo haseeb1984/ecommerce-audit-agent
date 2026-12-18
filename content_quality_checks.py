@@ -221,7 +221,7 @@ def inspect_content_quality(
         comparable_pages = [
             (prior_url, prior_signature)
             for prior_url, prior_signature in prior_shingles.items()
-            if prior_url != page_url and prior_signature
+            if prior_url != page_url and prior_url != duplicate_url and prior_signature
         ]
         near_matches: list[tuple[str, float]] = []
         if current_shingles and comparable_pages:
