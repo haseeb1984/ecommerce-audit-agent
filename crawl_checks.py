@@ -27,7 +27,7 @@ from security_checks import (
     inspect_security_header_quality,
     inspect_standard_security_headers,
 )
-from dependency_checks import inspect_client_dependency_versions
+from dependency_checks import inspect_client_dependency_versions, inspect_subresource_integrity
 from document_basics_checks import inspect_document_basics
 
 from audit_checks import (
@@ -1355,6 +1355,21 @@ async def run_bounded_site_crawl(
                     ),
                     evidence_ref="security_dependency.target_cdn_advisories",
                 ))
+            sri_findings, sri_outcome, sri_evidence = inspect_subresource_integrity(homepage, final_home)
+            findings.extend(sri_findings)
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="security_dependency.subresource_integrity",
+                    category="security_dependency",
+                    page_url=final_home,
+                    outcome=sri_outcome,
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method="bounded initial-HTML cross-origin script and stylesheet SRI metadata inspection",
+                    evidence=sri_evidence[:1800],
+                    evidence_ref="security_dependency.subresource_integrity",
+                ))
+            if sri_outcome == "not_assessed":
+                limitations.append("Cross-origin subresource-integrity metadata was not assessed because no eligible external script/stylesheet sample was available or the source could not be parsed.")
         except Exception as exc:
             if outcome_records is not None:
                 outcome_records.append(CheckOutcome(
