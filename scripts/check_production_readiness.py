@@ -76,6 +76,7 @@ REQUIRED_ENV_GROUPS = {
     "pagespeed_audits": ("GOOGLE_PAGESPEED_API_KEY", "PAGE_SPEED_API_KEY"),
     "ai_provider": ("GROQ_API_KEY",),
     "customer_account_auth": ("ACCOUNT_AUTH_SECRET",),
+    "browser_audit_service": ("BROWSER_AUDIT_SERVICE_URL", "BROWSER_AUDIT_SHARED_SECRET"),
     "hostinger_operational_database": ("HOSTINGER_DATABASE_URL",),
     "hostinger_private_storage": ("HOSTINGER_STORAGE_BASE_URL", "HOSTINGER_STORAGE_HMAC_SECRET"),
     "public_app_url": ("PUBLIC_APP_URL",),
@@ -96,6 +97,30 @@ def _valid_public_app_url(value: str) -> bool:
             and parsed.hostname
             and not parsed.username
             and not parsed.password
+        )
+    except ValueError:
+        return False
+
+
+def _valid_browser_service_url(value: str) -> bool:
+    """Require the isolated browser service to use a credential-free HTTPS origin."""
+    candidate = value.strip()
+    if not candidate:
+        return False
+    try:
+        parsed = urlsplit(candidate)
+        return bool(
+            parsed.scheme == "https"
+            and parsed.hostname
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+            and (parsed.port is None or 1 <= parsed.port <= 65535)
+            and not parsed.netloc.endswith(":")
+            and not any(character.isspace() for character in candidate)
+            and "\\" not in candidate
         )
     except ValueError:
         return False
@@ -162,6 +187,18 @@ def _configuration_status() -> tuple[list[str], list[str]]:
                 details.append("HOSTINGER_STORAGE_BASE_URL must be a credential-free HTTPS URL without a query or fragment")
             if not storage_secret_ready:
                 details.append("HOSTINGER_STORAGE_HMAC_SECRET must contain at least 32 bytes")
+        elif group == "browser_audit_service":
+            browser_url_ready = _valid_browser_service_url(
+                os.getenv("BROWSER_AUDIT_SERVICE_URL", "")
+            )
+            browser_secret_ready = len(
+                os.getenv("BROWSER_AUDIT_SHARED_SECRET", "").encode("utf-8")
+            ) >= 32
+            ready = browser_url_ready and browser_secret_ready
+            if not browser_url_ready:
+                details.append("BROWSER_AUDIT_SERVICE_URL must be a credential-free HTTPS origin without a path, query, or fragment")
+            if not browser_secret_ready:
+                details.append("BROWSER_AUDIT_SHARED_SECRET must contain at least 32 bytes")
         elif group == "scheduled_scan_worker":
             worker_url_ready = _valid_scan_worker_url(os.getenv("SCAN_WORKER_URL", ""))
             # The scheduled GitHub Actions workflow injects CRON_SECRET.
