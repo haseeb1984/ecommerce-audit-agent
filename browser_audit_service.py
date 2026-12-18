@@ -980,8 +980,8 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                             secondary_response = await page.goto(candidate, wait_until="domcontentloaded", timeout=8_000)
                             await page.wait_for_timeout(400)
                             blocked_form_submissions += await page.evaluate(
-                        "() => Number.isSafeInteger(window.__eaaBlockedFormSubmissions) ? Math.min(1000, Math.max(0, window.__eaaBlockedFormSubmissions)) : 0"
-                    )
+                                "() => Number.isSafeInteger(window.__eaaBlockedFormSubmissions) ? Math.min(1000, Math.max(0, window.__eaaBlockedFormSubmissions)) : 0"
+                            )
                             if secondary_response is not None and secondary_response.status >= 400:
                                 internal_crawl_summary["navigation_failures"] += 1
                                 continue
