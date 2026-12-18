@@ -365,13 +365,16 @@ def inspect_standard_security_headers(headers: dict[str, str], source_url: str) 
         "strict-origin-when-cross-origin", "unsafe-url",
     }
     referrer_policy = normalized.get("referrer-policy", "").lower()
+    recognized_referrer_policies = [
+        token.strip() for token in referrer_policy.split(",")
+        if token.strip() in valid_referrer_policies
+    ]
     if not referrer_policy:
         missing.append("Referrer-Policy")
-    elif not any(
-        token.strip() in valid_referrer_policies
-        for token in referrer_policy.split(",")
-    ):
+    elif not recognized_referrer_policies:
         missing.append("Referrer-Policy is present but has an unrecognized value")
+    elif recognized_referrer_policies[-1] == "unsafe-url":
+        missing.append("Referrer-Policy uses unsafe-url, which can disclose full referrer URLs")
 
     if not normalized.get("permissions-policy"):
         missing.append("Permissions-Policy")
@@ -403,7 +406,7 @@ def inspect_standard_security_headers(headers: dict[str, str], source_url: str) 
         "manual_review_required", "low",
         "Missing or non-standard header signals: " + "; ".join(missing) + ". This is a hardening checklist, not proof of an exploitable vulnerability.",
         "Browser security headers can reduce selected risks involving MIME-type sniffing, referrer leakage, browser capabilities, and unwanted framing. Their absence or malformed values alone do not establish that a site is vulnerable.",
-        "Review X-Content-Type-Options: nosniff, a recognized Referrer-Policy, a non-empty CSP frame-ancestors source list or valid X-Frame-Options value, and a Permissions-Policy matched to features the storefront uses. On HTTPS, consider a deliberate Strict-Transport-Security policy only after confirming every affected host is HTTPS-ready. Validate behavior before deployment.",
+        "Review X-Content-Type-Options: nosniff, a privacy-conscious Referrer-Policy (prefer strict-origin-when-cross-origin or stricter), a non-empty CSP frame-ancestors source list or valid X-Frame-Options value, and a Permissions-Policy matched to features the storefront uses. On HTTPS, consider a deliberate Strict-Transport-Security policy only after confirming every affected host is HTTPS-ready. Validate behavior before deployment.",
         ["Inspect response headers on representative public pages.", "Test checkout, payment embeds, analytics, and identity flows before changing policy."],
         source_url,
     )]
