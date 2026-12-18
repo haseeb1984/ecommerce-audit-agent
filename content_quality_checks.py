@@ -1,4 +1,4 @@
-"""Conservative visible-content volume and exact-duplicate checks.
+"""Conservative visible-content volume, exact-duplicate and near-duplicate checks.
 
 These are bounded source-level editorial review signals. They do not judge
 writing quality, usefulness, originality, or search-engine quality.
