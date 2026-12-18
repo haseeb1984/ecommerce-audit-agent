@@ -6,7 +6,7 @@
 - **Hostinger MySQL** is the SaaS operational database for customer accounts/sessions, websites, scan jobs, agencies/workspaces, operational events, and report/evidence metadata.
 - **Hostinger private storage** stores PDFs, uploaded logos, and scan screenshots through the signed PHP bridge.
 - **Vercel** hosts the API, portals, and scheduled retention endpoint.
-- **Isolated Playwright browser service** performs bounded, authenticated-by-HMAC rendered-page inspection. The browser worker blocks state-changing HTTP methods, automatic HTML form submissions, WebSockets and service workers.
+- **Isolated Playwright browser service** performs bounded, authenticated-by-HMAC rendered-page inspection. The browser worker blocks state-changing HTTP methods, automatic HTML form submissions, WebSockets and service workers, and avoids following sensitive account/transaction routes.
 - **GitHub Actions scheduler** invokes the scan-worker endpoint using a strong bearer secret.
 
 Do not add cross-database foreign keys or joins. Do not place SaaS operational tables in Supabase or Supabase credentials in the WordPress plugin. Application startup must not apply DDL automatically.
