@@ -245,19 +245,8 @@ async def render_scan_result_pdf(
         ))
     brand_name = branding.brand_name if branding else None
     brand_color = branding.primary_color if branding else None
-    brand_logo_bytes = None
-    if branding and branding.logo_storage_key:
-        try:
-            brand_logo_bytes = await asyncio.to_thread(
-                download_file, branding.logo_storage_key, branding.logo_sha256
-            )
-        except Exception as exc:
-            # A branding asset failure must not make an otherwise valid client report unavailable.
-            logger.warning(
-                "Agency PDF branding logo unavailable (job_id=%s, error_type=%s)",
-                job_id,
-                type(exc).__name__,
-            )
+    brand_logo_storage_key = branding.logo_storage_key if branding else None
+    brand_logo_sha256 = branding.logo_sha256 if branding else None
     evidence_ids = {
         finding.get("screenshot_evidence_id")
         for finding in findings
@@ -301,6 +290,22 @@ async def render_scan_result_pdf(
         if finding.get("finding_id") not in row_finding_ids:
             continue
         matching_rows[row.id] = (row, safe_page_url)
+
+    # Release the operational DB transaction before waiting on private storage I/O.
+    await db.commit()
+    brand_logo_bytes = None
+    if brand_logo_storage_key:
+        try:
+            brand_logo_bytes = await asyncio.to_thread(
+                download_file, brand_logo_storage_key, brand_logo_sha256
+            )
+        except Exception as exc:
+            # A branding asset failure must not make an otherwise valid client report unavailable.
+            logger.warning(
+                "Agency PDF branding logo unavailable (job_id=%s, error_type=%s)",
+                job_id,
+                type(exc).__name__,
+            )
 
     async def load_image(row: ScanEvidenceFile, page_url: str):
         try:
