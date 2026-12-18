@@ -81,6 +81,26 @@ class _VisibleProductSignals(HTMLParser):
 
         void_tags = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
         if tag.lower() in void_tags:
+            # Semantic metadata and data attributes on void elements have no
+            # text node; preserve their explicit values rather than dropping them.
+            for key in capture_keys:
+                if key == "price":
+                    attr_value = attrs_map.get("content") or attrs_map.get("data-price") or attrs_map.get("value")
+                elif key == "currency":
+                    attr_value = attrs_map.get("content") or attrs_map.get("data-currency")
+                elif key == "availability":
+                    attr_value = attrs_map.get("content") or attrs_map.get("data-availability")
+                elif key == "sku":
+                    attr_value = attrs_map.get("content") or attrs_map.get("data-sku") or attrs_map.get("value")
+                elif key == "gtin":
+                    attr_value = attrs_map.get("content") or attrs_map.get("data-gtin") or attrs_map.get("data-barcode") or attrs_map.get("value")
+                elif key == "brand":
+                    attr_value = attrs_map.get("content") or attrs_map.get("data-brand") or attrs_map.get("value")
+                elif key == "mpn":
+                    attr_value = attrs_map.get("content") or attrs_map.get("data-mpn") or attrs_map.get("value")
+                else:
+                    attr_value = attrs_map.get("content") or attrs_map.get("value")
+                self._add(self.values[key], attr_value)
             capture_keys = []
 
         for key in capture_keys:
