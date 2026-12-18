@@ -3118,6 +3118,17 @@ async def run_bounded_site_crawl(
                     ))
         if external_link_sample_capped:
             limitations.append(f"External link inspection was capped at {MAX_EXTERNAL_LINKS} unique public URLs; additional external links were not checked.")
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="broken_external_links.sampled_urls",
+                    category="broken_external_links",
+                    page_url=normalized,
+                    outcome="not_assessed",
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method=f"bounded external anchor sample capped at {MAX_EXTERNAL_LINKS} unique destinations",
+                    evidence=f"At least one additional eligible external destination was omitted after the {MAX_EXTERNAL_LINKS}-URL sample limit was reached; destinations beyond the cap were not assessed.",
+                    evidence_ref="broken_external_links.sampled_urls",
+                ))
         if not external_link_candidates and outcome_records is not None:
             outcome_records.append(CheckOutcome(
                 check_id="broken_external_links.sampled_urls",
