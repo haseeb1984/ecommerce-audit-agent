@@ -559,8 +559,8 @@
       meta.append(title, detail);
       const revoke = document.createElement("button"); revoke.type = "button"; revoke.className = "secondary"; revoke.textContent = "Revoke";
       revoke.addEventListener("click", async () => {
-        if (!window.confirm("Revoke API key " + item.key_prefix + "? Any integration using it will stop authenticating.")) return;
         const operationSessionVersion = accountSessionVersion;
+        if (!window.confirm("Revoke API key " + item.key_prefix + "? Any integration using it will stop authenticating.") || operationSessionVersion !== accountSessionVersion) return;
         revoke.disabled = true;
         try {
           await api("/api/v1/account/api-keys/" + encodeURIComponent(item.id), {method:"DELETE"});
@@ -993,7 +993,7 @@
       rename.addEventListener("click", async () => {
         const operationSessionVersion = accountSessionVersion;
         const proposedName = window.prompt("Enter a new name for this client workspace:", item.display_name);
-        if (proposedName === null) return;
+        if (proposedName === null || operationSessionVersion !== accountSessionVersion) return;
         const displayName = proposedName.trim();
         if (!displayName) { setStatus("agencyStatus", "Client workspace name cannot be blank.", "error"); return; }
         if (displayName === item.display_name) return;
@@ -1024,7 +1024,7 @@
         const confirmation = archiving
           ? "Archive " + item.display_name + "? The workspace will leave active client operations and cannot receive new team scans until reactivated. Existing audit history is retained."
           : "Reactivate " + item.display_name + "? The workspace will return to active client operations.";
-        if (!window.confirm(confirmation)) return;
+        if (!window.confirm(confirmation) || operationSessionVersion !== accountSessionVersion) return;
         toggle.disabled = true;
         try {
           const response = await api("/api/v1/account/agency/clients/" + encodeURIComponent(item.id), {
@@ -1087,8 +1087,8 @@
         }
       }
       connectWebsite.addEventListener("click", async () => {
-        if (tokenIssued && !window.confirm("Generate a replacement token? This invalidates the previously issued connection token.")) return;
         const operationSessionVersion = accountSessionVersion;
+        if (tokenIssued && (!window.confirm("Generate a replacement token? This invalidates the previously issued connection token.") || operationSessionVersion !== accountSessionVersion)) return;
         connectWebsite.disabled = true;
         try {
           const tokenResponse = await api("/api/v1/account/agency/clients/" + encodeURIComponent(item.id) + "/website-connection-token", {method:"POST"});
@@ -1410,7 +1410,8 @@
         resend.className = "secondary"; resend.textContent = "Resend invitation";
         resend.title = "Issue a new single-use invitation link valid for 48 hours.";
         resend.addEventListener("click", async () => {
-          if (!window.confirm("Send a new 48-hour invitation to " + item.email + "? The previous invitation link will no longer work.")) return;
+          const operationSessionVersion = accountSessionVersion;
+          if (!window.confirm("Send a new 48-hour invitation to " + item.email + "? The previous invitation link will no longer work.") || operationSessionVersion !== accountSessionVersion) return;
           $("agencyTeamEmail").value = item.email;
           $("agencyTeamRole").value = item.role;
           const selectedIds = new Set((item.workspaces || []).map(workspace => workspace.workspace_id));
@@ -1425,8 +1426,8 @@
         revoke.className = "secondary"; revoke.textContent = "Revoke";
         revoke.title = "Immediately revoke this member’s sessions and client workspace access.";
         revoke.addEventListener("click", async () => {
-          if (!window.confirm("Revoke access for " + item.email + "? Their active sessions will be invalidated and client workspace grants removed.")) return;
           const operationSessionVersion = accountSessionVersion;
+          if (!window.confirm("Revoke access for " + item.email + "? Their active sessions will be invalidated and client workspace grants removed.") || operationSessionVersion !== accountSessionVersion) return;
           revoke.disabled = true;
           try {
             await api("/api/v1/account/agency/team/" + encodeURIComponent(item.id), {method:"DELETE"});
@@ -2055,10 +2056,10 @@
       archive.className = "secondary";
       archive.textContent = site.status === "archived" ? "Reactivate" : "Archive";
       archive.addEventListener("click", async () => {
-        const isArchived = site.status === "archived";
-        if (isArchived && !window.confirm("Reactivate this website in your inventory? Existing scan history will be preserved.")) return;
-        if (!isArchived && !window.confirm("Archive this website from your inventory? Existing scan history will be preserved.")) return;
         const operationSessionVersion = accountSessionVersion;
+        const isArchived = site.status === "archived";
+        if (isArchived && (!window.confirm("Reactivate this website in your inventory? Existing scan history will be preserved.") || operationSessionVersion !== accountSessionVersion)) return;
+        if (!isArchived && (!window.confirm("Archive this website from your inventory? Existing scan history will be preserved.") || operationSessionVersion !== accountSessionVersion)) return;
         archive.disabled = true;
         try {
           const result = isArchived
@@ -2171,10 +2172,10 @@
             : "Request cancellation of queued and not-yet-started jobs in this batch.";
           cancel.addEventListener("click", async () => {
             if (cancel.disabled) return;
-            if (!window.confirm("Request cancellation for this scan batch? Jobs already completed will remain completed.")) return;
+            const operationSessionVersion = accountSessionVersion;
+            if (!window.confirm("Request cancellation for this scan batch? Jobs already completed will remain completed.") || operationSessionVersion !== accountSessionVersion) return;
             cancel.disabled = true;
             cancel.textContent = "Requesting cancellation…";
-            const operationSessionVersion = accountSessionVersion;
             try {
               await api("/api/v1/scan-batches/" + encodeURIComponent(batch.id) + "/cancel", {method: "POST"});
               if (operationSessionVersion !== accountSessionVersion) return;
