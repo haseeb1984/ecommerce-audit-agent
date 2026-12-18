@@ -403,6 +403,7 @@ async function reconcileBillingHistory(){
   status("Billing history repair: "+d.repaired+" mirrored, "+d.failed+" failed. "+(d.failed?"The same page is retained so you can retry it.":(d.next_offset===null?"All source pages processed.":"Next page offset: "+d.next_offset+". Run again to continue.")),d.failed?"error":"success");
   await refreshPaymentEvents(paymentEventOffset);
   await refreshActions(true);
+  await refreshOps();
  }catch(e){status("Billing history repair failed: "+e.message,"error")}
  finally{button.disabled=!key}
 }
@@ -415,7 +416,7 @@ async function retryBillingMirrorDeliveries(){
  try{
   const d=await api("/api/v1/admin/billing/mirror-retry?limit=200",{method:"POST"});
   status(d.queued+" pending billing mirror deliveries queued for the next worker cycle.",d.queued?"success":"info");
-  await refreshScanOperations();
+  await refreshOps();
   await refreshActions(true);
  }catch(e){status("Could not queue billing mirror retries: "+e.message,"error")}
  finally{button.disabled=!key}
