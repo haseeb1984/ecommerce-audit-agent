@@ -131,13 +131,16 @@ def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditF
     except Exception as exc:
         return [], "not_assessed", f"External resource integrity metadata could not be parsed ({type(exc).__name__})."
 
+    def normalized_host(host: str) -> str:
+        return host.encode("idna").decode("ascii").lower().rstrip(".")
+
     try:
         page = urlsplit(page_url)
         page_explicit_port = page.port
         if page_explicit_port is not None and not 1 <= page_explicit_port <= 65535:
             raise ValueError("Invalid audited page port")
         page_port = page_explicit_port if page_explicit_port is not None else (443 if page.scheme.lower() == "https" else 80)
-        page_origin = (page.scheme.lower(), (page.hostname or "").lower().rstrip("."), page_port)
+        page_origin = (page.scheme.lower(), normalized_host(page.hostname or ""), page_port)
     except ValueError:
         return [], "not_assessed", "The audited page origin was invalid; external resource integrity could not be assessed."
 
@@ -153,7 +156,7 @@ def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditF
             if explicit_port is not None and not 1 <= explicit_port <= 65535:
                 continue
             port = explicit_port if explicit_port is not None else (443 if parts.scheme.lower() == "https" else 80)
-            origin = (parts.scheme.lower(), parts.hostname.lower().rstrip("."), port)
+            origin = (parts.scheme.lower(), normalized_host(parts.hostname), port)
         except (ValueError, UnicodeError):
             continue
         if origin != page_origin:
