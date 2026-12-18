@@ -2234,9 +2234,10 @@ async def run_bounded_site_crawl(
                         continue
                     if _same_origin(absolute_external, final_home):
                         continue
+                    decoded_external_path = unquote(external_parts.path)
                     path_segments = [
-                        unquote(segment).casefold()
-                        for segment in external_parts.path.split("/")
+                        segment.casefold()
+                        for segment in decoded_external_path.split("/")
                         if segment
                     ]
                     if any(_SENSITIVE_EXTERNAL_PATH_SEGMENT.search(segment) for segment in path_segments):
