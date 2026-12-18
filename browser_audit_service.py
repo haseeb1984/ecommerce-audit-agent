@@ -596,6 +596,10 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         browser_blocked_requests += 1
                         await route.abort()
                         return
+                    if route.request.is_navigation_request() and route.request.frame.page != page:
+                        browser_blocked_requests += 1
+                        await route.abort()
+                        return
                     if route.request.is_navigation_request() and route.request.frame == page.main_frame and not _allowed_navigation_host(target_host, route.request.url):
                         browser_blocked_requests += 1
                         await route.abort()
