@@ -10,7 +10,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from defusedxml import ElementTree as ET
-from urllib.parse import parse_qsl, urldefrag, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urldefrag, urljoin, urlsplit, urlunsplit
 
 import aiohttp
 import json
@@ -49,6 +49,10 @@ from content_quality_checks import inspect_content_quality
 MAX_CRAWL_PAGES = 12
 MAX_LINKS_FROM_HOME = 100
 MAX_EXTERNAL_LINKS = 12
+_SENSITIVE_EXTERNAL_PATH_SEGMENT = re.compile(
+    r"(^|[-_.])(?:auth|login|token|secret|password|reset|recovery|invite|invitation|verify|verification|confirm|confirmation|session|magic|otp|checkout|payment|order|unsubscribe|activation)(?:$|[-_.])",
+    re.IGNORECASE,
+)
 MAX_URLS_FROM_SITEMAP = 100
 MAX_CHILD_SITEMAPS = 3
 MAX_SITEMAP_DOCUMENTS = 8
@@ -2096,6 +2100,7 @@ async def run_bounded_site_crawl(
         # are never sent to third-party hosts because they may contain identifiers.
         external_link_candidates: dict[str, tuple[str, bool]] = {}
         external_link_sample_capped = False
+        external_sensitive_path_skipped = 0
         # Keep the initial homepage/sitemap discoveries, then append newly found
         # same-origin links as pages are inspected. Python's list iterator observes
         # appended entries, providing bounded breadth-first traversal without an
@@ -2228,6 +2233,14 @@ async def run_bounded_site_crawl(
                     ):
                         continue
                     if _same_origin(absolute_external, final_home):
+                        continue
+                    path_segments = [
+                        unquote(segment).casefold()
+                        for segment in external_parts.path.split("/")
+                        if segment
+                    ]
+                    if any(_SENSITIVE_EXTERNAL_PATH_SEGMENT.search(segment) for segment in path_segments):
+                        external_sensitive_path_skipped += 1
                         continue
                     query_was_omitted = bool(external_parts.query)
                     sanitized_external = urlunsplit((
