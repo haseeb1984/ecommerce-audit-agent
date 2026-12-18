@@ -1732,6 +1732,7 @@ def render_audit_pdf(
             "character encoding is not explicitly declared": "html.charset_declared",
             "http and html character encoding declarations differ": "html.charset_declared",
             "conflicting character encoding declarations detected": "document.basics_metadata_landmarks",
+            "invalid character encoding declaration detected": "document.basics_metadata_landmarks",
             "multiple character encoding declarations detected": "document.basics_metadata_landmarks",
             "main content landmark not detected": "html.main_landmark_present",
             "robots.txt availability": "discovery.robots_txt.availability",
