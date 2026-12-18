@@ -78,7 +78,7 @@ def _missing_foreign_keys(required, observed):
 REQUIRED_ENV_GROUPS = {
     "admin_access": ("ADMIN_API_KEY",),
     "paddle_checkout_and_provisioning": (
-        "PADDLE_API_KEY", "PADDLE_WEBHOOK_SECRET", "PADDLE_CLIENT_TOKEN",
+        "PADDLE_API_KEY", "PADDLE_WEBHOOK_SECRET", "PADDLE_CLIENT_TOKEN", "PADDLE_ENVIRONMENT",
     ),
     "paddle_price_catalog": (
         "PADDLE_PRICE_ID_STARTER", "PADDLE_PRICE_ID_PRO", "PADDLE_PRICE_ID_BUSINESS",
@@ -195,17 +195,21 @@ def _configuration_status() -> tuple[list[str], list[str]]:
             ready = account_secret_ready
             if not account_secret_ready:
                 details.append("ACCOUNT_AUTH_SECRET must contain at least 32 bytes")
-        elif group == "paddle_billing":
+        elif group == "paddle_checkout_and_provisioning":
             paddle_api_ready = bool(os.getenv("PADDLE_API_KEY", "").strip())
             paddle_client_ready = bool(os.getenv("PADDLE_CLIENT_TOKEN", "").strip())
             paddle_webhook_ready = len(os.getenv("PADDLE_WEBHOOK_SECRET", "").encode("utf-8")) >= 32
-            ready = paddle_api_ready and paddle_client_ready and paddle_webhook_ready
+            paddle_environment = os.getenv("PADDLE_ENVIRONMENT", "").strip().lower()
+            paddle_environment_ready = paddle_environment in {"sandbox", "production"}
+            ready = paddle_api_ready and paddle_client_ready and paddle_webhook_ready and paddle_environment_ready
             if not paddle_api_ready:
                 details.append("PADDLE_API_KEY must be configured")
             if not paddle_client_ready:
                 details.append("PADDLE_CLIENT_TOKEN must be configured")
             if not paddle_webhook_ready:
                 details.append("PADDLE_WEBHOOK_SECRET must contain at least 32 bytes")
+            if not paddle_environment_ready:
+                details.append("PADDLE_ENVIRONMENT must be explicitly set to sandbox or production")
         elif group == "hostinger_private_storage":
             storage_url_ready = _valid_hostinger_storage_url(
                 os.getenv("HOSTINGER_STORAGE_BASE_URL", "")
