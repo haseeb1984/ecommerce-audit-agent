@@ -478,6 +478,7 @@ def _format_internal_crawl_evidence(summary: dict) -> str:
         f"Rendered pages: {summary.get('rendered_pages', 1)} of a maximum {MAX_RENDERED_PAGES}; "
         f"eligible same-site links discovered: {summary.get('eligible_links', 0)}; "
         f"navigation failures: {summary.get('navigation_failures', 0)}; "
+        f"sensitive account/transaction paths skipped: {summary.get('sensitive_paths_skipped', 0)}; "
         f"page-cap reached: {bool(summary.get('page_cap_reached'))}; "
         f"browser request cap reached: {bool(summary.get('request_cap_reached'))}. "
         "This is a one-hop, JavaScript-discovered sample, not a full-site crawl."
