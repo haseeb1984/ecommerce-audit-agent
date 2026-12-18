@@ -1,7 +1,8 @@
-"""Bounded same-origin crawl for public ecommerce pages.
+"""Bounded public-link and same-origin crawl for public ecommerce pages.
 
-The crawler follows a capped queue of discovered same-origin HTML links and sitemap
-URLs, stays on the audited origin, and never submits forms or authenticates.
+The crawler follows a capped queue of same-origin HTML links and sitemap URLs,
+then checks a tiny public-only sample of external anchors. It never submits forms
+or authenticates.
 """
 from __future__ import annotations
 
@@ -1242,6 +1243,7 @@ async def run_bounded_site_crawl(
     pages_checked: list[str] = []
     limitations = [
         f"Same-origin crawl is capped at {MAX_CRAWL_PAGES} URLs and follows discovered HTML links only while page budget remains; it does not crawl the whole site.",
+        f"External link health is sampled at no more than {MAX_EXTERNAL_LINKS} unique public HTTP(S) destinations; external query strings are omitted and those links are marked not assessed.",
         "Query-string variants, JavaScript-rendered links, authenticated pages, and form/checkout flows are not crawled.",
         f"Sitemap discovery considers at most {MAX_CHILD_SITEMAPS} same-origin Sitemap directives from robots.txt (falling back to /sitemap.xml when none are usable), at most {MAX_SITEMAP_DOCUMENTS} fetched sitemap documents across all discovery paths, and at most {MAX_URLS_FROM_SITEMAP} page URLs. The primary sitemap index expands one level into at most {MAX_CHILD_SITEMAPS} same-origin child sitemaps; additional declared sitemap files are inspected within the same bounded discovery budget, but child indexes referenced by those additional files and deeper sitemap-index nesting are not fully expanded.",
     ]
