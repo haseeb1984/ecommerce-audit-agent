@@ -5,6 +5,7 @@ screen-reader usability, or WCAG conformance.
 """
 from __future__ import annotations
 
+import codecs
 from html.parser import HTMLParser
 
 from audit_checks import AuditFinding, _finding
@@ -90,22 +91,30 @@ def inspect_document_basics(html: str, page_url: str) -> list[AuditFinding]:
             page_url,
         ))
     if len(parser.charsets) > 1:
-        normalized_charsets = {
-            value.strip().lower().replace("_", "-")
-            for value in parser.charsets if value.strip()
-        }
+        normalized_charsets: set[str] = set()
+        invalid_charsets: list[str] = []
+        for value in parser.charsets:
+            label = value.strip()
+            if not label:
+                continue
+            try:
+                normalized_charsets.add(codecs.lookup(label).name)
+            except LookupError:
+                invalid_charsets.append(label)
         conflicting = len(normalized_charsets) > 1
+        invalid = bool(invalid_charsets)
+        if invalid:
+            charset_evidence = "invalid or unsupported labels: " + ", ".join(sorted(set(invalid_charsets))) + "."
+        elif conflicting:
+            charset_evidence = "the declared encodings differ after alias normalization: " + ", ".join(sorted(normalized_charsets)) + "."
+        else:
+            charset_evidence = "the declarations resolve to the same encoding after alias normalization."
         findings.append(_finding(
             "technical_seo",
-            "Conflicting character encoding declarations detected" if conflicting else "Multiple character encoding declarations detected",
+            "Invalid character encoding declaration detected" if invalid else "Conflicting character encoding declarations detected" if conflicting else "Multiple character encoding declarations detected",
             "manual_review_required",
-            "medium" if conflicting else "low",
-            f"Found {len(parser.charsets)} HTML character-encoding declarations on {page_url}; "
-            + (
-                "the declared labels differ: " + ", ".join(sorted(normalized_charsets)) + "."
-                if conflicting else
-                "the declarations use the same normalized label."
-            ),
+            "medium" if invalid or conflicting else "low",
+            f"Found {len(parser.charsets)} HTML character-encoding declarations on {page_url}; {charset_evidence}",
             "Multiple charset declarations can make the intended document encoding ambiguous. This source check does not establish how every browser decodes the response, and the HTTP Content-Type header is assessed separately.",
             "Keep one intentional early HTML charset declaration, ensure it matches the actual byte encoding, and align it with the HTTP Content-Type response header.",
             ["Inspect every charset declaration in the returned HTML.", "Compare the declared charset with the HTTP Content-Type header and actual document bytes.", "Confirm non-ASCII product names and customer-facing text render correctly."],
