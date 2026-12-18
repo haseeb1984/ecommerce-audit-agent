@@ -33,6 +33,10 @@ jobs:
             echo "Repository secret CRON_SECRET is not configured." >&2
             exit 1
           fi
+          if [[ ${#CRON_SECRET} -lt 32 ]]; then
+            echo "Repository secret CRON_SECRET must contain at least 32 characters." >&2
+            exit 1
+          fi
           python3 - <<'PY'
           import os
           import sys
@@ -46,10 +50,12 @@ jobs:
                   and bool(parsed.hostname)
                   and parsed.username is None
                   and parsed.password is None
+                  and not parsed.query
                   and not parsed.fragment
                   and parsed.path.rstrip("/") == "/internal/scan-worker/run"
                   and (parsed.port is None or 1 <= parsed.port <= 65535)
                   and not any(character.isspace() for character in parsed.netloc)
+                  and "\\" not in value
               )
           except ValueError:
               valid = False
