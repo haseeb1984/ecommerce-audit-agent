@@ -3669,8 +3669,11 @@ async def get_agency_team_branding_logo(
         logo_bytes = await asyncio.to_thread(
             download_file, item.logo_storage_key, item.logo_sha256
         )
-    except HostingerStorageError:
-        logger.error("Agency team brand logo read failed (error_type=storage)")
+    except HostingerStorageError as exc:
+        logger.error(
+            "Agency team brand logo read failed (error_type=%s)",
+            type(exc).__name__,
+        )
         raise HTTPException(status_code=503, detail="Agency logo storage is temporarily unavailable.") from None
     mime_type = item.logo_mime_type if item.logo_mime_type in {"image/png", "image/jpeg", "image/webp"} else "application/octet-stream"
     return Response(
