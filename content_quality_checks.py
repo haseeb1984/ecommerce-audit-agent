@@ -56,6 +56,11 @@ class _VisibleContentParser(HTMLParser):
         if tag in {"main", "article"}:
             self._main_depth += 1
 
+    def handle_startendtag(self, tag: str, attrs) -> None:
+        self.handle_starttag(tag, attrs)
+        if tag.lower() not in self._VOID:
+            self.handle_endtag(tag)
+
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
         if self._ignored_depth:
