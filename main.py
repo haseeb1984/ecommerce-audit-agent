@@ -3663,6 +3663,7 @@ async def get_agency_team_branding_logo(
     ))
     if item is None or not item.logo_storage_key:
         raise HTTPException(status_code=404, detail="No uploaded agency logo is available.")
+    await operational_db.commit()
     try:
         logo_bytes = await asyncio.to_thread(
             download_file, item.logo_storage_key, item.logo_sha256
