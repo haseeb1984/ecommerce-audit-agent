@@ -11,7 +11,10 @@ router = APIRouter()
 
 
 def _valid_worker_bearer_tokens(*, include_legacy: bool = False) -> list[str]:
-    names = ("CRON_SECRET", "SCAN_WORKER_TOKEN", "SCAN_WORKER_SECRET") if include_legacy else ("CRON_SECRET", "SCAN_WORKER_TOKEN")
+    names = (
+        ("CRON_SECRET", "SCAN_WORKER_TOKEN", "SCAN_WORKER_SECRET")
+        if include_legacy else ("CRON_SECRET", "SCAN_WORKER_TOKEN")
+    )
     valid_tokens = []
     for name in names:
         value = os.getenv(name, "").strip()
