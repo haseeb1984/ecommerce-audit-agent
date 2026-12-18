@@ -14,6 +14,7 @@ LARGE_INLINE_BYTES_REVIEW = 50_000
 class _ResourceParser(HTMLParser):
     _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
     _HIDDEN_CLASSES = {"hidden", "d-none", "is-hidden", "visually-hidden", "sr-only", "screen-reader-only"}
+    _IGNORED = {"template"}
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -34,10 +35,11 @@ class _ResourceParser(HTMLParser):
         values = {key.lower(): value or "" for key, value in attrs}
         tag = tag.lower()
         classes = set(re.split(r"[^a-z0-9]+", values.get("class", "").lower()))
-        style = re.sub(r"\\s+", "", values.get("style", "").lower())
+        style = re.sub(r"\s+", "", values.get("style", "").lower())
         parent_hidden = self._skip_stack[-1] if self._skip_stack else False
         hidden = (
             parent_hidden
+            or tag in self._IGNORED
             or "hidden" in values
             or "inert" in values
             or values.get("aria-hidden", "").strip().lower() == "true"
