@@ -180,7 +180,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     (
         "security.authenticated_active_testing",
         "security_baseline",
-        "Authenticated or active penetration testing is outside this passive public scan and requires separate explicit authorization and scope.",
+        "Authenticated or active penetration testing is outside this passive public scan and requires separate explicit authorization, agreed scope, and safe rate limits. OWASP Top 10:2025 may be used as a risk-awareness taxonomy, not as proof that every category was tested or as a compliance certificate.",
     ),
     (
         "trust.badge_authenticity_review",
