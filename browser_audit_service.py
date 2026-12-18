@@ -1184,11 +1184,11 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                       return {...state};
                     }""")
                     lab_vitals = _summarize_lab_vitals(raw_lab_vitals)
-                    vitals_supported = lab_vitals["lcp_supported"] or lab_vitals["cls_supported"] or lab_vitals["longtask_supported"]
+                    vitals_core_supported = lab_vitals["lcp_supported"] and lab_vitals["cls_supported"]
                     outcomes.append({
                         "check_id": "performance.browser_lab_vitals",
                         "category": "performance", "page_url": _safe_evidence_url(page.url),
-                        "outcome": ("warning" if _lab_vitals_needs_review(lab_vitals) else "pass") if vitals_supported else "not_assessed",
+                        "outcome": "not_assessed" if not vitals_core_supported else ("warning" if _lab_vitals_needs_review(lab_vitals) else "pass"),
                         "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         "method": "Chromium PerformanceObserver for largest-contentful-paint, layout-shift session windows, and longtask; short single-run render",
                         "evidence": _format_lab_vitals_evidence(lab_vitals),
