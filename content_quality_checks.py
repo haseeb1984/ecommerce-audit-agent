@@ -192,7 +192,7 @@ def inspect_content_quality(
         else:
             duplicate_evidence = (
                 "No exact duplicate normalized visible-text match was found among earlier pages in this bounded sample. "
-                "Near-duplicates and content quality were not assessed."
+                "Near-duplicate similarity is recorded separately; subjective writing quality is not assessed."
             )
             duplicate_outcome = "pass"
     else:
