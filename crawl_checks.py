@@ -3037,6 +3037,93 @@ async def run_bounded_site_crawl(
                     evidence_ref=check_id,
                 ))
 
+        # Probe only a tiny sample of external links. The shared public-only
+        # resolver, redirect checks, response-size cap and timeout apply to every
+        # destination. Query strings are deliberately omitted to avoid forwarding
+        # tokens or personal identifiers to third-party hosts.
+        for external_url, (referring_page, query_was_omitted) in list(external_link_candidates.items())[:MAX_EXTERNAL_LINKS]:
+            if query_was_omitted:
+                if outcome_records is not None:
+                    outcome_records.append(CheckOutcome(
+                        check_id="broken_external_links.sampled_urls",
+                        category="broken_external_links",
+                        page_url=external_url,
+                        outcome="not_assessed",
+                        observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                        method="bounded public GET of external anchor URLs; query strings omitted",
+                        evidence=f"The external link was found on {referring_page}, but its query string was omitted to avoid sending potentially sensitive values to a third party. The path-only destination was not fetched.",
+                        evidence_ref="broken_external_links.sampled_urls",
+                    ))
+                continue
+            try:
+                external_status, _external_body, _external_headers, external_final_url = await _safe_get(client, external_url)
+                final_parts = urlsplit(external_final_url)
+                safe_final_label = urlunsplit((
+                    final_parts.scheme.lower(), final_parts.netloc,
+                    final_parts.path or "/", "", ""
+                ))
+                if 200 <= external_status < 300:
+                    external_outcome = "pass"
+                    external_evidence = f"The sampled external link from {referring_page} resolved to HTTP {external_status} at {safe_final_label}. A successful response does not establish destination quality or safety."
+                elif external_status in {404, 410}:
+                    external_outcome = "issue"
+                    external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status} at {safe_final_label}."
+                    findings.append(_finding(
+                        "broken_external_links", "External link destination returned not found",
+                        "verified", "medium",
+                        external_evidence,
+                        "A public link on the audited page led to an external destination that returned a not-found response to this audit request. The destination may have changed or may treat automated requests differently.",
+                        "Confirm the destination with the content owner. Replace the URL with the current official destination or remove the link if it is no longer relevant.",
+                        ["Open the referring page in a normal browser.", "Follow the external link and confirm whether the destination is still intended.", "Update the source link and rerun the audit."],
+                        external_url,
+                    ))
+                elif 400 <= external_status < 500:
+                    external_outcome = "warning"
+                    external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status}. Access restrictions or bot controls may affect this result; confirm in a normal browser."
+                elif 300 <= external_status < 400:
+                    external_outcome = "not_assessed"
+                    external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status} without a usable redirect destination; no destination-health conclusion is inferred."
+                else:
+                    external_outcome = "error"
+                    external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status}; destination availability is inconclusive."
+                if outcome_records is not None:
+                    outcome_records.append(CheckOutcome(
+                        check_id="broken_external_links.sampled_urls",
+                        category="broken_external_links",
+                        page_url=external_url,
+                        outcome=external_outcome,
+                        observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                        method="bounded public GET of external anchor URLs; query strings omitted",
+                        evidence=external_evidence,
+                        evidence_ref="broken_external_links.sampled_urls",
+                    ))
+            except Exception as external_exc:
+                if outcome_records is not None:
+                    outcome_records.append(CheckOutcome(
+                        check_id="broken_external_links.sampled_urls",
+                        category="broken_external_links",
+                        page_url=external_url,
+                        outcome="error",
+                        observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                        method="bounded public GET of external anchor URLs; query strings omitted",
+                        evidence=f"The external destination linked from {referring_page} could not be checked ({type(external_exc).__name__}); no pass or broken-link conclusion is inferred.",
+                        evidence_ref="broken_external_links.sampled_urls",
+                    ))
+        if external_link_sample_capped:
+            limitations.append(f"External link inspection was capped at {MAX_EXTERNAL_LINKS} unique public URLs; additional external links were not checked.")
+        if not external_link_candidates and outcome_records is not None:
+            outcome_records.append(CheckOutcome(
+                check_id="broken_external_links.sampled_urls",
+                category="broken_external_links",
+                page_url=normalized,
+                outcome="not_assessed",
+                observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                method="bounded external anchor inventory",
+                evidence="No eligible external HTTP(S) anchor URL was found in the successfully fetched HTML sample; external destination health was not assessed.",
+                evidence_ref="broken_external_links.sampled_urls",
+            ))
+
+
         for title, urls in title_pages.items():
             if len(urls) > 1:
                 findings.append(_finding(
@@ -3146,92 +3233,6 @@ async def run_bounded_site_crawl(
             method="bounded same-origin internal-link query-parameter inventory",
             evidence=query_evidence,
             evidence_ref="ecommerce_catalog.parameterized_internal_urls",
-        ))
-
-    # Probe only a tiny sample of external links. The shared public-only
-    # resolver, redirect checks, response-size cap and timeout apply to every
-    # destination. Query strings are deliberately omitted to avoid forwarding
-    # tokens or personal identifiers to third-party hosts.
-    for external_url, (referring_page, query_was_omitted) in list(external_link_candidates.items())[:MAX_EXTERNAL_LINKS]:
-        if query_was_omitted:
-            if outcome_records is not None:
-                outcome_records.append(CheckOutcome(
-                    check_id="broken_external_links.sampled_urls",
-                    category="broken_external_links",
-                    page_url=external_url,
-                    outcome="not_assessed",
-                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
-                    method="bounded public GET of external anchor URLs; query strings omitted",
-                    evidence=f"The external link was found on {referring_page}, but its query string was omitted to avoid sending potentially sensitive values to a third party. The path-only destination was not fetched.",
-                    evidence_ref="broken_external_links.sampled_urls",
-                ))
-            continue
-        try:
-            external_status, _external_body, _external_headers, external_final_url = await _safe_get(client, external_url)
-            final_parts = urlsplit(external_final_url)
-            safe_final_label = urlunsplit((
-                final_parts.scheme.lower(), final_parts.netloc,
-                final_parts.path or "/", "", ""
-            ))
-            if 200 <= external_status < 300:
-                external_outcome = "pass"
-                external_evidence = f"The sampled external link from {referring_page} resolved to HTTP {external_status} at {safe_final_label}. A successful response does not establish destination quality or safety."
-            elif external_status in {404, 410}:
-                external_outcome = "issue"
-                external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status} at {safe_final_label}."
-                findings.append(_finding(
-                    "broken_external_links", "External link destination returned not found",
-                    "verified", "medium",
-                    external_evidence,
-                    "A public link on the audited page led to an external destination that returned a not-found response to this audit request. The destination may have changed or may treat automated requests differently.",
-                    "Confirm the destination with the content owner. Replace the URL with the current official destination or remove the link if it is no longer relevant.",
-                    ["Open the referring page in a normal browser.", "Follow the external link and confirm whether the destination is still intended.", "Update the source link and rerun the audit."],
-                    external_url,
-                ))
-            elif 400 <= external_status < 500:
-                external_outcome = "warning"
-                external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status}. Access restrictions or bot controls may affect this result; confirm in a normal browser."
-            elif 300 <= external_status < 400:
-                external_outcome = "not_assessed"
-                external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status} without a usable redirect destination; no destination-health conclusion is inferred."
-            else:
-                external_outcome = "error"
-                external_evidence = f"The sampled external link from {referring_page} returned HTTP {external_status}; destination availability is inconclusive."
-            if outcome_records is not None:
-                outcome_records.append(CheckOutcome(
-                    check_id="broken_external_links.sampled_urls",
-                    category="broken_external_links",
-                    page_url=external_url,
-                    outcome=external_outcome,
-                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
-                    method="bounded public GET of external anchor URLs; query strings omitted",
-                    evidence=external_evidence,
-                    evidence_ref="broken_external_links.sampled_urls",
-                ))
-        except Exception as external_exc:
-            if outcome_records is not None:
-                outcome_records.append(CheckOutcome(
-                    check_id="broken_external_links.sampled_urls",
-                    category="broken_external_links",
-                    page_url=external_url,
-                    outcome="error",
-                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
-                    method="bounded public GET of external anchor URLs; query strings omitted",
-                    evidence=f"The external destination linked from {referring_page} could not be checked ({type(external_exc).__name__}); no pass or broken-link conclusion is inferred.",
-                    evidence_ref="broken_external_links.sampled_urls",
-                ))
-    if external_link_sample_capped:
-        limitations.append(f"External link inspection was capped at {MAX_EXTERNAL_LINKS} unique public URLs; additional external links were not checked.")
-    if not external_link_candidates and outcome_records is not None:
-        outcome_records.append(CheckOutcome(
-            check_id="broken_external_links.sampled_urls",
-            category="broken_external_links",
-            page_url=normalized,
-            outcome="not_assessed",
-            observed_at_utc=datetime.now(timezone.utc).isoformat(),
-            method="bounded external anchor inventory",
-            evidence="No eligible external HTTP(S) anchor URL was found in the successfully fetched HTML sample; external destination health was not assessed.",
-            evidence_ref="broken_external_links.sampled_urls",
         ))
 
     # The link-response category is assessed only for the bounded same-origin
