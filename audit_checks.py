@@ -702,7 +702,7 @@ def record_homepage_outcomes(
     else:
         invalid_hreflang = [
             language for language, _ in parser.hreflang_entries
-            if not re.fullmatch(r"(?:[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*|x-default)", language)
+            if not re.fullmatch(r"(?:[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*|[ix](?:-[A-Za-z0-9]{1,8})+|x-default)", language)
         ]
         normalized_languages = [language.strip().lower() for language, _ in parser.hreflang_entries]
         duplicate_language_count = len(normalized_languages) - len(set(normalized_languages))
