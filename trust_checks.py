@@ -2,6 +2,7 @@
 from __future__ import annotations
 import re
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 from audit_checks import AuditFinding, _finding
 
 MAX_TEXT_CHARS = 250_000
@@ -43,6 +44,16 @@ class _TrustSignalParser(HTMLParser):
                 value = values.get(key, "").strip()
                 if value and len(self.asset_refs) < MAX_ASSET_REFERENCES:
                     self.asset_refs.append(value[:500])
+            if tag == "a":
+                href = values.get("href", "").strip()
+                if href and len(self.asset_refs) < MAX_ASSET_REFERENCES:
+                    try:
+                        parsed_href = urlsplit(href)
+                        safe_href_signal = (parsed_href.hostname or "") + (parsed_href.path or "")
+                    except (ValueError, UnicodeError):
+                        safe_href_signal = href.split("?", 1)[0].split("#", 1)[0]
+                    if safe_href_signal:
+                        self.asset_refs.append(safe_href_signal[:500])
     def handle_endtag(self, tag):
         if tag.lower() in {"script", "style", "noscript", "svg"} and self.ignored_depth:
             self.ignored_depth -= 1
