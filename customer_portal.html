@@ -2663,8 +2663,8 @@
   });
   $("logoutOtherSessions").addEventListener("click", async () => {
     if (!sessionToken) { setStatus("loginStatus", "Sign in with your account email to manage customer sessions.", "error"); return; }
-    if (!window.confirm("Sign out every other device connected to this verified account? This browser will remain signed in.")) return;
     const operationSessionVersion = accountSessionVersion;
+    if (!window.confirm("Sign out every other device connected to this verified account? This browser will remain signed in.") || operationSessionVersion !== accountSessionVersion) return;
     const button = $("logoutOtherSessions"); button.disabled = true;
     try {
       const response = await api("/api/v1/account/sessions/revoke-others", {method:"POST"});
