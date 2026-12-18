@@ -63,7 +63,7 @@ MAX_URLS_FROM_SITEMAP = 100
 MAX_CHILD_SITEMAPS = 3
 MAX_SITEMAP_DOCUMENTS = 8
 
-PRODUCT_DETAIL_PATH = re.compile(r"(?:^|/)(?:products?|items?)(?:/|$)", re.I)
+PRODUCT_DETAIL_PATH = re.compile(r"(?:^|/)(?:products?|items?|catalog/product|product[-_]details?)(?:/|$)", re.I)
 
 SITEMAP_XML_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 
