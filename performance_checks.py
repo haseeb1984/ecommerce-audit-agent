@@ -12,6 +12,9 @@ LARGE_INLINE_BYTES_REVIEW = 50_000
 
 
 class _ResourceParser(HTMLParser):
+    _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+    _HIDDEN_CLASSES = {"hidden", "d-none", "is-hidden", "visually-hidden", "sr-only", "screen-reader-only"}
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.images = 0
@@ -25,10 +28,29 @@ class _ResourceParser(HTMLParser):
         self.inline_style_bytes = 0
         self._script_inline = False
         self._style_inline = False
+        self._skip_stack: list[bool] = []
 
     def handle_starttag(self, tag, attrs):
         values = {key.lower(): value or "" for key, value in attrs}
         tag = tag.lower()
+        classes = set(re.split(r"[^a-z0-9]+", values.get("class", "").lower()))
+        style = re.sub(r"\\s+", "", values.get("style", "").lower())
+        parent_hidden = self._skip_stack[-1] if self._skip_stack else False
+        hidden = (
+            parent_hidden
+            or "hidden" in values
+            or "inert" in values
+            or values.get("aria-hidden", "").strip().lower() == "true"
+            or bool(classes.intersection(self._HIDDEN_CLASSES))
+            or "display:none" in style
+            or "visibility:hidden" in style
+        )
+        self._skip_stack.append(hidden)
+        if hidden:
+            if tag in self._VOID:
+                self._skip_stack.pop()
+            return
+
         if tag == "img":
             self.images += 1
             if self.images == 1:
@@ -51,13 +73,28 @@ class _ResourceParser(HTMLParser):
             if "stylesheet" in rel and values.get("href"):
                 self.stylesheets += 1
 
+        if tag in self._VOID:
+            self._skip_stack.pop()
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag.lower() not in self._VOID:
+            self.handle_endtag(tag)
+
     def handle_endtag(self, tag):
-        if tag.lower() == "script":
+        tag = tag.lower()
+        if tag in self._VOID:
+            return
+        if tag == "script":
             self._script_inline = False
-        elif tag.lower() == "style":
+        elif tag == "style":
             self._style_inline = False
+        if self._skip_stack:
+            self._skip_stack.pop()
 
     def handle_data(self, data):
+        if (self._skip_stack and self._skip_stack[-1]) or not (self._script_inline or self._style_inline):
+            return
         size = len(data.encode("utf-8"))
         if self._script_inline:
             self.inline_script_bytes += size
