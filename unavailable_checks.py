@@ -248,6 +248,11 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "The advisory lookup is limited to explicitly versioned frontend CDN script URLs in the initial HTML. Server-side packages, package manifests/lockfiles, bundled or self-hosted assets, CSS imports, and runtime-loaded dependencies are not inventoried; a full software-composition analysis remains necessary.",
     ),
     (
+        "security_dependency.subresource_integrity",
+        "security_dependency",
+        "Cross-origin script and stylesheet Subresource Integrity metadata was not inspected because the homepage HTML was unavailable.",
+    ),
+    (
         "security.sensitive_get_forms",
         "security_baseline",
         "Sensitive GET-form source inspection was not performed because no eligible static HTML page was fetched.",
