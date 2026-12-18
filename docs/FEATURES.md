@@ -37,6 +37,7 @@
 - Separate Playwright browser-worker service.
 - Signed/isolated browser-service integration with bounded rendered-page inspection.
 - Configurable viewport-width checks.
+- Hydrated-DOM accessibility heuristics for image alternatives, interactive-control names, document language, visible main landmarks, duplicate IDs, ARIA ID-reference resolution, focusable content inside `aria-hidden`, and visible-text contrast.
 - Browser findings/outcomes merged with static audit coverage when the worker is configured and succeeds.
 - If the browser service is unavailable or navigation fails, rendered checks remain unavailable/not assessed rather than being represented as passes.
 
