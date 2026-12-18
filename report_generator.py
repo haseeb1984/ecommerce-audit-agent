@@ -1765,6 +1765,9 @@ def render_audit_pdf(
             "http-to-https redirect behavior not assessed": "security.transport_tls_and_mixed_content",
             "aggregateoffer price range is internally inconsistent": "structured_data.aggregate_offer_price_range",
             "aggregateoffer price range needs review": "structured_data.aggregate_offer_price_range",
+            "low visible-text volume needs editorial review": "content.visible_text_volume",
+            "exact duplicate visible content across sampled pages": "content.exact_duplicate_copy",
+            "near-duplicate visible content needs editorial review": "content.near_duplicate_copy",
         }
         expected_check_id = check_id_by_title.get(title_key)
         recorded_outcomes = [
