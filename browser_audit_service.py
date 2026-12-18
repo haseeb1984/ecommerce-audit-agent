@@ -801,6 +801,12 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
                       };
                       const language = (document.documentElement?.getAttribute('lang') || '').trim();
+                      const touchTargetSelector = 'a[href],button,input:not([type="hidden"]),select,textarea,[role="button"],[role="link"],[tabindex]:not([tabindex="-1"])';
+                      const interactiveTargets = [...document.querySelectorAll(touchTargetSelector)].filter(el => visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true');
+                      const smallTouchTargetCount = interactiveTargets.filter(el => {
+                        const rect = el.getBoundingClientRect();
+                        return rect.width < 24 || rect.height < 24;
+                      }).length;
                       const mainLandmarks = [...document.querySelectorAll('main,[role="main"]')].filter(el => visible(el) && !el.closest('[aria-hidden="true"]')).length;
                       const idCounts = new Map();
                       for (const el of document.querySelectorAll('[id]')) {
@@ -833,6 +839,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         positive_tabindex_count: controls.filter(el => el.tabIndex > 0).length,
                         negative_tabindex_count: controls.filter(el => el.getAttribute('tabindex') === '-1').length,
                         document_language: language, document_language_valid: /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language),
+                        interactive_target_count: interactiveTargets.length, small_touch_target_count: smallTouchTargetCount,
                         main_landmark_count: mainLandmarks, duplicate_id_count: duplicateIdCount,
                         unresolved_aria_reference_count: unresolvedAriaReferenceCount,
                         aria_hidden_focusable_count: ariaHiddenFocusableCount};
@@ -864,6 +871,15 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         "method": "Playwright rendered DOM accessible-name presence heuristic",
                         "evidence": _format_accessibility_evidence(accessibility_summary),
                         "evidence_ref": "browser.accessibility.controls",
+                      },
+                      {
+                        "check_id": "mobile_ux.rendered_touch_targets",
+                        "category": "mobile_ux", "page_url": _safe_evidence_url(page.url),
+                        "outcome": "warning" if accessibility_summary["small_touch_target_count"] else "pass",
+                        "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "method": "Playwright rendered interactive-target bounding-box heuristic against 24 CSS-pixel minimum",
+                        "evidence": f"Visible interactive targets inspected: {accessibility_summary['interactive_target_count']}; targets narrower or shorter than 24 CSS pixels: {accessibility_summary['small_touch_target_count']}. Inline-link and spacing exceptions require manual review.",
+                        "evidence_ref": "browser.mobile_ux.touch_targets",
                       },
                       {
                         "check_id": "accessibility.rendered_document_language",
@@ -912,6 +928,20 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                       },
                     ])
                     accessibility_page_url = _safe_evidence_url(page.url)
+                    if accessibility_summary["small_touch_target_count"]:
+                        findings.append({
+                            "category": "mobile_ux",
+                            "title": "Rendered interactive targets may be too small",
+                            "status": "manual_review_required",
+                            "severity": "low",
+                            "evidence": f"Visible interactive targets inspected: {accessibility_summary['interactive_target_count']}; targets below 24 CSS pixels in width or height: {accessibility_summary['small_touch_target_count']}.",
+                            "explanation": "Small touch targets can be difficult to activate accurately on mobile devices. WCAG target-size criteria include spacing and other exceptions, so this bounding-box count is a review signal rather than a conformance failure.",
+                            "recommendation": "Review the affected controls on representative touch devices; increase target dimensions or provide sufficient spacing while preserving the visual layout.",
+                            "verification_steps": ["Inspect small controls at 320–414 CSS-pixel viewports.", "Verify the WCAG 2.2 target-size spacing and exception criteria manually.", "Test representative controls with touch input."],
+                            "source_url": accessibility_page_url,
+                            "test_method": "Playwright rendered interactive-target bounding-box heuristic",
+                            "evidence_confidence": "medium",
+                        })
                     if not accessibility_summary["document_language_valid"]:
                         findings.append({
                             "category": "accessibility",
