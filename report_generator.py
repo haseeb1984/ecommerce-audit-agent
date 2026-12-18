@@ -1763,6 +1763,8 @@ def render_audit_pdf(
             "http redirects to https": "security.transport_tls_and_mixed_content",
             "http does not redirect to https": "security.transport_tls_and_mixed_content",
             "http-to-https redirect behavior not assessed": "security.transport_tls_and_mixed_content",
+            "aggregateoffer price range is internally inconsistent": "structured_data.aggregate_offer_price_range",
+            "aggregateoffer price range needs review": "structured_data.aggregate_offer_price_range",
         }
         expected_check_id = check_id_by_title.get(title_key)
         recorded_outcomes = [
