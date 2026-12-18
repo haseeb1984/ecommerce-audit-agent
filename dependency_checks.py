@@ -46,9 +46,14 @@ class _ScriptSourceParser(HTMLParser):
             source = values.get("src", "").strip()
         elif tag_name == "link":
             rel_tokens = {token.lower() for token in values.get("rel", "").split()}
+            asset_type = values.get("as", "").lower()
             is_stylesheet = "stylesheet" in rel_tokens
-            is_script_preload = "modulepreload" in rel_tokens and values.get("as", "").lower() == "script"
-            source = values.get("href", "").strip() if is_stylesheet or is_script_preload else ""
+            is_style_preload = "preload" in rel_tokens and asset_type == "style"
+            is_script_preload = (
+                ("modulepreload" in rel_tokens or "preload" in rel_tokens)
+                and asset_type == "script"
+            )
+            source = values.get("href", "").strip() if is_stylesheet or is_style_preload or is_script_preload else ""
         else:
             source = ""
         if source and len(self.sources) < 200:
@@ -88,6 +93,10 @@ def extract_versioned_dependencies(html: str, page_url: str) -> list[dict[str, s
             match = re.search(r"/jquery-" + _VERSION + r"(?:\.min)?\.js$", path, re.I)
             if match:
                 package, version = "jquery", match.group("version")
+            else:
+                match = re.search(r"/ui/" + _VERSION + r"/", path, re.I)
+                if match and path.lower().endswith((".js", ".css")):
+                    package, version = "jquery-ui", match.group("version")
 
         if package and version:
             key = (package.lower(), version)
@@ -98,7 +107,7 @@ def extract_versioned_dependencies(html: str, page_url: str) -> list[dict[str, s
 
 
 async def inspect_client_dependency_versions(html: str, page_url: str) -> tuple[list[AuditFinding], list[str]]:
-    """Query OSV for a capped set of versioned dependencies visible in script URLs."""
+    """Query OSV for a capped set of versioned frontend assets visible in HTML URLs."""
     dependencies = extract_versioned_dependencies(html, page_url)
     if not dependencies:
         finding = _finding(
@@ -156,7 +165,7 @@ async def inspect_client_dependency_versions(html: str, page_url: str) -> tuple[
                 "Frontend dependency vulnerability lookup incomplete",
                 "not_tested",
                 "info",
-                f"Detected {len(dependencies)} versioned frontend CDN dependency reference(s), but the OSV lookup did not complete ({type(exc).__name__}).",
+                f"Detected {len(dependencies)} versioned frontend CDN asset reference(s), but the OSV lookup did not complete ({type(exc).__name__}).",
                 "No conclusion about known vulnerabilities can be drawn when the advisory lookup is unavailable or malformed.",
                 "Retry the lookup and separately run a package-manifest/lockfile scan. This limited CDN check is not a substitute for full dependency inventory.",
                 ["Retry the audit when the OSV service is reachable.", "Review the detected versions in a package-aware vulnerability scanner."],
