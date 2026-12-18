@@ -16,7 +16,7 @@ import os
 import re
 import socket
 import time
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field, HttpUrl
@@ -90,6 +90,17 @@ app.add_middleware(RequestBodyLimitMiddleware)
 MAX_BROWSER_REQUESTS = 180
 MAX_RENDERED_PAGES = 6
 MAX_RENDERED_LINKS = 30
+_SENSITIVE_NAVIGATION_PATH_SEGMENT = re.compile(
+    r"(^|[-_.])(?:auth|authorize|authorization|oauth|sso|callback|login|logout|log-out|signout|sign-out|account|profile|billing|cart|basket|token|secret|password|reset|recovery|invite|invitation|verify|verification|confirm|confirmation|session|magic|otp|checkout|payment|order|delete|remove|cancel|revoke|unsubscribe|optout|opt-out|deactivate|disable|activation|activate|consent)(?:$|[-_.])",
+    re.IGNORECASE,
+)
+
+
+def _is_sensitive_navigation_path(url: str) -> bool:
+    path = unquote(urlsplit(url).path)
+    segments = [segment.casefold() for segment in path.split("/") if segment]
+    return any(_SENSITIVE_NAVIGATION_PATH_SEGMENT.search(segment) for segment in segments)
+
 MAX_ISSUE_SCREENSHOT_BYTES = 256_000
 MAX_ISSUE_SCREENSHOTS = MAX_RENDERED_PAGES
 RENDERED_METADATA_SCRIPT = """() => {
@@ -518,7 +529,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
     issue_screenshots_by_url: dict[str, dict[str, object]] = {}
     screenshot_capture_failures = 0
     screenshot_capture_attempts = 0
-    internal_crawl_summary = {"rendered_pages": 1, "eligible_links": 0, "navigation_failures": 0, "page_cap_reached": False, "request_cap_reached": False}
+    internal_crawl_summary = {"rendered_pages": 1, "eligible_links": 0, "navigation_failures": 0, "sensitive_paths_skipped": 0, "page_cap_reached": False, "request_cap_reached": False}
 
     try:
         await asyncio.wait_for(_BROWSER_SEMAPHORE.acquire(), timeout=2.0)
@@ -961,6 +972,9 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                     seen_candidates = {current_page_url} if current_page_url else set()
                     for href in raw_links:
                         candidate = _normalize_internal_crawl_url(page.url, href, target_host)
+                        if candidate and _is_sensitive_navigation_path(candidate):
+                            internal_crawl_summary["sensitive_paths_skipped"] += 1
+                            continue
                         if candidate and candidate not in seen_candidates:
                             seen_candidates.add(candidate)
                             candidates.append(candidate)
