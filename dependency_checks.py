@@ -141,7 +141,7 @@ def inspect_subresource_integrity(html: str, page_url: str) -> tuple[list[AuditF
             raise ValueError("Invalid audited page port")
         page_port = page_explicit_port if page_explicit_port is not None else (443 if page.scheme.lower() == "https" else 80)
         page_origin = (page.scheme.lower(), normalized_host(page.hostname or ""), page_port)
-    except ValueError:
+    except (ValueError, UnicodeError):
         return [], "not_assessed", "The audited page origin was invalid; external resource integrity could not be assessed."
 
     external_resources: list[dict[str, str]] = []
