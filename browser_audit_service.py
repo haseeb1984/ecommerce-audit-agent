@@ -20,7 +20,7 @@ import time
 import httpx
 from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field, HttpUrl
 
 app = FastAPI(title="Ecommerce Audit Browser Worker", docs_url=None, redoc_url=None)
@@ -564,16 +564,19 @@ def _format_internal_crawl_evidence(summary: dict) -> str:
 
 
 @app.get("/health")
-async def health():
+async def health(response: Response):
     try:
         durable_replay_configured = _durable_replay_config() is not None
         replay_configuration_valid = True
     except RuntimeError:
         durable_replay_configured = False
         replay_configuration_valid = False
+    ready = replay_configuration_valid and (durable_replay_configured or not _durable_replay_required())
     replay_mode = "durable_redis" if durable_replay_configured else "process_local"
+    if not ready:
+        response.status_code = 503
     return {
-        "status": "ok" if replay_configuration_valid and (durable_replay_configured or not _durable_replay_required()) else "degraded",
+        "status": "ok" if ready else "degraded",
         "browser": "playwright",
         "viewport_count": len(VIEWPORTS),
         "replay_protection": replay_mode,
