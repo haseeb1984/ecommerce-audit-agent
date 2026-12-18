@@ -60,10 +60,11 @@ async function loadClientApiKeys(id,expectedDetailVersion=clientDetailVersion){
   row.append(el("strong","Key "+item.key_prefix),el("span","ID "+item.id+" · Created "+date(item.created_at),"small"));
   const revoke=el("button","Revoke key","secondary");revoke.style.marginTop="6px";
   revoke.addEventListener("click",async()=>{
-   const reason=window.prompt("Reason for revoking this key:","operator revocation");if(reason===null)return;
+   const actionSessionVersion=adminSessionVersion,actionDetailVersion=clientDetailVersion;
+   const reason=window.prompt("Reason for revoking this key:","operator revocation");if(reason===null||actionSessionVersion!==adminSessionVersion||actionDetailVersion!==clientDetailVersion||currentHistoryId!==id)return;
    if(!reason.trim()||reason.trim().length>200){status("Revocation reason must be 1–200 characters.","error");return}
-   if(!window.confirm("Revoke API key "+item.key_prefix+" for client #"+id+"? Integrations using it will stop authenticating."))return;
-   const operationSessionVersion=adminSessionVersion;
+   if(!window.confirm("Revoke API key "+item.key_prefix+" for client #"+id+"? Integrations using it will stop authenticating.")||actionSessionVersion!==adminSessionVersion||actionDetailVersion!==clientDetailVersion||currentHistoryId!==id)return;
+   const operationSessionVersion=actionSessionVersion;
    revoke.disabled=true;
    try{
     const response=await guardedFetch("/api/v1/admin/clients/"+encodeURIComponent(id)+"/api-keys/"+encodeURIComponent(item.id),{method:"DELETE",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({reason:reason.trim()})});
@@ -128,7 +129,7 @@ async function createClientApiKey(){
  if(currentHistoryId===null){status("Open a client's history first.","error");return}
  const operationSessionVersion=adminSessionVersion;
  const operationClientId=currentHistoryId;
- const label=window.prompt("Internal audit label (not used as the API key secret):","Admin-created key");if(label===null)return;
+ const label=window.prompt("Internal audit label (not used as the API key secret):","Admin-created key");if(label===null||operationSessionVersion!==adminSessionVersion||operationClientId!==currentHistoryId)return;
  if(!label.trim()||label.trim().length>100){status("Label must be 1–100 characters.","error");return}
  const button=$("createClientApiKey");button.disabled=true;
  try{
