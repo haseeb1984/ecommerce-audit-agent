@@ -2433,6 +2433,16 @@ async def run_bounded_site_crawl(
                 category="accessibility", page_url=final_url,
                 findings=accessibility_findings, method="static HTML accessibility signal inspection",
             )
+            generic_link_findings = [
+                finding for finding in accessibility_findings
+                if finding.title == "Some links use generic text that may not explain their destination"
+            ]
+            _record_static_check_outcome(
+                outcome_records, check_id="accessibility.link_text_descriptive",
+                category="accessibility", page_url=final_url,
+                findings=generic_link_findings,
+                method="bounded static HTML generic link-text review",
+            )
             aria_findings = [
                 item for item in accessibility_findings
                 if any(token in item.title.lower() for token in (
