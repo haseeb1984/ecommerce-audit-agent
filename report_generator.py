@@ -1735,6 +1735,7 @@ def render_audit_pdf(
             "negotiated tls protocol and cipher not assessed": "security.transport_tls_and_mixed_content",
             "http redirects to https": "security.transport_tls_and_mixed_content",
             "http does not redirect to https": "security.transport_tls_and_mixed_content",
+            "http-to-https redirect behavior not assessed": "security.transport_tls_and_mixed_content",
         }
         expected_check_id = check_id_by_title.get(title_key)
         recorded_outcomes = [
