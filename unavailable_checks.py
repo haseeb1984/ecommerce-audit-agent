@@ -100,7 +100,7 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
     (
         "accessibility.manual_wcag_review",
         "accessibility",
-        "Keyboard, screen-reader, zoom/reflow, and other manual WCAG review steps are not performed by this public automated scan.",
+        "Manual WCAG review is not performed by this public automated scan. Reviewer checklist: keyboard-only operation and visible focus; screen-reader names, roles, states and announcements; 200%/400% zoom and 320 CSS-pixel reflow; text/non-text contrast and non-color cues; target size and spacing; form labels, error identification and recovery; media captions/transcripts; and consistent navigation. Record the affected page, browser/assistive technology, and pass/issue/not-assessed result for each item. This is not a conformance statement.",
     ),
     (
         "indexing.google_search_console",
