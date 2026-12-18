@@ -208,6 +208,11 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Interactive category filters, pagination, and load-more behavior were not exercised; the public scan only inventories bounded source links and parameter patterns.",
     ),
     (
+        "mobile_ux.rendered_touch_targets",
+        "mobile_ux",
+        "A controlled browser did not inspect rendered interactive-target dimensions against the 24 CSS-pixel heuristic for this run.",
+    ),
+    (
         "mobile_ux.manual_device_review",
         "mobile_ux",
         "Manual device review is not performed. Reviewer checklist: representative 320, 360, 375, 390, 414 CSS-pixel, tablet, and desktop widths; portrait and landscape; 200%/400% zoom and reflow; sticky header/footer obstruction; responsive navigation; readable text; visible focus; and touch target operation. Record viewport, browser/device, affected URL, and outcome for each item.",
@@ -633,7 +638,7 @@ def append_unavailable_check_outcomes(result: Any, *, browser_audit_completed: b
     }
     now = datetime.now(timezone.utc).isoformat()
     added = 0
-    browser_checks = {"seo.javascript_rendered_metadata", "crawl.javascript_rendered_dom", "crawl.javascript_internal_pages", "mobile_ux.rendered_viewport_matrix", "mobile_ux.rendered_orientation", "performance.browser_console_errors", "performance.browser_network_failures", "performance.browser_navigation_timing", "performance.browser_lab_vitals", "accessibility.rendered_images_alt", "accessibility.rendered_text_contrast", "accessibility.rendered_controls_name", "accessibility.rendered_document_language", "accessibility.rendered_main_landmark", "accessibility.rendered_duplicate_ids", "accessibility.rendered_aria_references", "accessibility.rendered_aria_hidden_focusables", "accessibility.keyboard_focus_order", "ecommerce.product_page_rendered_signals"}
+    browser_checks = {"seo.javascript_rendered_metadata", "crawl.javascript_rendered_dom", "crawl.javascript_internal_pages", "mobile_ux.rendered_viewport_matrix", "mobile_ux.rendered_orientation", "performance.browser_console_errors", "performance.browser_network_failures", "performance.browser_navigation_timing", "performance.browser_lab_vitals", "accessibility.rendered_images_alt", "accessibility.rendered_text_contrast", "accessibility.rendered_controls_name", "accessibility.rendered_document_language", "accessibility.rendered_main_landmark", "accessibility.rendered_duplicate_ids", "accessibility.rendered_aria_references", "accessibility.rendered_aria_hidden_focusables", "mobile_ux.rendered_touch_targets", "accessibility.keyboard_focus_order", "ecommerce.product_page_rendered_signals"}
     for check_id, category, evidence in UNAVAILABLE_CHECKS:
         if check_id in existing:
             continue
