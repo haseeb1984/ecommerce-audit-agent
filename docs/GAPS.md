@@ -153,7 +153,7 @@
 
 ## Known source-level limitations to retain
 
-- Browser-worker replay protection uses a bounded in-memory cache, not a durable cross-instance replay ledger. Verify whether the deployed topology and network controls make this acceptable.
+- Browser-worker source now supports atomic Redis REST replay claims with a five-minute TTL. Multi-instance deployment must set `BROWSER_AUDIT_REPLAY_REDIS_URL`, `BROWSER_AUDIT_REPLAY_REDIS_TOKEN`, and `BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY=true`; without that configuration the default remains process-local and must be restricted to one worker/replica. Redis connectivity, duplicate rejection across replicas, and readiness behavior still require approved staging acceptance.
 - Browser egress defense relies partly on deployment/network-level outbound restrictions to mitigate DNS rebinding and browser-process escape. Application-level DNS checks alone are not sufficient evidence.
 - Bulk scan workflows span Hostinger MySQL operational records and Supabase PostgreSQL licensing/audit records. Exercise partial-commit and reconciliation paths against production-like staging databases.
 - Customer authentication, agency roles, email-code throttling, cookie attributes, CSRF exposure and token rotation require route-by-route security acceptance; a passing unit test or one protected route does not prove every route.
