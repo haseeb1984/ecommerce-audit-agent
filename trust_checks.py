@@ -10,7 +10,8 @@ PATTERNS = {
     "payment": re.compile(r"visa|mastercard|american express|amex|paypal|apple pay|google pay|klarna|stripe|payment method|secure checkout", re.I),
     "guarantee": re.compile(r"money[- ]back|money back guarantee|satisfaction guarantee|free returns|easy returns|refund policy|warranty", re.I),
     "reviews": re.compile(r"customer reviews?|verified reviews?|testimonials?|trustpilot|reviews\.io|yotpo|judge\.me", re.I),
-    "support": re.compile(r"contact us|customer support|help center|shipping policy|returns policy|privacy policy|terms and conditions", re.I),
+    "support": re.compile(r"contact us|customer support|help center|returns policy|privacy policy|terms and conditions", re.I),
+    "shipping": re.compile(r"free shipping|shipping costs?|delivery costs?|delivery estimates?|estimated delivery|dispatch times?|shipping policy|delivery policy|track (?:your )?order", re.I),
     "security": re.compile(r"ssl.?secure|secure site|security badge|verified secure|secure shopping|protected by|norton secured|mcafee secure|trust seal|security seal", re.I),
 }
 ASSET_HINTS = {
@@ -66,6 +67,7 @@ def inspect_trust_signals(html: str, source_url: str) -> list[AuditFinding]:
         ("guarantee", "Guarantee/returns cues"),
         ("reviews", "Review/testimonial cues"),
         ("support", "Support and policy cues"),
+        ("shipping", "Shipping and delivery cues"),
         ("security", "Security-badge cues"),
     ):
         text_match = bool(PATTERNS[key].search(visible_text))
