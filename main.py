@@ -1413,7 +1413,12 @@ async def comprehensive_audit_pdf(
             finding_severity = str(finding.severity or "").casefold()
             if finding_status in {"not_tested", "not tested", "insufficient_data"}:
                 explicit_outcome = "not_assessed"
-            elif finding_status == "manual_review_required" or finding_severity == "info":
+            elif finding_status == "manual_review_required":
+                explicit_outcome = "warning"
+            elif finding_status == "verified" and finding_severity == "info":
+                # A directly observed informational signal is not itself a warning.
+                explicit_outcome = "pass"
+            elif finding_severity == "info":
                 explicit_outcome = "warning"
             else:
                 explicit_outcome = "issue"
