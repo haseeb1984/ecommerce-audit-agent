@@ -46,8 +46,8 @@ async def pending_outbox_details(
 def _require_scan_admin(request: Request) -> None:
     expected = os.getenv("ADMIN_API_KEY", "").strip()
     supplied = request.headers.get("x-admin-key", "")
-    if not expected:
-        raise HTTPException(status_code=503, detail="Admin access is not configured.")
+    if len(expected.encode("utf-8")) < 32:
+        raise HTTPException(status_code=503, detail="Admin access is not securely configured.")
     if not supplied:
         raise HTTPException(status_code=401, detail="Admin authentication required.")
     if not hmac.compare_digest(expected, supplied):
