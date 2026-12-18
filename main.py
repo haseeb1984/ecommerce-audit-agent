@@ -58,7 +58,7 @@ from outbox_retry import outbox_retry_delay_seconds, next_outbox_attempt_count
 from auth import verify_license_or_api_key, verify_customer_account, verify_account_credentials_for_key_revocation, verify_customer_account_for_management, verify_customer_account_for_usage, get_customer_session_credentials
 from quota import reserve_audit_slot, release_audit_reservation
 from audit_checks import AuditCheckResult, AuditFinding, CheckOutcome, MAX_RESPONSE_BYTES, USER_AGENT, run_phase_one_checks
-from browser_audit_client import BrowserAuditUnavailable, run_browser_audit
+from browser_audit_client import BrowserAuditUnavailable, browser_audit_configured, run_browser_audit
 from report_generator import render_audit_pdf
 from crawl_checks import run_bounded_site_crawl
 from conversion_checks import run_conversion_paid_traffic_checks
@@ -66,7 +66,7 @@ from coverage_manifest import build_coverage_manifest
 from unavailable_checks import append_unavailable_check_outcomes
 from plan_features import plan_features
 from hostinger_database import get_hostinger_db, get_optional_hostinger_db, HostingerBase, HostingerAsyncSessionLocal
-from hostinger_storage import HostingerStorageError, storage_configured, upload_report, download_file, delete_file, upload_logo
+from hostinger_storage import HostingerStorageError, storage_configured, storage_configuration_valid, upload_report, download_file, delete_file, upload_logo
 from hostinger_models import PlatformSetting, CustomerReportFile, CustomerAccount, CustomerLoginThrottle, CustomerEmailChangeThrottle, CustomerLoginChallenge, CustomerSession, CustomerEmailChangeChallenge, CustomerBranding, CustomerBrandingLogoCleanup, WordPressInstallation, CustomerUsageEvent, CustomerActivityEvent, WebsiteScanResult, ScanEvidenceFile, AdminCustomerNote, AdminActionLog, CustomerBillingEvent, CustomerEmailIdentitySyncOutbox, OperationalDiagnosticEvent, WordPressSiteLinkChallenge, AgencyAccount, AgencyClientWorkspace, AgencyClientWebsite, AgencyTeamMember, AgencyWorkspaceAccess, AgencyUsageEvent, AgencyTeamLoginChallenge, AgencyTeamSession, AgencyWebsiteConnectChallenge, ScanBatch, WebsiteScanJob
 from report_retention import (
     get_report_retention_days as _shared_report_retention_days,
@@ -9098,6 +9098,16 @@ async def admin_operations(
             "smtp_configured": smtp_status["configured"],
             "smtp_configuration_issues": smtp_status["issues"],
             "admin_key_configured": bool(os.getenv("ADMIN_API_KEY", "").strip()),
+            "account_auth_secret_configured": len(os.getenv("ACCOUNT_AUTH_SECRET", "").encode("utf-8")) >= 32,
+            "browser_audit_service_configured": browser_audit_configured(),
+            "hostinger_storage_configured": storage_configured(),
+            "hostinger_storage_configuration_valid": storage_configuration_valid(),
+            "cron_secret_configured": bool(os.getenv("CRON_SECRET", "").strip()),
+            "public_app_url_configured": bool(os.getenv("PUBLIC_APP_URL", "").strip()),
+            "contact_form_configured": bool(
+                os.getenv("EAA_CONTACT_FORM_SECRET", "").strip()
+                and os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()
+            ),
         },
         "counts": {
             "pending_payment_email_events": int(pending_email or 0),
