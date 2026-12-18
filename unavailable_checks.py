@@ -193,6 +193,11 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Detected tags do not prove event firing or attribution. Manual consent checklist: capture a clean first visit; inspect requests/storage before a choice; select reject-all, accept-all, and custom preferences separately; confirm optional tags and cookies follow the recorded choice; retest after reload and withdrawal. Authenticated event flows and jurisdiction-specific legal compliance are not verified by this public scan.",
     ),
     (
+        "security_dependency.full_inventory",
+        "security_dependency",
+        "The advisory lookup is limited to explicitly versioned frontend CDN script URLs in the initial HTML. Server-side packages, package manifests/lockfiles, bundled or self-hosted assets, CSS imports, and runtime-loaded dependencies are not inventoried; a full software-composition analysis remains necessary.",
+    ),
+    (
         "security.authenticated_active_testing",
         "security_baseline",
         "Authenticated or active penetration testing is outside this passive public scan and requires separate explicit authorization, agreed scope, and safe rate limits. OWASP Top 10:2025 may be used as a risk-awareness taxonomy, not as proof that every category was tested or as a compliance certificate.",
