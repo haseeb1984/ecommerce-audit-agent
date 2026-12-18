@@ -448,6 +448,56 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "ProductGroup variant relationships were not assessed because no eligible homepage HTML response was available.",
     ),
     (
+        "crawl.bounded_crawl",
+        "crawlability",
+        "The bounded same-origin crawl did not complete because no eligible public homepage HTML response was available.",
+    ),
+    (
+        "llms_txt.basic_format",
+        "llms_txt",
+        "The optional same-origin llms.txt availability and basic-format check was not completed because the public homepage fetch did not reach the discovery phase.",
+    ),
+    (
+        "robots_txt.discovery_rules",
+        "robots_txt",
+        "The same-origin robots.txt retrieval and directive review was not completed because the public homepage fetch did not reach the discovery phase.",
+    ),
+    (
+        "security.exposure_path_probes",
+        "security_exposure",
+        "Bounded public exposure-path probes were not performed because no eligible public homepage response was available.",
+    ),
+    (
+        "security.api_documentation_exposure",
+        "security_api_documentation",
+        "Public API documentation and schema exposure probes were not performed because no eligible public homepage response was available.",
+    ),
+    (
+        "security.transport_tls_and_mixed_content",
+        "security_transport",
+        "TLS, HTTP-to-HTTPS redirect, and static mixed-content checks were not completed because no eligible public homepage response was available.",
+    ),
+    (
+        "sitemap.discovered_url_status",
+        "sitemap_xml",
+        "Discovered sitemap URL response statuses were not checked because no eligible sitemap URL set was available.",
+    ),
+    (
+        "broken_internal_links.sampled_internal_urls",
+        "broken_internal_links",
+        "Sampled same-origin internal URL response checks were not completed because no eligible HTML page set was available.",
+    ),
+    (
+        "content_quality.duplicate_metadata",
+        "content_quality",
+        "Cross-page duplicate title and meta-description comparisons were not completed because no eligible HTML page set was available.",
+    ),
+    (
+        "ecommerce_catalog.parameterized_internal_urls",
+        "ecommerce",
+        "Parameterized ecommerce navigation URL patterns were not inspected because no eligible HTML page set was available.",
+    ),
+    (
         "on_page_seo.metadata",
         "technical_seo",
         "Per-page title and meta-description review was not performed because no eligible HTML page was fetched.",
