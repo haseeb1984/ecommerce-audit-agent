@@ -2106,6 +2106,7 @@ async def run_bounded_site_crawl(
         # are never sent to third-party hosts because they may contain identifiers.
         external_link_candidates: dict[str, tuple[str, bool]] = {}
         external_link_sample_capped = False
+        external_link_anchor_sample_capped = False
         external_sensitive_path_skipped = 0
         sensitive_internal_paths_skipped = 0
         sensitive_sitemap_paths_skipped = 0
@@ -2221,6 +2222,8 @@ async def run_bounded_site_crawl(
             # userinfo is rejected and query/fragment data is removed before fetch.
             external_parser = _LinkParser()
             external_parser.feed(body)
+            if len(external_parser.links) >= MAX_LINKS_FROM_HOME:
+                external_link_anchor_sample_capped = True
             external_base = final_url
             if external_parser.base_href:
                 try:
@@ -3173,6 +3176,21 @@ async def run_bounded_site_crawl(
                         evidence=f"The external destination linked from {referring_page} could not be checked ({type(external_exc).__name__}); no pass or broken-link conclusion is inferred.",
                         evidence_ref="broken_external_links.sampled_urls",
                     ))
+        if external_link_anchor_sample_capped:
+            limitations.append(
+                f"At least one inspected page reached the {MAX_LINKS_FROM_HOME}-anchor parsing limit; external links beyond that per-page source sample were not considered."
+            )
+            if outcome_records is not None:
+                outcome_records.append(CheckOutcome(
+                    check_id="broken_external_links.sampled_urls",
+                    category="broken_external_links",
+                    page_url=normalized,
+                    outcome="not_assessed",
+                    observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                    method=f"per-page external anchor parsing capped at {MAX_LINKS_FROM_HOME} links",
+                    evidence=f"At least one page reached the {MAX_LINKS_FROM_HOME}-anchor parser cap; any additional external anchors on those pages were not inspected.",
+                    evidence_ref="broken_external_links.sampled_urls",
+                ))
         if external_link_sample_capped:
             limitations.append(f"External link inspection was capped at {MAX_EXTERNAL_LINKS} unique public URLs; additional external links were not checked.")
             if outcome_records is not None:
