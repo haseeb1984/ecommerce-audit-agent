@@ -198,6 +198,26 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "The advisory lookup is limited to explicitly versioned frontend CDN script URLs in the initial HTML. Server-side packages, package manifests/lockfiles, bundled or self-hosted assets, CSS imports, and runtime-loaded dependencies are not inventoried; a full software-composition analysis remains necessary.",
     ),
     (
+        "security_headers.standard_headers",
+        "security_headers",
+        "Baseline browser-security response headers were not inspected because no eligible static HTML response was available.",
+    ),
+    (
+        "security_headers.header_quality",
+        "security_headers",
+        "CSP/HSTS and other response-header quality signals were not inspected because no eligible static HTML response was available.",
+    ),
+    (
+        "security_headers.cors_policy",
+        "security_headers",
+        "Observed CORS response policy was not inspected because no eligible static HTML response was available.",
+    ),
+    (
+        "security_cookies.cookie_attributes",
+        "security_cookies",
+        "Set-Cookie attributes were not inspected because no eligible static HTML response was available.",
+    ),
+    (
         "security.authenticated_active_testing",
         "security_baseline",
         "Authenticated or active penetration testing is outside this passive public scan and requires separate explicit authorization, agreed scope, and safe rate limits. OWASP Top 10:2025 may be used as a risk-awareness taxonomy, not as proof that every category was tested or as a compliance certificate.",
