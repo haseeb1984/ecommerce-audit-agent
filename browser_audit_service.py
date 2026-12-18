@@ -556,6 +556,12 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         browser_blocked_requests += 1
                         await route.abort()
                         return
+                    # The audit is read-only: never let page scripts submit forms or
+                    # issue state-changing requests during rendered inspection.
+                    if route.request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+                        browser_blocked_requests += 1
+                        await route.abort()
+                        return
                     if not await _public_http_url(route.request.url):
                         browser_blocked_requests += 1
                         await route.abort()
