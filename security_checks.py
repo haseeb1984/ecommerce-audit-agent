@@ -532,30 +532,49 @@ async def inspect_transport_security(client, homepage_html: str, final_url: str)
     if http_url:
         try:
             status_code, _, _, http_final = await _safe_get(client, http_url)
-            if 500 <= status_code < 600:
-                limitations.append(
-                    f"HTTP-to-HTTPS redirect behavior could not be verified because the HTTP request returned status {status_code}; this is not treated as a pass or a confirmed redirect defect."
-                )
-            elif urlsplit(http_final).scheme.lower() == "https":
+            final_http_scheme = urlsplit(http_final).scheme.lower()
+            if final_http_scheme == "https" and 200 <= status_code < 400:
                 findings.append(_finding(
                     "security_transport", "HTTP redirects to HTTPS", "verified", "info",
-                    f"The HTTP homepage request ended on HTTPS (HTTP response status at final URL: {status_code}).",
+                    f"The HTTP homepage request ended on HTTPS (final response status: {status_code}).",
                     "Redirecting HTTP visits to HTTPS helps prevent visitors from remaining on an unencrypted page. HSTS is a separate browser-side control.",
                     "Keep a permanent HTTP-to-HTTPS redirect at the edge/server and ensure canonical URLs use HTTPS.",
                     ["Visit the http:// version in a clean browser session and confirm it redirects to the HTTPS canonical URL."],
                     http_url,
                 ))
-            else:
+            elif final_http_scheme == "http" and 200 <= status_code < 300:
                 findings.append(_finding(
                     "security_transport", "HTTP does not redirect to HTTPS", "verified", "high",
-                    f"An HTTP request remained on {urlsplit(http_final).scheme.upper()} at {http_final}; response status {status_code}.",
+                    f"An HTTP request returned a successful response and remained on HTTP at {http_final}; response status {status_code}.",
                     "Visitors who use an HTTP link may receive content without transport encryption unless the host redirects them to HTTPS.",
                     "Configure an HTTP-to-HTTPS redirect at the CDN or web server and verify all public paths preserve the intended HTTPS destination.",
                     ["Open the HTTP homepage and confirm the final URL is HTTPS.", "Check redirect behavior for product, category, and account URLs."],
                     http_final,
                 ))
+            else:
+                limitations.append(
+                    f"HTTP-to-HTTPS redirect behavior could not be verified from HTTP response status {status_code} and final scheme {final_http_scheme or 'unknown'}; no pass or redirect defect is inferred."
+                )
+                findings.append(_finding(
+                    "security_transport", "HTTP-to-HTTPS redirect behavior not assessed",
+                    "not_tested", "info",
+                    f"The HTTP probe returned status {status_code} and ended on {final_http_scheme or 'an unknown scheme'}; access restrictions, server errors, or an incomplete redirect prevented a reliable conclusion.",
+                    "A non-success or incomplete HTTP response does not establish whether normal visitors are redirected to HTTPS.",
+                    "Verify the HTTP-to-HTTPS redirect from a normal browser and inspect the edge/server redirect configuration.",
+                    ["Open the HTTP homepage in a clean browser session.", "Inspect the complete redirect chain and confirm the final canonical URL is HTTPS."],
+                    http_url,
+                ))
         except Exception as exc:
-            limitations.append(f"HTTP-to-HTTPS redirect behavior could not be verified ({type(exc).__name__}).")
+            limitations.append(f"HTTP-to-HTTPS redirect behavior could not be verified ({type(exc).__name__}); this is not treated as a pass.")
+            findings.append(_finding(
+                "security_transport", "HTTP-to-HTTPS redirect behavior not assessed",
+                "not_tested", "info",
+                f"The HTTP redirect probe could not complete ({type(exc).__name__}); no redirect pass or defect is inferred.",
+                "The audit could not establish how the public HTTP URL behaves.",
+                "Verify the HTTP-to-HTTPS redirect from a normal browser and inspect the edge/server redirect configuration.",
+                ["Open the HTTP homepage in a clean browser session.", "Inspect the complete redirect chain and confirm the final canonical URL is HTTPS."],
+                http_url,
+            ))
 
     # Static mixed-content inspection applies only to HTTPS documents.
     if parsed.scheme.lower() != "https":
