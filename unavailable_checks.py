@@ -28,11 +28,6 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "Exact visible-text duplication was not assessed because no bounded HTML page completed successfully.",
     ),
     (
-        "content.near_duplicate_copy",
-        "content_quality",
-        "Semantic or near-duplicate content similarity was not measured; the current bounded content check detects exact normalized-text matches only.",
-    ),
-    (
         "content.subjective_writing_quality",
         "content_quality",
         "Editorial accuracy, usefulness, originality, expertise, tone, and search-intent fit require human review; no subjective writing-quality pass is inferred from automated text volume or duplication signals.",
