@@ -2244,7 +2244,7 @@ async def run_bounded_site_crawl(
                         _SENSITIVE_EXTERNAL_PATH_SEGMENT.search(segment)
                         or (
                             len(segment) >= 32
-                            and re.fullmatch(r"[A-Za-z0-9_-]+", segment) is not None
+                            and re.fullmatch(r"[A-Za-z0-9_.=-]+", segment) is not None
                         )
                         for segment in path_segments
                     ):
