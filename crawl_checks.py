@@ -2091,6 +2091,7 @@ async def run_bounded_site_crawl(
         title_pages: dict[str, list[str]] = defaultdict(list)
         description_pages: dict[str, list[str]] = defaultdict(list)
         content_fingerprints: dict[str, str] = {}
+        content_shingles: dict[str, set[str]] = {}
         # External link probes are a separate, tightly capped sample. Query strings
         # are never sent to third-party hosts because they may contain identifiers.
         external_link_candidates: dict[str, tuple[str, bool]] = {}
@@ -2379,7 +2380,8 @@ async def run_bounded_site_crawl(
             # Content volume and exact duplicate text are bounded editorial signals,
             # not a subjective content-quality score or ranking prediction.
             content_findings, content_outcomes, content_fingerprint = inspect_content_quality(
-                body, final_url, prior_fingerprints=content_fingerprints
+                body, final_url, prior_fingerprints=content_fingerprints,
+                prior_shingles=content_shingles,
             )
             findings.extend(content_findings)
             if content_fingerprint:
