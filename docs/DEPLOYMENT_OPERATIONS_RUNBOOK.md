@@ -27,8 +27,7 @@ Configure secrets in the Vercel project environment settings (and in the local s
 - `PAGE_SPEED_API_KEY` for PageSpeed integration.
 
 ### Isolated browser worker
-Configure these only in the separate browser-worker service, not in Vercel or WordPress:
-- `BROWSER_AUDIT_SHARED_SECRET`: same unique random secret (at least 32 bytes) as the Vercel API.
+Configure `BROWSER_AUDIT_SERVICE_URL` (credential-free HTTPS origin) and `BROWSER_AUDIT_SHARED_SECRET` (at least 32 random bytes) in the Vercel API environment. Configure the same `BROWSER_AUDIT_SHARED_SECRET` in the separate browser-worker service; never put browser-worker Redis credentials in Vercel or WordPress:
 - `BROWSER_AUDIT_REPLAY_REDIS_URL` and `BROWSER_AUDIT_REPLAY_REDIS_TOKEN`: HTTPS Redis-compatible REST endpoint and bearer token for atomic cross-instance replay claims.
 - `BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY=true`: required when running more than one replica or Uvicorn worker. The service then fails closed and reports HTTP 503 from `/health` if the shared replay store is missing, misconfigured, or unreachable.
 - Each request ID is retained for 601 seconds to cover the complete ±300-second signed-timestamp acceptance window. Redis uses atomic `SET NX EX`; outages reject audit requests rather than falling back to a process-local cache. The compatibility fallback is limited to one worker and one replica.
