@@ -203,6 +203,11 @@ UNAVAILABLE_CHECKS: tuple[tuple[str, str, str], ...] = (
         "No owner-authorized checkout test environment is used; this audit does not submit orders, payments, emails, or customer data. In an approved sandbox, manually review product/variant selection, cart updates, shipping/tax totals, validation errors, payment-provider handoff, confirmation state, and analytics events without using real customer data or placing a live order.",
     ),
     (
+        "pixel_analytics.vendor_tag_signatures",
+        "pixel_analytics",
+        "Known analytics and advertising vendor signatures were not inspected because the public homepage conversion checker did not return eligible HTML.",
+    ),
+    (
         "pixel_analytics.consent_event_verification",
         "pixel_analytics",
         "Detected tags do not prove event firing or attribution. Manual consent checklist: capture a clean first visit; inspect requests/storage before a choice; select reject-all, accept-all, and custom preferences separately; confirm optional tags and cookies follow the recorded choice; retest after reload and withdrawal. Authenticated event flows and jurisdiction-specific legal compliance are not verified by this public scan.",
