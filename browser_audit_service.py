@@ -548,7 +548,9 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                 await context.add_init_script("""
                 (() => {
                   const markBlocked = () => {
-                    window.__eaaBlockedFormSubmissions = (window.__eaaBlockedFormSubmissions || 0) + 1;
+                    const current = Number.isSafeInteger(window.__eaaBlockedFormSubmissions)
+                      ? window.__eaaBlockedFormSubmissions : 0;
+                    window.__eaaBlockedFormSubmissions = Math.min(1000, current + 1);
                   };
                   document.addEventListener("submit", event => {
                     event.preventDefault();
@@ -595,7 +597,9 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                 try:
                     response = await page.goto(target, wait_until="domcontentloaded", timeout=20_000)
                     await page.wait_for_timeout(1200)
-                    blocked_form_submissions += int(await page.evaluate("window.__eaaBlockedFormSubmissions || 0"))
+                    blocked_form_submissions += await page.evaluate(
+                        "() => Number.isSafeInteger(window.__eaaBlockedFormSubmissions) ? Math.min(1000, Math.max(0, window.__eaaBlockedFormSubmissions)) : 0"
+                    )
                     if response is not None and response.status >= 400:
                         navigation_error = f"Main document returned HTTP {response.status}"
                 except Exception as exc:
@@ -975,7 +979,9 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         try:
                             secondary_response = await page.goto(candidate, wait_until="domcontentloaded", timeout=8_000)
                             await page.wait_for_timeout(400)
-                            blocked_form_submissions += int(await page.evaluate("window.__eaaBlockedFormSubmissions || 0"))
+                            blocked_form_submissions += await page.evaluate(
+                        "() => Number.isSafeInteger(window.__eaaBlockedFormSubmissions) ? Math.min(1000, Math.max(0, window.__eaaBlockedFormSubmissions)) : 0"
+                    )
                             if secondary_response is not None and secondary_response.status >= 400:
                                 internal_crawl_summary["navigation_failures"] += 1
                                 continue
