@@ -70,6 +70,12 @@ TRACKING_PATTERNS = {
     "Snapchat Pixel": re.compile(r"(sc-static\.net|snaptr\s*\(\s*['\"](?:init|track)['\"])", re.I),
     "LinkedIn Insight Tag": re.compile(r"(snap\.licdn\.com|linkedin_partner_id|lintrk\s*\(\s*['\"]track['\"])", re.I),
     "Reddit Pixel": re.compile(r"(alb\.reddit\.com|rdt\s*\(\s*['\"](?:init|track)['\"])", re.I),
+    "Matomo": re.compile(r"(matomo\.js|piwik\.js|_paq\s*\.\s*push)", re.I),
+    "Hotjar": re.compile(r"(static\.hotjar\.com|hotjar\.com/c/hotjar-|hj\s*\()", re.I),
+    "Segment": re.compile(r"(cdn\.segment\.com|analytics\.load\s*\()", re.I),
+    "Heap Analytics": re.compile(r"(cdn\.heapanalytics\.com|heap\.load\s*\()", re.I),
+    "Amplitude": re.compile(r"(cdn\.amplitude\.com|amplitude\.init\s*\()", re.I),
+    "PostHog": re.compile(r"(app\.posthog\.com|posthog\.init\s*\()", re.I),
 }
 
 
@@ -480,7 +486,7 @@ def inspect_conversion_html(html: str, final_url: str) -> list[AuditFinding]:
         tracking_evidence = "Static HTML signals detected: " + "; ".join(match_details) + "."
     else:
         tracking_evidence = (
-            "No known Google tag/Analytics, Meta Pixel, TikTok Pixel, Microsoft Clarity, Microsoft Ads UET, Pinterest Tag, Snapchat Pixel, LinkedIn Insight Tag, or Reddit Pixel signature "
+            "No known Google tag/Analytics, Meta Pixel, TikTok Pixel, Microsoft Clarity, Microsoft Ads UET, Pinterest Tag, Snapchat Pixel, LinkedIn Insight Tag, Reddit Pixel, Matomo, Hotjar, Segment, Heap, Amplitude, or PostHog signature "
             "was detected in the parsed static HTML."
         )
     repeated_tags = {
