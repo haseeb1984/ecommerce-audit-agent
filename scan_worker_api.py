@@ -12,10 +12,12 @@ router = APIRouter()
 
 def _valid_worker_bearer_tokens(*, include_legacy: bool = False) -> list[str]:
     names = ("CRON_SECRET", "SCAN_WORKER_TOKEN", "SCAN_WORKER_SECRET") if include_legacy else ("CRON_SECRET", "SCAN_WORKER_TOKEN")
-    return [
-        value for name in names
-        if len((value := os.getenv(name, "").strip()).encode("utf-8")) >= 32
-    ]
+    valid_tokens = []
+    for name in names:
+        value = os.getenv(name, "").strip()
+        if len(value.encode("utf-8")) >= 32:
+            valid_tokens.append(value)
+    return valid_tokens
 
 
 @router.get("/api/v1/internal/scan-worker", include_in_schema=False)
