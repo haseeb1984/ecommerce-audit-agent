@@ -2,7 +2,8 @@ FROM mcr.microsoft.com/playwright/python:v1.56.0-noble
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY=true
 
 WORKDIR /srv/browser-worker
 COPY browser-worker/requirements.txt ./requirements.txt
