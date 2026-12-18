@@ -100,6 +100,33 @@ def inspect_static_performance_signals(html: str, page_url: str) -> list[AuditFi
             source_url=page_url,
         ))
 
+    if parser.first_image_fetchpriority == "low":
+        findings.append(AuditFinding(
+            category="performance",
+            title="First source-order image is explicitly low priority",
+            status="manual_review_required",
+            severity="low",
+            evidence=(
+                f"The first img element in returned HTML for {page_url} declares fetchpriority=low. "
+                "Source order does not establish whether this image is the actual LCP element."
+            ),
+            explanation=(
+                "If the first image is the above-the-fold hero or LCP candidate, explicitly assigning "
+                "low fetch priority may delay its request. The source check cannot identify the actual "
+                "LCP element or measure request scheduling."
+            ),
+            recommendation=(
+                "Identify the actual LCP element in a representative browser trace. Remove an "
+                "unnecessary low priority from a critical above-the-fold image; do not assign high "
+                "priority to every image."
+            ),
+            verification_steps=[
+                "Inspect the LCP element and image request priority in a mobile and desktop performance trace.",
+                "Compare LCP and image request start time before and after any priority change.",
+            ],
+            source_url=page_url,
+        ))
+
     if parser.first_image_loading == "lazy":
         findings.append(AuditFinding(
             category="performance",
