@@ -3783,7 +3783,7 @@ async def list_agency_team_workspace_audit_results(
             "report_url": (
                 f"/api/v1/agency/team/workspaces/{workspace.id}/scan-jobs/"
                 f"{job.id}/report.pdf"
-            ) if job.status == "completed" else None,
+            ) if job.status == "completed" and result.status == "completed" else None,
         }
         items.append({
             "job_id": job.id, "batch_id": job.batch_id, "url": job.target_url,
@@ -4210,7 +4210,7 @@ async def list_business_agency_client_audit_results(
             "created_at": result.created_at.isoformat() if result.created_at else None,
             "report_url": (
                 f"/api/v1/scan-jobs/{job.id}/report.pdf"
-            ) if job.status == "completed" else None,
+            ) if job.status == "completed" and result.status == "completed" else None,
         }
         items.append({
             "job_id": job.id, "batch_id": job.batch_id, "url": job.target_url,
