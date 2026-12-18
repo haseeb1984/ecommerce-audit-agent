@@ -1026,6 +1026,40 @@ async def comprehensive_audit_pdf(
                 ),
                 evidence_ref="conversion.homepage_static_signals",
             ))
+            tag_finding = next(
+                (
+                    item for item in conversion_findings
+                    if str(getattr(item, "title", "")) == "Publicly detectable marketing tags"
+                ),
+                None,
+            )
+            tag_detected = bool(
+                tag_finding
+                and str(getattr(tag_finding, "status", "")).casefold() == "verified"
+            )
+            repeated_tag_detected = any(
+                str(getattr(item, "title", "")) == "Repeated marketing tag signatures need review"
+                for item in conversion_findings
+            )
+            result.check_outcomes.append(CheckOutcome(
+                check_id="pixel_analytics.vendor_tag_signatures",
+                category="pixel_analytics",
+                page_url=conversion_pages[0] if conversion_pages else target_url,
+                outcome=(
+                    "not_assessed" if not conversion_pages or not tag_finding or not tag_detected
+                    else "warning"
+                ),
+                observed_at_utc=datetime.now(timezone.utc).isoformat(),
+                method="bounded static homepage script-host and inline-signature inspection",
+                evidence=(
+                    "Known analytics/advertising vendor signatures were detected in initial HTML"
+                    + ("; repeated signatures were also observed." if repeated_tag_detected else ".")
+                    + " Presence does not prove event delivery, consent handling, or attribution."
+                    if tag_detected else
+                    "No known vendor signature was detected in initial HTML; JavaScript-loaded or consent-gated tags may be absent from this source sample."
+                ),
+                evidence_ref="pixel_analytics.vendor_tag_signatures",
+            ))
             result.check_outcomes.append(CheckOutcome(
                 check_id="conversion.campaign_attribution",
                 category="conversion_paid_traffic",
