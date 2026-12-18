@@ -9109,6 +9109,8 @@ async def admin_operations(
             "hostinger_storage_configured": storage_configured(),
             "hostinger_storage_configuration_valid": storage_configuration_valid(),
             "cron_secret_configured": len(os.getenv("CRON_SECRET", "").encode("utf-8")) >= 32,
+            "scan_worker_url_configured": bool(os.getenv("SCAN_WORKER_URL", "").strip()),
+            "scan_worker_alternate_token_configured": len(os.getenv("SCAN_WORKER_TOKEN", "").encode("utf-8")) >= 32,
             "public_app_url_configured": bool(os.getenv("PUBLIC_APP_URL", "").strip()),
             "contact_form_configured": (
                 len(os.getenv("EAA_CONTACT_FORM_SECRET", "").encode("utf-8")) >= 32
