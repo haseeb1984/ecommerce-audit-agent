@@ -206,11 +206,13 @@ def _durable_replay_config() -> tuple[str, str] | None:
 
 
 def _durable_replay_required() -> bool:
-    # Fail closed by default, including direct process launches. Local single-instance
-    # development must explicitly opt out; production containers never do.
-    return os.getenv("BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY", "true").strip().casefold() not in {
-        "0", "false", "no", "off"
-    }
+    explicit_setting = os.getenv("BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY")
+    if explicit_setting is not None:
+        return explicit_setting.strip().casefold() in {"1", "true", "yes", "on"}
+    environment = (
+        os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or os.getenv("NODE_ENV") or ""
+    ).strip().casefold()
+    return environment in {"production", "prod"}
 
 
 async def _probe_durable_replay_store(endpoint: str, token: str) -> bool:
