@@ -94,10 +94,12 @@ def test_agency_team_session_authorization_serializes_with_revocation():
     assert candidate_lookup < agency_lock < member_lock < session_recheck
     assert guard[agency_lock:member_lock].count(".with_for_update()") == 1
     assert guard[member_lock:session_recheck].count(".with_for_update()") == 1
-    assert guard[session_recheck:].count(".with_for_update()") == 1
+    guard_end = guard.find("async def _agency_team_scan_job_scope")
+    session_guard = guard if guard_end == -1 else guard[:guard_end]
+    assert session_guard[session_recheck:].count(".with_for_update()") == 1
     assert 'agency.status != "active"' in guard
-    assert 'AgencyTeamSession.revoked_at.is_(None)' in guard[session_recheck:]
-    assert 'AgencyTeamSession.expires_at > datetime.now(timezone.utc)' in guard[session_recheck:]
+    assert 'AgencyTeamSession.revoked_at.is_(None)' in session_guard[session_recheck:]
+    assert 'AgencyTeamSession.expires_at > datetime.now(timezone.utc)' in session_guard[session_recheck:]
 
 
 def test_owner_wordpress_disconnect_uses_agency_workspace_site_challenge_lock_order():

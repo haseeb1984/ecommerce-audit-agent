@@ -1019,7 +1019,13 @@ def test_issue_dashboard_uses_only_screenshot_for_matching_affected_url():
     pdf_with_matching_capture = render_audit_pdf(
         result,
         screenshot_data_uri=screenshot,
-        issue_screenshots_by_url={"https://shop.example/products/item": _tiny_png_data_uri((0, 0, 0))},
+        issue_screenshots_by_url={
+            "https://shop.example/products/item": {
+                "data_uri": _tiny_png_data_uri((0, 0, 0)),
+                "viewport": "1365x900 CSS px",
+                "captured_at_utc": "2026-10-22T00:00:00Z",
+            },
+        },
     )
     pdf_without_matching_capture = render_audit_pdf(
         result,

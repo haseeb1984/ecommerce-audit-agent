@@ -80,6 +80,8 @@ def test_scan_worker_schema_guard_covers_all_operational_reconciliation_models()
         "AgencyAccount",
         "AgencyClientWorkspace",
         "AgencyUsageEvent",
+        "PlatformSetting",
+        "ScanEvidenceFile",
         "WebsiteScanResult",
         "ScanBatch",
         "WebsiteScanJob",
@@ -384,7 +386,7 @@ async def test_audit_failure_cleans_up_lease_monitor_task(monkeypatch):
         created_tasks.append(task)
         return task
 
-    async def failing_audit(_target):
+    async def failing_audit(_target, *, capture_issue_screenshots=False):
         started.set()
         raise ValueError("audit failed")
 
@@ -410,7 +412,7 @@ async def test_lease_loss_cancels_running_audit_and_monitor(monkeypatch):
     audit_cancelled = asyncio.Event()
     lease_unconfirmed = asyncio.Event()
 
-    async def waiting_audit(_target):
+    async def waiting_audit(_target, *, capture_issue_screenshots=False):
         audit_started.set()
         try:
             await asyncio.Event().wait()

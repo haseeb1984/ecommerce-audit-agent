@@ -88,6 +88,9 @@ function eaa_resolve_key(string $privateRoot, string $key): array {
         $mime = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp'][$m[2]];
         return [$privateRoot . '/logos/' . $m[1] . '.' . $m[2], $mime, 5242880];
     }
+    if (preg_match('#^scan-evidence/([a-f0-9]{64})\.jpg$#D', $key, $m)) {
+        return [$privateRoot . '/scan-evidence/' . $m[1] . '.jpg', 'image/jpeg', 256000];
+    }
     eaa_fail(400, 'Invalid storage key');
 }
 
@@ -105,7 +108,7 @@ if (strlen($secret) < 32 || str_contains($secret, 'REPLACE_WITH_')) {
 }
 
 $privateRoot = dirname(__DIR__) . '/private';
-foreach ([$privateRoot, $privateRoot . '/reports', $privateRoot . '/logos'] as $dir) {
+foreach ([$privateRoot, $privateRoot . '/reports', $privateRoot . '/logos', $privateRoot . '/scan-evidence'] as $dir) {
     if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
         eaa_fail(503, 'Private storage is unavailable');
     }
@@ -152,9 +155,12 @@ if (!eaa_claim_nonce($privateRoot, $nonce, $timestamp)) eaa_fail(401, 'Request n
 
 if ($operation === 'upload') {
     if ($actualMime !== $expectedMime) eaa_fail(415, 'File type does not match storage key');
-    $limit = $expectedMime === 'application/pdf'
-        ? min(26214400, (int)($config['max_report_bytes'] ?? 26214400))
-        : min(5242880, (int)($config['max_logo_bytes'] ?? 5242880));
+    $isScanEvidence = str_starts_with($storageKey, 'scan-evidence/');
+    $limit = $isScanEvidence
+        ? min(256000, (int)($config['max_scan_evidence_bytes'] ?? 256000))
+        : ($expectedMime === 'application/pdf'
+            ? min(26214400, (int)($config['max_report_bytes'] ?? 26214400))
+            : min(5242880, (int)($config['max_logo_bytes'] ?? 5242880)));
     if ($body === '' || strlen($body) > $limit) eaa_fail(413, 'File is empty or too large');
     $validContent = match ($expectedMime) {
         'application/pdf' => str_starts_with($body, '%PDF-'),
@@ -164,7 +170,23 @@ if ($operation === 'upload') {
         default => false,
     };
     if (!$validContent) eaa_fail(415, 'File content is invalid');
-    if (is_file($targetPath)) eaa_fail(409, 'Storage key already exists');
+    if (is_file($targetPath)) {
+        if ($isScanEvidence) {
+            $existingSize = filesize($targetPath);
+            $existingHash = hash_file('sha256', $targetPath);
+            if ($existingSize === strlen($body) && is_string($existingHash)
+                && hash_equals($existingHash, hash('sha256', $body))) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'storage_key' => $storageKey,
+                    'sha256' => $existingHash,
+                    'byte_size' => $existingSize,
+                ], JSON_UNESCAPED_SLASHES);
+                exit;
+            }
+        }
+        eaa_fail(409, 'Storage key already exists');
+    }
     $tempPath = dirname($targetPath) . '/.upload-' . bin2hex(random_bytes(16));
     $writtenBytes = @file_put_contents($tempPath, $body, LOCK_EX);
     if ($writtenBytes === false || $writtenBytes !== strlen($body)) {

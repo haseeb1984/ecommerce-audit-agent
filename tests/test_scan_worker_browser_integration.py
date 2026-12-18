@@ -96,7 +96,12 @@ async def test_scan_worker_persists_successful_browser_outcomes_in_existing_resu
         AsyncMock(return_value={
             "findings": [],
             "check_outcomes": [_browser_outcome(), _browser_metadata_outcome(), _browser_lab_vitals_outcome(), _browser_contrast_outcome()],
-            "summary": {"viewports": [320, 360, 375, 390, 414, 768, 1365]},
+            "summary": {
+                "viewports": [320, 360, 375, 390, 414, 768, 1365],
+                "issue_screenshots_by_url": {
+                    "https://shop.example/": {"data_uri": "data:image/jpeg;base64,private-image"},
+                },
+            },
         }),
     )
 
@@ -110,13 +115,46 @@ async def test_scan_worker_persists_successful_browser_outcomes_in_existing_resu
     assert outcomes["accessibility.rendered_text_contrast"]["outcome"] == "warning"
     assert "crawl.javascript_rendered_dom" not in outcomes
     assert "crawl.javascript_internal_pages" not in outcomes
+    assert scan_worker.run_browser_audit.await_args.kwargs["capture_issue_screenshots"] is False
+    assert "issue_screenshots_by_url" not in result["summary"]
+    assert any("private evidence storage is not configured" in item for item in result["summary"]["limitations"])
+
+
+@pytest.mark.asyncio
+async def test_scan_worker_returns_bounded_capture_payload_only_when_enabled(monkeypatch):
+    _install_static_audit_mocks(monkeypatch)
+    captures = {
+        "https://shop.example/": {
+            "data_uri": "data:image/jpeg;base64,/9j/AA==",
+            "captured_at_utc": "2026-12-18T00:00:00Z",
+            "viewport": {"width": 1365, "height": 900},
+        },
+    }
+    monkeypatch.setattr(
+        scan_worker,
+        "run_browser_audit",
+        AsyncMock(return_value={
+            "findings": [],
+            "check_outcomes": [_browser_outcome()],
+            "summary": {"viewports": [320, 1365], "issue_screenshots_by_url": captures},
+        }),
+    )
+
+    result = await scan_worker._execute_audit(
+        "https://shop.example/",
+        capture_issue_screenshots=True,
+    )
+
+    assert scan_worker.run_browser_audit.await_args.kwargs["capture_issue_screenshots"] is True
+    assert result["issue_screenshots_by_url"] == captures
+    assert "issue_screenshots_by_url" not in result["summary"]
 
 
 @pytest.mark.asyncio
 async def test_scan_worker_marks_browser_checks_not_assessed_when_service_unavailable(monkeypatch):
     _install_static_audit_mocks(monkeypatch)
 
-    async def unavailable(_target_url):
+    async def unavailable(_target_url, **_kwargs):
         raise scan_worker.BrowserAuditUnavailable("Isolated browser service is not configured")
 
     monkeypatch.setattr(scan_worker, "run_browser_audit", unavailable)

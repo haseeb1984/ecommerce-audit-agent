@@ -28,6 +28,7 @@ public_html/eaa-storage/
     ├── .htaccess
     ├── reports/               # private PDF objects
     ├── logos/                 # private PNG/JPEG/WebP objects
+    ├── scan-evidence/         # private, bounded bulk-scan JPEG evidence
     ├── nonce-cache.json       # replay protection state
     └── nonce-cache.lock
 ```
@@ -61,14 +62,27 @@ Do not put the secret in WordPress settings, a public page, or a committed file.
 - Storage responses are read with operation-specific size limits, including when the server omits `Content-Length`.
 - If an upload times out after the bridge may have stored the object, the client attempts an idempotent signed delete to avoid orphaned files.
 - Timestamp validation and a locked nonce cache reject stale/replayed requests.
-- Storage keys are random 256-bit identifiers, constrained to fixed report/logo
-  patterns, and sent in signed headers rather than URL paths.
+- Report and logo storage keys are random 256-bit identifiers. Bulk-scan
+  evidence keys are deterministic hashes of the owning scan, attempt, sanitized
+  page URL, and image checksum. All keys are constrained to fixed patterns and
+  sent in signed headers rather than URL paths.
 - Directory listing and direct access to `private/` are denied.
 - Uploads are bounded and checked against their expected MIME type and file
   signature. SVG is deliberately not accepted.
 - Download and delete operations require a fresh valid signature.
 - Customer logo previews are streamed through the authenticated FastAPI account
   endpoint; storage keys and Hostinger file URLs are never sent to the browser.
+- Bulk-scan JPEGs are uploaded only after an owner-scoped Hostinger MySQL
+  evidence row is committed. Customer and agency clients retrieve them through
+  authenticated, tenant/workspace-scoped FastAPI routes; the PHP bridge is not a
+  browser-facing file URL. PDFs are generated on demand from the authorized
+  result and its checksum-verified stored images, and are not persisted as
+  duplicate bulk-scan artifacts.
+- Evidence expires using the same owner-managed `report_retention_days` setting
+  as private reports (environment fallback `REPORT_RETENTION_DAYS`, default
+  seven days). The daily `/api/v1/internal/report-retention/cleanup` job removes
+  expired objects, retries failed deletion, and removes unassociated uploads
+  after a one-hour recovery window.
 - The API never accepts a caller-supplied filesystem path.
 
 URL encoding is not treated as an authorization control. No permanent public
@@ -80,6 +94,7 @@ After upload, verify all of the following on the actual Hostinger plan:
 
 - `/eaa-storage/private/reports/` returns 403 or 404.
 - `/eaa-storage/private/logos/` returns 403 or 404.
+- `/eaa-storage/private/scan-evidence/` returns 403 or 404.
 - `/eaa-storage/config.php` returns 403 or 404.
 - The API endpoint without signed headers returns 401.
 - A signed upload, download, and delete round-trip returns the expected hash
@@ -148,7 +163,8 @@ without the matching Bearer token. If the FastAPI runtime is not Vercel, set up
 an equivalent daily HTTPS scheduler with the same Authorization header.
 
 The report cleanup job deletes expired PDFs from either Hostinger storage
-or the legacy PostgreSQL binary column. The migration script only uploads
+or the legacy PostgreSQL binary column, and also expires private bulk-scan
+screenshots and detached-logo objects. The migration script only uploads
 unexpired legacy PDFs and verifies each remote object before clearing its
 PostgreSQL binary; already-expired PDFs are left for the retention cleanup job.
 
@@ -159,7 +175,7 @@ authorization check. Replacing or removing a logo deletes its prior private
 object where possible.
 
 The configured retention period is assigned to each newly generated
-report when its `expires_at` value is created. Changing the owner-managed
+report or bulk-scan screenshot when its `expires_at` value is created. Changing the owner-managed
 retention setting affects new reports only; existing reports keep their
 previously assigned expiry dates. Once a PDF has actually been deleted,
 increasing retention cannot restore it. The dashboard retains report history

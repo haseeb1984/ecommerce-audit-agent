@@ -29,6 +29,23 @@ def test_customer_billing_history_uses_request_generation_state():
     assert "let billingRequestVersion = 0;" in portal
 
 
+def test_profile_save_and_billing_portal_actions_ignore_old_account_responses():
+    portal = Path("customer_portal.html").read_text(encoding="utf-8")
+    profile_start = portal.index('$("saveProfile").addEventListener')
+    billing_start = portal.index('$("openBillingPortal").addEventListener', profile_start)
+    history_start = portal.index('$("loadMoreBillingHistory").addEventListener', billing_start)
+    profile = portal[profile_start:billing_start]
+    billing = portal[billing_start:history_start]
+
+    for handler in (profile, billing):
+        assert "const operationSessionVersion = accountSessionVersion;" in handler
+        assert "if (operationSessionVersion !== accountSessionVersion) return;" in handler
+        assert "if (operationSessionVersion === accountSessionVersion)" in handler
+    assert profile.index("if (operationSessionVersion !== accountSessionVersion) return;") < profile.index('$("profileName").value =')
+    assert billing.index("if (operationSessionVersion !== accountSessionVersion) return;") < billing.index("window.location.assign(data.portal_url);")
+    assert "window.location.assign(data.portal_url);" in billing
+
+
 class _AsyncValues:
     def __init__(self, values):
         self.values = iter(values)

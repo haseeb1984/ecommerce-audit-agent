@@ -46,6 +46,7 @@ jobs:
       HOSTINGER_DATABASE_URL: mysql+asyncmy://root:root@127.0.0.1:3306/ecommerce_audit_test
       HOSTINGER_DB_SSL: "false"
       HOSTINGER_DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
+      ALLOW_DESTRUCTIVE_TEST_DATABASE_RESET: "1"
       GROQ_API_KEY: test-only-key
       GOOGLE_PAGESPEED_API_KEY: ${{ secrets.GOOGLE_PAGESPEED_API_KEY }}
     steps:

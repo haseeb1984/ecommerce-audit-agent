@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from hostinger_models import AgencyAccount, AgencyClientWorkspace, AgencyClientWebsite, AgencyTeamMember, AgencyWorkspaceAccess, AgencyUsageEvent
 
 
@@ -327,8 +329,10 @@ class PrivateScanApiSession:
     def __init__(self, *, scalar_rows=None, execute_rows=None):
         self.scalar_rows = list(scalar_rows or [])
         self.execute_rows = list(execute_rows or [])
+        self.scalar_statements = []
 
-    async def scalar(self, _statement):
+    async def scalar(self, statement):
+        self.scalar_statements.append(statement)
         return self.scalar_rows.pop(0)
 
     async def execute(self, _statement):
@@ -378,13 +382,123 @@ async def test_customer_scan_read_endpoints_disable_shared_caching(handler_name)
             finding_count=0, findings_json="[]", check_outcomes_json="[]",
             coverage_json="{}", summary_json="{}", created_at=None,
         )
-        db = PrivateScanApiSession(scalar_rows=[job, result])
+        db = PrivateScanApiSession(
+            scalar_rows=[job, result],
+            execute_rows=[PrivateScanApiResult()],
+        )
         await scan_api.get_scan_job_result(
             response, "job-private", license_obj=license_obj, db=db,
         )
 
     assert response.headers["cache-control"] == "no-store, private"
     assert response.headers["pragma"] == "no-cache"
+
+
+@pytest.mark.asyncio
+async def test_customer_scan_screenshot_is_license_scoped_and_private(monkeypatch):
+    import scan_api
+
+    job = SimpleNamespace(id="job-private")
+    result = SimpleNamespace(id="result-private", job_id=job.id)
+    evidence_id = "a" * 64
+    evidence = SimpleNamespace(
+        id=evidence_id,
+        job_id=job.id,
+        result_id=result.id,
+        license_key="private-license",
+        storage_key=f"scan-evidence/{evidence_id}.jpg",
+        sha256="b" * 64,
+        mime_type="image/jpeg",
+        byte_size=128,
+        status="available",
+        deleted_at=None,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+    )
+    db = PrivateScanApiSession(scalar_rows=[job, result, evidence])
+    downloaded = []
+    monkeypatch.setattr(
+        scan_api,
+        "download_file",
+        lambda key, digest: downloaded.append((key, digest)) or b"\xff\xd8\xffprivate",
+    )
+    response = Response()
+
+    image = await scan_api.download_scan_screenshot(
+        job.id,
+        evidence_id,
+        response,
+        license_obj=SimpleNamespace(license_key="private-license"),
+        db=db,
+    )
+
+    assert image.body == b"\xff\xd8\xffprivate"
+    assert image.media_type == "image/jpeg"
+    assert downloaded == [(evidence.storage_key, evidence.sha256)]
+    assert response.headers["cache-control"] == "no-store, private"
+    assert image.headers["x-content-type-options"] == "nosniff"
+    assert "private-license" in db.scalar_statements[0].compile().params.values()
+    assert "private-license" in db.scalar_statements[1].compile().params.values()
+    assert "private-license" in db.scalar_statements[2].compile().params.values()
+
+
+@pytest.mark.asyncio
+async def test_customer_scan_screenshot_denies_another_license_before_storage(monkeypatch):
+    import scan_api
+
+    def unexpected_download(*_args):
+        raise AssertionError("Unauthorized screenshot must not reach private storage.")
+
+    monkeypatch.setattr(scan_api, "download_file", unexpected_download)
+    with pytest.raises(HTTPException) as error:
+        await scan_api.download_scan_screenshot(
+            "job-owned-by-another-license",
+            "a" * 64,
+            Response(),
+            license_obj=SimpleNamespace(license_key="wrong-license"),
+            db=PrivateScanApiSession(scalar_rows=[None]),
+        )
+
+    assert error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_customer_scan_pdf_is_generated_from_owned_result_and_private_response(monkeypatch):
+    import scan_api
+
+    job = SimpleNamespace(id="job-private", status="completed")
+    result = SimpleNamespace(
+        id="result-private",
+        target_url="https://shop.example/",
+        status="completed",
+        findings_json="[]",
+        check_outcomes_json="[]",
+        coverage_json="{}",
+        summary_json="{}",
+    )
+    db = PrivateScanApiSession(scalar_rows=[job, result])
+    rendered = {}
+
+    async def fake_render(_db, **kwargs):
+        rendered.update(kwargs)
+        return b"%PDF-private"
+
+    monkeypatch.setattr(scan_api, "render_scan_result_pdf", fake_render)
+    response = Response()
+
+    pdf = await scan_api.download_scan_job_report(
+        job.id,
+        response,
+        license_obj=SimpleNamespace(license_key="private-license"),
+        db=db,
+    )
+
+    assert pdf.body == b"%PDF-private"
+    assert pdf.media_type == "application/pdf"
+    assert rendered["job_id"] == job.id
+    assert rendered["result_id"] == result.id
+    assert rendered["license_key"] == "private-license"
+    assert response.headers["cache-control"] == "no-store, private"
+    assert pdf.headers["x-content-type-options"] == "nosniff"
 
 
 @pytest.mark.asyncio

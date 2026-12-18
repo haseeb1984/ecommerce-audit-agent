@@ -7,6 +7,7 @@ network-layer egress controls against DNS rebinding and browser-process escape.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import ipaddress
@@ -89,6 +90,8 @@ app.add_middleware(RequestBodyLimitMiddleware)
 MAX_BROWSER_REQUESTS = 180
 MAX_RENDERED_PAGES = 6
 MAX_RENDERED_LINKS = 30
+MAX_ISSUE_SCREENSHOT_BYTES = 256_000
+MAX_ISSUE_SCREENSHOTS = MAX_RENDERED_PAGES
 RENDERED_METADATA_SCRIPT = """() => {
   const descriptions = [...document.querySelectorAll('meta[name="description" i]')];
   const canonicals = [...document.querySelectorAll('link[rel~="canonical" i]')];
@@ -164,6 +167,7 @@ _SEEN_REQUESTS: dict[str, int] = {}
 class BrowserAuditRequest(BaseModel):
     target_url: HttpUrl
     request_id: str = Field(min_length=8, max_length=100)
+    capture_issue_screenshots: bool = True
 
 
 def _secret() -> bytes:
@@ -200,6 +204,33 @@ def _safe_evidence_url(value: str) -> str:
         return parts._replace(netloc=netloc, query="", fragment="").geturl()
     except (TypeError, ValueError):
         return "browser"
+
+
+async def _capture_issue_screenshot(
+    page,
+    page_url: str,
+) -> tuple[dict[str, object] | None, str | None]:
+    try:
+        image_bytes = await page.screenshot(
+            type="jpeg",
+            quality=45,
+            full_page=False,
+            timeout=5_000,
+        )
+    except Exception:
+        return None, "capture_failed"
+    if not isinstance(image_bytes, bytes) or not image_bytes.startswith(b"\xff\xd8\xff"):
+        return None, "invalid_image"
+    if len(image_bytes) > MAX_ISSUE_SCREENSHOT_BYTES:
+        return None, "size_limit"
+    safe_url = _safe_evidence_url(page_url)
+    if not safe_url.startswith(("http://", "https://")):
+        return None, "invalid_page_url"
+    return {
+        "data_uri": "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii"),
+        "captured_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "viewport": {"width": 1365, "height": 900},
+    }, None
 
 
 def _safe_diagnostic_text(value: str) -> str:
@@ -483,6 +514,9 @@ async def audit(payload: BrowserAuditRequest, request: Request,
     viewport_overflow: list[int] = []
     rendered_dom = None
     rendered_page_urls = [_safe_evidence_url(target)]
+    issue_screenshots_by_url: dict[str, dict[str, object]] = {}
+    screenshot_capture_failures = 0
+    screenshot_capture_attempts = 0
     internal_crawl_summary = {"rendered_pages": 1, "eligible_links": 0, "navigation_failures": 0, "page_cap_reached": False, "request_cap_reached": False}
 
     try:
@@ -550,7 +584,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                       elementCount: document.querySelectorAll('*').length,
                       bodyTextLength: (document.body ? document.body.innerText : '').trim().length
                     })""")
-                    accessibility_summary = await page.evaluate("""() => {
+                    accessibility_summary = await page.evaluate(r"""() => {
                       const images = [...document.images];
                       const missingAlt = images.filter(image => !image.hasAttribute('alt')).length;
                       const controls = [...document.querySelectorAll('a,button,input,select,textarea,[role="button"],[role="link"]')]
@@ -606,7 +640,7 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         "evidence_ref": "browser.accessibility.controls",
                       },
                     ])
-                    contrast_summary = await page.evaluate("""() => {
+                    contrast_summary = await page.evaluate(r"""() => {
                       const parseColor = value => {
                         const match = String(value || '').match(/^rgba?\(([^)]+)\)$/i);
                         if (!match) return null;
@@ -883,6 +917,15 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         "evidence": f"Completed {len(VIEWPORTS)} viewport widths; horizontal overflow observed at: {', '.join(str(width) for width in viewport_overflow) if viewport_overflow else 'none'}.",
                         "evidence_ref": "browser.viewport_matrix",
                     })
+                    if payload.capture_issue_screenshots and screenshot_capture_attempts < MAX_ISSUE_SCREENSHOTS:
+                        screenshot_capture_attempts += 1
+                        await page.set_viewport_size({"width": 1365, "height": 900})
+                        await page.wait_for_timeout(150)
+                        screenshot, capture_error = await _capture_issue_screenshot(page, page.url)
+                        if screenshot is not None:
+                            issue_screenshots_by_url[_safe_evidence_url(page.url)] = screenshot
+                        elif capture_error:
+                            screenshot_capture_failures += 1
                     # Discover links after client-side hydration, then render a bounded
                     # one-hop sample. The route guard validates every navigation and request.
                     raw_links = await page.evaluate("""() => Array.from(document.querySelectorAll('a[href]'))
@@ -921,6 +964,15 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                             safe_page_url = _safe_evidence_url(page.url)
                             rendered_page_urls.append(safe_page_url)
                             internal_crawl_summary["rendered_pages"] += 1
+                            if payload.capture_issue_screenshots and screenshot_capture_attempts < MAX_ISSUE_SCREENSHOTS:
+                                screenshot_capture_attempts += 1
+                                await page.set_viewport_size({"width": 1365, "height": 900})
+                                await page.wait_for_timeout(150)
+                                screenshot, capture_error = await _capture_issue_screenshot(page, page.url)
+                                if screenshot is not None:
+                                    issue_screenshots_by_url[safe_page_url] = screenshot
+                                elif capture_error:
+                                    screenshot_capture_failures += 1
                             outcomes.append({
                                 "check_id": "seo.javascript_rendered_metadata", "category": "technical_seo",
                                 "page_url": safe_page_url,
@@ -1048,7 +1100,13 @@ async def audit(payload: BrowserAuditRequest, request: Request,
             "browser_requests": min(request_count, MAX_BROWSER_REQUESTS),
             "blocked_requests": browser_blocked_requests,
             "navigation_error": navigation_error,
-            "screenshots": "not_captured: durable evidence storage is not configured",
+            "screenshots": {
+                "capture_attempts": screenshot_capture_attempts,
+                "captured_pages": len(issue_screenshots_by_url),
+                "capture_failures": screenshot_capture_failures,
+                "max_bytes_per_screenshot": MAX_ISSUE_SCREENSHOT_BYTES,
+            },
+            "issue_screenshots_by_url": issue_screenshots_by_url,
             "core_web_vitals": "field data and INP not measured; LCP/CLS are short-run lab observations only",
             "navigation_timing": "single-run browser diagnostics only; not field Core Web Vitals",
         },

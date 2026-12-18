@@ -12,8 +12,21 @@ def test_agency_portal_invalidates_in_flight_requests_when_session_changes():
     assert "assertCurrentSession(expectedVersion);\n    const data = await response.json()" in script
     assert "sessionVersion += 1;" in script
     assert '$("workspaces").replaceChildren();' in script
-    assert 'const logoutToken=token;showSignedOut();' in script
+    assert 'const logoutToken=token;\n    showSignedOut();' in script
     assert 'if(actionVersion===sessionVersion)' in script
+
+
+def test_agency_logout_resets_feedback_and_reports_unconfirmed_server_revocation():
+    portal = Path("agency_portal.html").read_text(encoding="utf-8")
+    start = portal.index("function showSignedOut()")
+    end = portal.index('if(token)showSignedIn();', start)
+    signed_out = portal[start:end]
+
+    assert 'loginStatus").textContent = "Sign in to access your assigned client workspaces.' in signed_out
+    assert 'if(!response.ok)throw new Error("The server could not confirm agency session revocation.");' in signed_out
+    assert "Signed out locally, but server session revocation could not be confirmed; the session may remain valid until it expires." in signed_out
+    assert "logoutSessionVersion===sessionVersion&&logoutAttemptVersion===authAttemptVersion" in signed_out
+    assert "catch(_)" not in signed_out
 
 
 def test_agency_portal_protects_workspace_and_saved_audit_requests():
@@ -26,6 +39,15 @@ def test_agency_portal_protects_workspace_and_saved_audit_requests():
     assert '"/audits?limit="+historyPageSize+"&offset="+offset,{},actionVersion' in script
     assert '"/audit-results?batch_id="+encodeURIComponent(batch.id)+"&limit="+evidencePageSize+"&offset="+offset,{},evidenceVersion' in script
     assert '},actionVersion);' in script
+
+
+def test_expired_agency_session_error_remains_visible_after_sign_out():
+    portal = Path("agency_portal.html").read_text(encoding="utf-8")
+    start = portal.index("async function showSignedIn(")
+    end = portal.index('$("requestForm").addEventListener', start)
+    handler = portal[start:end]
+
+    assert 'catch(error){if(expectedVersion===sessionVersion){showSignedOut();$("loginStatus").textContent=error.message;}}' in handler
 
 
 def test_agency_portal_paginates_audit_history_without_losing_session_guards():
@@ -45,7 +67,7 @@ def test_agency_portal_paginates_audit_history_without_losing_session_guards():
 def test_customer_portal_agency_workspace_rename_and_archive_confirmation():
     from pathlib import Path
 
-    portal = Path("customer_portal.html").read_text()
+    portal = Path("customer_portal.html").read_text(encoding="utf-8")
     assert 'rename.textContent = "Rename client"' in portal
     assert "body: JSON.stringify({display_name: displayName})" in portal
     assert "Client workspace name cannot be blank." in portal

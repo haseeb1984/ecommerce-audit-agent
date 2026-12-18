@@ -6,5 +6,6 @@ return [
     'hmac_secret' => 'REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_BYTES',
     'max_report_bytes' => 26214400,
     'max_logo_bytes' => 5242880,
+    'max_scan_evidence_bytes' => 256000,
     'clock_skew_seconds' => 300,
 ];

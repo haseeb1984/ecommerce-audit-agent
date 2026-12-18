@@ -117,6 +117,7 @@
 - The PHP bridge validates upload type/signature, rejects partial disk writes and removes incomplete temporary uploads. Private folders and configuration files have direct-access denial rules.
 - Report retention is configurable (default seven days); report history/summary metadata remains after PDF expiry. Customer logos have an independent lifecycle.
 - Cleanup uses persisted retry state and bounded claims; failed report/logo cleanup attempts are rotated fairly rather than repeatedly starving older objects.
+- Bulk-scan screenshots use private Hostinger objects with durable license/job/result ownership, exact finding/page association, checksum validation, report-retention expiry and retryable cleanup. Customer and agency retrieval is authenticated and workspace-scoped where applicable; private scan PDFs are rendered on demand without creating duplicate saved reports. Source tests pass; the new Hostinger schema migration and deployed storage/browser acceptance remain unverified.
 - The legacy PDF migration CLI is dry-run by default, requires explicit `--apply`, honors owner-managed Hostinger retention settings, and verifies uploaded bytes/digests before source binary cleanup. This is code/test coverage, not evidence that the migration has been run against production data.
 
 ## Admin customer and billing lifecycle (source-verified)

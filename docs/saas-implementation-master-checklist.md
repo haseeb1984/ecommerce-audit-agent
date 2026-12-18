@@ -1,15 +1,19 @@
 # SaaS Implementation Master Checklist
 
-## Latest automated verification — 2026-12-18
+## Current workspace checkpoint — 2026-12-18
 
-- GitHub Actions run [#50143767278](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50143767278) completed successfully for code commit `de7a2b89b48d8deb0f58a3cec218dddbaa2c0388`: **1,645 passed, 216 warnings**.
-- All required workflow checks passed: production dependency pin/hash verification, development dependency installation, dependency vulnerability audit, resolved-version recording, Python compilation, PHP lint, embedded frontend JavaScript syntax, synthetic PDF generation/upload, and WordPress theme/customer-plugin package builds/uploads.
-- Six dependency upgrades are integrated on this code head: SQLAlchemy 2.1.10, asyncmy 0.3.0, FastAPI 0.167.0, Uvicorn 0.56.0, Playwright 1.66.0 and ReportLab 5.1.3.
-- The real-public-website browser/PDF smoke-test steps were skipped by workflow conditions; they are not counted as passed.
-- PR #364 remains open, draft and unmerged. `main` is unchanged. No production migration/deployment, live payment/email action or customer-site audit was performed. Staging/runtime acceptance remains outstanding.
+- Workspace branch: `feat/customer-portal-completion`; HEAD: `5744c1d` (`Fix admin client table disconnect state`).
+- The worktree contains pre-existing modifications and untracked files. They are preserved; the source-only result below is not CI evidence for this HEAD.
+- Latest known full CI evidence remains GitHub Actions run [#50143767278](https://github.com/haseeb1984/ecommerce-audit-agent/actions/runs/50143767278) on `de7a2b89b48d8deb0f58a3cec218dddbaa2c0388`: **1,645 passed, 216 warnings**. Real-public-site browser/PDF smoke steps were skipped.
+- Earlier comprehensive-audit screenshot verification (before bulk persistence): **104 passed** across browser-service screenshot bounds, authenticated-client streaming/response limits, exact-URL PDF matching, and comprehensive-audit wiring; Python compilation passed. This historical selection used `--noconftest` and placeholder URLs and did not connect to either database or invoke providers. The deployed browser worker and real-site capture remain unverified.
+- Bulk-scan screenshot lifecycle source verification: **120 passed** across evidence validation/persistence, storage idempotency, customer/agency authorization, schema/migration contracts, scan API, worker integration and retention; a valid generated JPEG rendered into an in-memory PDF. Python compilation, PHP lint and the embedded portal JavaScript syntax check passed. Run used `--noconftest` and placeholder database URLs. The Hostinger migration was not applied and no live storage bridge, database or public website was accessed.
+- Current implementation audit verification: 457 audit-engine tests, 120 screenshot/API/agency lifecycle tests, 68 integrated customer lifecycle/race tests, 87 agency authorization/workspace tests, 28 authentication/email/contact/session tests, 45 worker-service tests, 52 scan queue/reconciliation tests, 24 mocked Paddle/billing tests and 33 customer/admin/agency portal source/session contracts pass with source-only `--noconftest` runs. Database-backed acceptance remains blocked.
+- PR #364 is merged (per the handover); its historical status notes below are not current branch or merge status.
+- Current focused verification: agency/session/mock tests passed (**24 passed, 1 existing deprecation warning**); target-side dependency tests (**9 passed**) and accessibility static/rendered contracts (**45 passed with `-W error::SyntaxWarning`**) passed; comprehensive-audit API tests passed (**5 passed, 92 Pydantic deprecation warnings**); finding/coverage/PDF/retention tests passed (**68 passed, 1 existing Pydantic deprecation warning**); migration/schema/readiness/safety contract tests passed (**63 passed**); `python scripts\check_frontend_syntax.py` passed (**4 inline JS blocks**); `git diff --check` passed. Source-only tests used `--noconftest` and placeholder database URLs; no database/provider/email service was accessed.
+- No production migration/deployment, live payment/email action, or real customer-site audit was performed. Runtime and release acceptance remain outstanding.
 
-**Repository:** `haseeb1984/ecommerce-audit-agent`  
-**Active implementation branch:** `feat/hostinger-private-report-storage` (PR #364, draft/unmerged). Latest CI-verified code commit: `de7a2b89b48d8deb0f58a3cec218dddbaa2c0388`.  
+**Repository:** `haseeb1984/ecommerce-audit-agent`
+**Current implementation branch:** `feat/customer-portal-completion` (HEAD `5744c1d`). Latest known CI-verified commit: `de7a2b89b48d8deb0f58a3cec218dddbaa2c0388`; that run does not cover the current worktree.
 **Purpose:** Single evidence-based tracker for implementation. This is not a release approval and does not claim production deployment or live-provider acceptance.
 
 ## Latest automated verification — 2026-11-27
@@ -41,6 +45,53 @@
 - **Implemented / verification pending** — code exists, but the latest relevant CI/runtime acceptance has not passed yet.
 - **Partial** — useful implementation exists, but agreed scope or acceptance is incomplete.
 - **Blocked** — needs production configuration, provider credentials, human approval, or external acceptance.
+- **Not implemented** — no repository implementation was found for the requirement.
+
+## Current requirement-by-workstream classification
+
+| Workstream / requirement | Classification | Evidence and remaining gate |
+|---|---|---|
+| Audit engine crawling and sitemap discovery | Implemented but acceptance pending | Source implementation and 457 audit/crawl/security/accessibility/performance tests pass. Public test-store crawl, deployed network egress and evidence accuracy remain unverified. |
+| Technical SEO, structured data, ecommerce, content, accessibility and performance checkers | Implemented but acceptance pending | Modular findings/check outcomes exist; source tests pass. Representative-store and full manual/field/browser acceptance remain open. |
+| SSRF/public-target fetching | Implemented but acceptance pending | DNS-pinning, public-IP, redirect-origin and response bounds are source-tested. Deployment egress/DNS rebinding acceptance is infrastructure-gated. |
+| Browser-worker integration and screenshot lifecycle | Implemented but acceptance pending | Browser and private-evidence source tests pass; worker retry now verifies stored object integrity and reuploads drift/missing objects. Deployed Chromium, Hostinger storage and real browser/PDF acceptance remain open. |
+| Bulk queues, leases, retries, cancellation and reconciliation | Implemented but acceptance pending | Source queue/reconciliation/service tests pass, including worker lease and 45 worker-service tests. Multi-worker staging and database fault acceptance remain open. |
+| Customer accounts, profile, sessions and API keys | Implemented but acceptance pending | Lifecycle/race source tests and authentication suite pass. Real database, browser and tenant-isolation acceptance remain open. |
+| Customer agency/workspace and role workflows | Implemented but acceptance pending | Authorization/workspace source suites pass. Real database, backend role and WordPress tenant acceptance remain open. |
+| Customer and agency portals | Implemented but acceptance pending | Real API-connected portal journeys are not established; loopback mock journeys are explicitly synthetic and not product acceptance evidence. |
+| Admin portal, customer management and operations | Implemented but acceptance pending | Source/API/admin lifecycle tests exist. Real admin authorization, database persistence and mutation browser acceptance remain open. |
+| Paddle checkout and webhook lifecycle | Implemented but acceptance pending | Mocked Paddle/billing suites pass. Sandbox checkout, provider reconciliation and live redirect acceptance require explicit provider approval. |
+| Email, account OTP, agency invitation and report delivery | Implemented but acceptance pending | Mocked email/contact suites pass. Controlled inbox/SMTP delivery is blocked by infrastructure and approval. |
+| WordPress integration and plugin lifecycle | Implemented but acceptance pending | Plugin/API source and contract tests exist. Database-backed API acceptance and real WordPress installation/runtime tests require infrastructure approval. |
+| Private report/logo/screenshot storage | Implemented but acceptance pending | Bridge, metadata, PDF, logo and evidence source tests pass. Hostinger bridge deployment, migration preflight/application and private-object round-trip are blocked. |
+| Database migrations and cross-database reconciliation | Implemented but acceptance pending | Schema/model/source-contract tests pass. Applying migrations or database-backed acceptance requires explicit approval and disposable/approved targets. |
+| Deployment, observability and production readiness | Partially implemented | Health/readiness, worker and scheduler code exists; live environment configuration, deployment, CI merge-head verification and production checks remain blocked. |
+
+## Persistent execution queue
+
+### Completed with current evidence
+
+- Customer synthetic mock flow: profile save, email-change request/verification, and API-key create/hide/revoke passed in the loopback browser. Current portal session/mock contract selection passes **19 tests**; this is not real API/email/database acceptance.
+- Customer synthetic usage/report empty states loaded; the filtered no-results state was distinct from the unfiltered empty state. A 375 CSS-pixel viewport had no horizontal overflow; the first five controls were keyboard reachable with a visible browser-default outline.
+- Admin synthetic sign-in loaded overview, operations, payment, scan, package, agency and customer-directory empty states; wrong-key denial was visible; disconnect cleared the key/data and disabled refresh. Invalid retention days and package tier displayed validation errors; valid mock-only retention and package changes survived disconnect/reconnect in the in-memory server. A 24-stop keyboard traversal and 375 CSS-pixel viewport check found no horizontal overflow. Agency viewer submission stayed disabled; Analyst could queue a connected-host URL, an off-host submission showed an error and allowed retry, and the queued synthetic batch appeared in history. Mock HTTP contracts deny viewer submission and cover Analyst/Admin role allowlists. Actual API authorization, database persistence and scan execution remain unverified.
+- Synthetic authentication, account disconnect, and portal status checks are documented in `docs/GAPS.md`; their mock-only limitations remain explicit.
+
+### Partially completed
+
+- Bulk-scan screenshot lifecycle is implemented and source-tested: private persistence, owner/workspace checks, exact-finding association, on-demand private PDFs and retryable retention cleanup are integrated. The fresh schema and incremental migration are authored but unapplied; storage round-trip, deployed worker and authenticated browser acceptance remain open.
+- Customer, agency, and admin portal implementation exists, but mock browser evidence does not establish real API contracts, authorization, tenant isolation, persistence, complete error/retry states, responsive conformance, or accessibility.
+- WordPress, billing, email, worker, report-storage, and audit/report source implementations have focused tests and/or source review, but deployment/runtime acceptance and outstanding requirement-matrix items remain open.
+
+### Blocked / approval required
+
+- Database-backed acceptance: the disposable PostgreSQL test service is unavailable, and the shared pytest fixture also resets Hostinger MySQL; do not run it until PostgreSQL `ecommerce_audit_test` is available and the MySQL reset is separately authorized or the fixture is isolated.
+- Paddle sandbox/provider reconciliation, controlled-inbox delivery, staging/production migrations or deployments, and real customer-site browser/PDF tests remain gated as listed in `docs/GAPS.md`.
+
+### Unverified / next execution
+
+- Continue authenticated admin mock-browser coverage for write failure/recovery, broader keyboard/accessibility coverage, and real authorization/persistence acceptance; mock journeys do not establish those production properties.
+- Continue requirement-by-requirement audit across the handover, roadmap, architecture, feature register, and all matrices. Any backend/database/provider claim without matching evidence stays unverified.
+- Re-run targeted tests after implementation changes; run full CI only when the current worktree/branch can be submitted through the project workflow.
 
 ## Latest automated verification — 2026-11-26
 - Follow-up hardening: uninstall now accepts HTTP 404 as an idempotent disconnect only when the JSON `detail` exactly matches the relevant standard/agency "connection not found" response. Generic/misrouted 404s remain failures so the plugin retains its only local revocation credential. Regression test updated; latest CI is pending.
@@ -74,17 +125,17 @@
 | Requirement area | Current status | Evidence / remaining gate |
 |---|---|---|
 | Customer authentication and license/API-key scoping | Implemented / verification pending | Account dependencies and cross-license isolation tests exist; passwordless sign-in now bounds each operational/legacy license-identity lookup to two rows while preserving fail-closed ambiguity handling; re-run on latest branch head. |
-| Customer profile management | Implemented / verification pending | GET/PATCH profile endpoints exist; email-change ownership collision checks now stream Hostinger identity keys in 500-row batches and query PostgreSQL for any conflicting license without materializing full account identity sets; browser and latest CI acceptance required. |
+| Customer profile management | Implemented / synthetic browser verified; backend acceptance pending | GET/PATCH profile endpoints exist; email-change ownership collision checks stream Hostinger identity keys in 500-row batches and query PostgreSQL for any conflicting license without materializing full account identity sets. Synthetic browser profile save and email-change challenge/verification passed; no real backend, inbox, or tenant-isolation proof. |
 | Monthly quota and concurrent audit reservations | Implemented / verification pending | Reservation lifecycle exists in `quota.py`; run PostgreSQL-backed concurrency acceptance. |
-| Customer usage and audit activity | Implemented / verification pending | Usage/activity endpoints and portal meters exist; latest CI and browser QA required. |
-| Customer report history and evidence coverage | Implemented / verification pending | Scoped/paginated history and evidence endpoints exist; generated report quality is a separate final gate. |
-| Customer API-key create/list/revoke | Implemented / verification pending | Customer/admin caps, license-first revocation locks, one-time secret handling and stale-selection/session guards are integrated; verify latest CI and PostgreSQL race behavior. |
+| Customer usage and audit activity | Implemented / synthetic browser verified; backend acceptance pending | Mock sign-in loaded the 0/100 quota and current-month empty history; real usage data, entitlement boundaries and database behavior remain unverified. |
+| Customer report history and evidence coverage | Implemented / synthetic empty-state browser verified; backend acceptance pending | Mock reports loaded with zero results; applying a website filter displayed the distinct filtered-empty message and `0 of 0` pagination. Scoped/paginated API, report evidence/download and generated report quality remain unverified. |
+| Customer API-key create/list/revoke | Implemented / synthetic browser verified; backend acceptance pending | Customer/admin caps, license-first revocation locks, one-time secret handling and stale-selection/session guards are integrated. Synthetic browser create/hide/revoke passed; mock contract verifies the secret is returned only at creation and omitted from listing. PostgreSQL race behavior remains unverified. |
 | Agency admin inventory and tenant detail inspection | Implemented / verification pending | Searchable/paginated inventory, latest-100 website connections per workspace with full counts, bulk suspension cleanup, and sanitized lifecycle audit logging are integrated; latest CI and admin browser acceptance pending. |
-| Agency team/workspace lifecycle | Implemented / verification pending | Role changes, invitation/revocation, workspace grants, archive revocation and consistent row-lock ordering are integrated; customer-facing agency usage and client inventory now paginate workspace rows at 100 per page while retaining global quota totals and accumulated client selections; team member inventory now paginates at 100 per page, and workspace grants returned by the API are scoped to currently loaded client pages; saves preserve off-page grants; each client page includes latest WordPress connection health in one page-scoped query rather than triggering one status request per workspace. PostgreSQL concurrency acceptance pending. |
+| Agency team/workspace lifecycle | Implemented / verification pending | Role changes, invitation/revocation, workspace grants, archive revocation and consistent row-lock ordering are integrated; customer-facing agency usage and client inventory now paginate workspace rows at 100 per page while retaining global quota totals and accumulated client selections; team member inventory paginates at 100 per page, grants are scoped to loaded pages, and saves preserve off-page grants; owner and team portals include page-scoped latest WordPress connection health. Agency team users see connection readiness, stale heartbeat and on-demand progress refresh. PostgreSQL concurrency and browser acceptance pending. |
 | WordPress connection lifecycle | Implemented / verification pending | Connection health, stale heartbeat visibility, token replacement and archive credential/challenge revocation are integrated; agency workspace archive and disconnect now revoke pending connection challenges with scoped SQL updates instead of loading every challenge row. Browser/plugin acceptance pending. |
 | Admin activity and sync operations | Implemented / verification pending | Activity filters, cross-database outbox retries, billing-mirror queue, retry-pressure diagnostics and session-safe controls are integrated; runtime acceptance pending. |
 | Customer usage history | Implemented / verification pending | Defensive metadata decoding/redaction and safe customer-portal rendering are integrated; latest CI and browser acceptance pending. |
-| Customer/agency/admin session race protection | Implemented / verification pending | Request generations and session guards cover customer connection, billing, devices, agency OTP and admin selection/queue flows; browser race reproduction pending. |
+| Customer/agency/admin session race protection | Implemented / source verification pending | Request generations and session guards cover customer connection, billing, devices, agency OTP and admin selection/queue flows; browser race reproduction and backend session acceptance pending. |
 | Plan catalogue and admin package management | Implemented / verification pending | Package CRUD, validation and quota inheritance logic exist; verify DB constraints against a real staging schema. |
 | Checkout and subscription provisioning | Implemented / verification pending | Paddle checkout/webhook handlers exist; legacy duplicate-license conflict detection is capped at two rows instead of materializing all matches; sandbox provider acceptance still required. |
 | Billing history and billing portal | Implemented / verification pending | Billing-only account ownership allows expired customers to manage billing; Paddle sandbox acceptance pending. |
@@ -108,10 +159,11 @@
 | Bounded same-origin crawl and sitemap discovery | Partial | Crawl is deliberately bounded; verify duplicate outcomes, route applicability, and disclose unvisited/JS-rendered pages. |
 | Technical SEO and ecommerce schema | Partial | Product/category signals exist; continue schema edge-case coverage and never imply indexing certainty. |
 | Performance/mobile signals | Implemented in code / verification pending | Licensed synchronous audits and bulk scan workers invoke the isolated signed Playwright service for bounded rendered viewport/DOM checks. Field Core Web Vitals and INP remain unmeasured; run CI and browser acceptance. |
-| Accessibility/ARIA source review | Partial | Source heuristics and bounded rendered-browser signals do not establish WCAG conformance; manual WCAG 2.2 A/AA review remains required. |
+| Issue-specific screenshots in comprehensive and bulk-scan reports | Implemented in source / focused tests verified; runtime acceptance pending | Comprehensive audits retain exact-URL captures in private PDFs. Bulk scans persist bounded screenshots as owner-scoped private objects, expose them through authenticated customer/agency routes, and render on-demand PDFs from checksum-verified evidence. `scan_evidence_files` schema changes are authored but unapplied; deployed storage/browser acceptance remains open. |
+| Accessibility/ARIA source review | Partial / focused regressions verified | Static and rendered-accessibility contract tests passed (**45 tests**) with `-W error::SyntaxWarning`; the checker's inline JavaScript regex strings were made raw Python literals to eliminate invalid-escape warnings. This does not verify a live rendered accessibility tree, assistive technology, or WCAG 2.2 A/AA conformance; manual review remains required. |
 | SSL/TLS and transport | Partial | Test coverage exists; production TLS configuration and mixed-content limitations remain. |
 | Security/exposure checks | Partial | Passive/bounded checks include CORS review signals and OWASP Top 10:2025 awareness references; this is not full-category testing, exploit validation or certification. Unknown results remain unverified, not passes. |
-| CDN dependency advisory lookup | Partial | Bounded OSV lookup exists; source/version gaps and provider error behavior need acceptance. |
+| CDN dependency advisory lookup | Partial / focused tests verified | `tests/test_dependency_checks.py` passes **9 tests** with `--noconftest`, including no-version `not_tested`, matching advisory manual-review semantics, provider-failure/malformed-payload handling, and the 1,000,000-byte response cap. Full CI, real OSV availability, PDF presentation, and complete dependency inventory remain unverified. |
 | Trust, analytics/pixel and mobile UX diagnostics | Partial | Source trust/pixel signals and bounded rendered mobile checks exist; badge authenticity, payment completion, consent-dependent event delivery and manual review remain unverified. |
 | Content quality signals | Partial | Bounded source-text volume and exact duplicate-copy review are implemented; CSS visibility, JS-rendered text, near-duplicates and subjective writing quality are not assessed. |
 

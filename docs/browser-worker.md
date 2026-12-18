@@ -50,13 +50,13 @@ Keep browser worker logs free of customer credentials and request bodies.
 - Product-page rendered-signal heuristic for visible H1, price candidates, Product JSON-LD, purchase controls, variant-selection controls, product-image candidates, and quantity controls; it is not a checkout test or product-data correctness verdict.
 - The rendered internal-page sample reports discovered links, rendered pages, navigation failures, and page/request-cap truncation; it is not a full-site crawl and does not recursively follow links.
 - Each rendered homepage/internal page also records title length, meta-description count/length, canonical count and same-origin signal, robots noindex presence, visible H1 count, and Product/ProductGroup JSON-LD entity count. These are presence/shape heuristics, not full metadata, canonical, indexing, or schema validity checks.
+- When requested, captures a viewport-sized JPEG from each successfully rendered page when the image is valid and at most 256 KB, capped at six pages; each capture carries its UTC capture time and fixed 1365x900 CSS-pixel viewport. The comprehensive-audit route and asynchronous bulk scans request captures only when private storage is configured. The authenticated client rejects response bodies larger than 3 MB while streaming. The comprehensive-audit route associates captures only with findings on the exact same sanitized URL and labels the viewport, time, and affected URL in the private PDF. Bulk scans persist only validated captures that exactly match a finding's sanitized URL, then expose images through authenticated customer or agency workspace routes and render private PDFs on demand from checksum-verified stored images.
 - Per-check outcomes and evidence summaries returned to the existing scan worker
   and persisted in the existing `WebsiteScanResult`; no second queue or billing path.
 
 ## Explicit limitations
 
-- Screenshots are not captured or persisted until durable evidence storage is
-  configured. Do not advertise screenshot evidence as available.
+- Bulk-scan screenshots are stored as private, owner-scoped objects with durable metadata, report-retention expiry and retryable cleanup. Bulk-scan PDFs are generated on demand and are not saved as separate duplicate artifacts. A screenshot is omitted when capture fails, storage is unavailable, it exceeds its size limit, is invalid, or does not match a finding's affected URL. Database migration, the deployed Hostinger bridge round-trip, and runtime cleanup remain unverified release gates.
 - Product-page detection is heuristic and may not identify every theme or variant UI; missing selectors are warnings for review, not proof that a product cannot be purchased.
 - This worker does not measure field Core Web Vitals or INP. Its LCP/CLS/Long Tasks values are short-run, single-render lab observations and are sensitive to page state, consent, viewport changes, browser support, and observation duration. The fixed
   portrait/landscape check measures viewport overflow only; it does not verify

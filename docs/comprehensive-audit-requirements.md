@@ -142,6 +142,7 @@ The supplied “Meta Description SEO Audit Dashboard” image is the visual qual
 - Use real counts and percentages with the denominator visible. A page with missing/invalid markup must not be silently excluded from the denominator.
 - Each issue/check gets its own appropriately themed infographic and evidence panel. The infographic must depict that specific check, not repeat a generic icon/graphic as a substitute for evidence.
 - Capture issue-level evidence during the same bounded, authorized browser crawl. Store bounded/sanitized excerpts and screenshot references in the finding model; never store credentials, cookies, payment details, or sensitive customer data in a report.
+- Persist screenshot bytes only in private storage with durable owner, audit/result, finding, checksum and retention metadata. Expose them only through authenticated tenant-authorized routes; never return a public object URL or allow evidence to be reused across tenants or findings. Cleanup must be retryable, and PDF generation must use only authorized, integrity-checked evidence.
 - Keep the full report professional and readable across page boundaries: consistent spacing, no clipped tables, no stranded headings, page numbers, and a table of contents for long reports.
 - Add regression tests that inspect each required panel, evidence-to-URL linkage, counts/denominators, unavailable-evidence handling, and PDF pagination. Update visual snapshots for representative SEO, accessibility, performance, security, ecommerce, and conversion findings.
 

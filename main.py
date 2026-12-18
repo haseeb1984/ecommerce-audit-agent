@@ -67,7 +67,18 @@ from unavailable_checks import append_unavailable_check_outcomes
 from plan_features import plan_features
 from hostinger_database import get_hostinger_db, get_optional_hostinger_db, HostingerBase, HostingerAsyncSessionLocal
 from hostinger_storage import HostingerStorageError, storage_configured, upload_report, download_file, delete_file, upload_logo
-from hostinger_models import PlatformSetting, CustomerReportFile, CustomerAccount, CustomerLoginThrottle, CustomerEmailChangeThrottle, CustomerLoginChallenge, CustomerSession, CustomerEmailChangeChallenge, CustomerBranding, CustomerBrandingLogoCleanup, WordPressInstallation, CustomerUsageEvent, CustomerActivityEvent, WebsiteScanResult, AdminCustomerNote, AdminActionLog, CustomerBillingEvent, CustomerEmailIdentitySyncOutbox, OperationalDiagnosticEvent, WordPressSiteLinkChallenge, AgencyAccount, AgencyClientWorkspace, AgencyClientWebsite, AgencyTeamMember, AgencyWorkspaceAccess, AgencyUsageEvent, AgencyTeamLoginChallenge, AgencyTeamSession, AgencyWebsiteConnectChallenge, ScanBatch, WebsiteScanJob
+from hostinger_models import PlatformSetting, CustomerReportFile, CustomerAccount, CustomerLoginThrottle, CustomerEmailChangeThrottle, CustomerLoginChallenge, CustomerSession, CustomerEmailChangeChallenge, CustomerBranding, CustomerBrandingLogoCleanup, WordPressInstallation, CustomerUsageEvent, CustomerActivityEvent, WebsiteScanResult, ScanEvidenceFile, AdminCustomerNote, AdminActionLog, CustomerBillingEvent, CustomerEmailIdentitySyncOutbox, OperationalDiagnosticEvent, WordPressSiteLinkChallenge, AgencyAccount, AgencyClientWorkspace, AgencyClientWebsite, AgencyTeamMember, AgencyWorkspaceAccess, AgencyUsageEvent, AgencyTeamLoginChallenge, AgencyTeamSession, AgencyWebsiteConnectChallenge, ScanBatch, WebsiteScanJob
+from report_retention import (
+    get_report_retention_days as _shared_report_retention_days,
+    report_retention_days_from_environment as _shared_report_retention_days_from_environment,
+)
+from scan_evidence import (
+    add_private_screenshot_links,
+    available_evidence,
+    cleanup_expired_scan_evidence,
+    is_evidence_id,
+    render_scan_result_pdf,
+)
 
 logger = logging.getLogger("audit_service")
 
@@ -181,31 +192,12 @@ def _normalize_wordpress_registration_url(raw_url: str) -> tuple[str, str]:
 
 def _report_retention_days() -> int:
     """Read the shared retention policy; it is evaluated against each report's original creation time."""
-    raw_value = os.getenv("REPORT_RETENTION_DAYS", "7").strip()
-    try:
-        days = int(raw_value)
-    except (TypeError, ValueError):
-        raise RuntimeError("REPORT_RETENTION_DAYS must be an integer.") from None
-    if not 1 <= days <= 3650:
-        raise RuntimeError("REPORT_RETENTION_DAYS must be between 1 and 3650.")
-    return days
+    return _shared_report_retention_days_from_environment()
 
 
 async def _get_report_retention_days(operational_db: AsyncSession) -> int:
     """Read the persisted owner policy, falling back to the deployment default before initialization."""
-    from sqlalchemy import select
-    setting = (await operational_db.execute(
-        select(PlatformSetting).where(PlatformSetting.setting_key == "report_retention_days")
-    )).scalar_one_or_none()
-    if setting is None:
-        return _report_retention_days()
-    try:
-        days = int(setting.setting_value)
-    except (TypeError, ValueError):
-        raise RuntimeError("Stored report_retention_days setting is invalid.") from None
-    if not 1 <= days <= 3650:
-        raise RuntimeError("Stored report_retention_days setting is outside the supported range.")
-    return days
+    return await _shared_report_retention_days(operational_db)
 
 
 def _report_expires_at(report: AuditReport, retention_days: int) -> datetime:
@@ -1027,6 +1019,7 @@ async def comprehensive_audit_pdf(
         # only through the isolated, signed browser service; unavailable browser
         # infrastructure must not discard valid static/crawl findings.
         browser_audit_completed = False
+        issue_screenshots_by_url: dict[str, str] = {}
         module_statuses["browser_rendered"] = "running"
         try:
             browser_result = await run_browser_audit(target_url)
@@ -1039,6 +1032,42 @@ async def comprehensive_audit_pdf(
             browser_summary = browser_result.get("summary")
             if not isinstance(browser_summary, dict):
                 browser_summary = {}
+            screenshot_stats = browser_summary.get("screenshots")
+            screenshot_capture_failures = (
+                screenshot_stats.get("capture_failures", 0)
+                if isinstance(screenshot_stats, dict)
+                and type(screenshot_stats.get("capture_failures", 0)) is int
+                and screenshot_stats.get("capture_failures", 0) >= 0
+                else 0
+            )
+            raw_issue_screenshots = browser_summary.get("issue_screenshots_by_url", {})
+            if isinstance(raw_issue_screenshots, dict):
+                for screenshot_url, capture in list(raw_issue_screenshots.items())[:6]:
+                    safe_screenshot_url = _safe_audit_metadata_url(screenshot_url)
+                    screenshot_data_uri = capture.get("data_uri") if isinstance(capture, dict) else None
+                    captured_at_utc = capture.get("captured_at_utc") if isinstance(capture, dict) else None
+                    viewport = capture.get("viewport") if isinstance(capture, dict) else None
+                    if (
+                        safe_screenshot_url
+                        and isinstance(screenshot_data_uri, str)
+                        and len(screenshot_data_uri) <= 350_000
+                        and re.fullmatch(
+                            r"data:image/jpeg;base64,[A-Za-z0-9+/]*={0,2}",
+                            screenshot_data_uri,
+                        )
+                        and isinstance(captured_at_utc, str)
+                        and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", captured_at_utc)
+                        and isinstance(viewport, dict)
+                        and type(viewport.get("width")) is int
+                        and type(viewport.get("height")) is int
+                        and viewport["width"] == 1365
+                        and viewport["height"] == 900
+                    ):
+                        issue_screenshots_by_url[safe_screenshot_url] = {
+                            "data_uri": screenshot_data_uri,
+                            "captured_at_utc": captured_at_utc,
+                            "viewport": "1365x900 CSS px",
+                        }
             rendered_pages = browser_summary.get("rendered_pages", [])
             browser_audit_completed = (
                 isinstance(rendered_pages, list)
@@ -1061,8 +1090,12 @@ async def comprehensive_audit_pdf(
                 result.limitations.append(
                     "Rendered-browser diagnostics completed through the isolated browser service at viewport widths "
                     + viewport_text
-                    + "px. Browser screenshots are not persisted because durable evidence storage is not configured; "
-                    "Core Web Vitals field data and INP are not measured by this browser worker."
+                    + "px. Up to six bounded live JPEG captures are embedded only on issue cards whose affected URL exactly "
+                    "matches a captured page; no standalone screenshot library is retained. Captured screenshots: "
+                    + str(len(issue_screenshots_by_url))
+                    + "; capture failures or size omissions: "
+                    + str(screenshot_capture_failures)
+                    + ". Core Web Vitals field data and INP are not measured by this browser worker."
                 )
             else:
                 module_statuses["browser_rendered"] = "partial"
@@ -1385,7 +1418,7 @@ async def comprehensive_audit_pdf(
                 },
                 "measurement_context": {
                     "performance": "PageSpeed Insights lab metrics and any provider-returned field data are reported separately; absent field data is not inferred.",
-                    "rendered_browser": "The isolated signed Playwright service is invoked when configured; only returned viewport and lab observations are reported. Field Core Web Vitals and INP are not measured.",
+                    "rendered_browser": "The isolated signed Playwright service is invoked when configured; bounded same-run JPEG screenshots are attached only to findings with an exact matching affected URL. Field Core Web Vitals and INP are not measured.",
                     "authorization": "Only unauthenticated public checks are attempted by default.",
                 },
             },
@@ -1415,6 +1448,7 @@ async def comprehensive_audit_pdf(
         pdf_bytes = render_audit_pdf(
             result,
             screenshot_data_uri=getattr(metrics, "screenshot_data_uri", None),
+            issue_screenshots_by_url=issue_screenshots_by_url,
             coverage_manifest=coverage_manifest,
             brand_name=pdf_brand_name,
             brand_color=pdf_brand_color,
@@ -2807,6 +2841,48 @@ async def require_agency_team_session(
     return {"session": session, "member": member, "agency": agency, "owner_license": owner_license}
 
 
+async def _agency_team_scan_job_scope(
+    operational_db: AsyncSession,
+    identity: dict,
+    workspace_id: str,
+    job_id: str,
+):
+    """Resolve an audit only through an active workspace grant and the agency owner license."""
+    from sqlalchemy import select
+
+    workspace = await operational_db.scalar(select(AgencyClientWorkspace).where(
+        AgencyClientWorkspace.id == workspace_id,
+        AgencyClientWorkspace.agency_id == identity["agency"].id,
+        AgencyClientWorkspace.status == "active",
+    ).with_for_update())
+    if workspace is None:
+        raise HTTPException(status_code=404, detail="Active client workspace not found.")
+    grant = await operational_db.scalar(select(AgencyWorkspaceAccess).where(
+        AgencyWorkspaceAccess.agency_id == identity["agency"].id,
+        AgencyWorkspaceAccess.team_member_id == identity["member"].id,
+        AgencyWorkspaceAccess.workspace_id == workspace.id,
+    ).with_for_update())
+    if grant is None:
+        raise HTTPException(status_code=403, detail="You do not have access to this client workspace.")
+    job = await operational_db.scalar(
+        select(WebsiteScanJob)
+        .join(ScanBatch, ScanBatch.id == WebsiteScanJob.batch_id)
+        .where(
+            WebsiteScanJob.id == job_id,
+            WebsiteScanJob.license_key == identity["agency"].owner_license_key,
+            ScanBatch.license_key == identity["agency"].owner_license_key,
+            ScanBatch.workspace_id == workspace.id,
+        )
+    )
+    if job is None:
+        raise HTTPException(status_code=404, detail="Scan job not found.")
+    result = await operational_db.scalar(select(WebsiteScanResult).where(
+        WebsiteScanResult.job_id == job.id,
+        WebsiteScanResult.license_key == identity["agency"].owner_license_key,
+    ))
+    return workspace, job, result
+
+
 @app.get("/api/v1/account/agency/usage")
 async def get_business_agency_usage(
     response: Response,
@@ -3560,23 +3636,163 @@ async def list_agency_team_workspace_audit_results(
     def decoded_list(raw, maximum):
         value = decoded(raw, [])
         return value[:maximum] if isinstance(value, list) else []
+    result_ids = [result.id for _, result in rows if result is not None]
+    evidence_by_result = {}
+    if result_ids:
+        evidence_rows = (await operational_db.execute(
+            select(ScanEvidenceFile).where(
+                ScanEvidenceFile.result_id.in_(result_ids),
+                ScanEvidenceFile.license_key == identity["agency"].owner_license_key,
+                ScanEvidenceFile.status == "available",
+                ScanEvidenceFile.deleted_at.is_(None),
+                ScanEvidenceFile.expires_at > datetime.now(timezone.utc),
+            )
+        )).scalars().all()
+        for evidence_row in evidence_rows:
+            if available_evidence(evidence_row):
+                evidence_by_result.setdefault(evidence_row.result_id, []).append(evidence_row)
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
-    return {"workspace_id": workspace.id, "workspace_name": workspace.display_name, "items": [{
-        "job_id": job.id, "batch_id": job.batch_id, "url": job.target_url,
-        "status": job.status, "attempt_count": job.attempt_count,
-        "created_at": job.created_at.isoformat() if job.created_at else None,
-        "completed_at": job.completed_at.isoformat() if job.completed_at else None,
-        "result": ({
+    items = []
+    for job, result in rows:
+        result_payload = None
+        if result is not None:
+            findings = decoded_list(result.findings_json, 200)
+            findings = add_private_screenshot_links(
+                findings,
+                evidence_by_result.get(result.id, []),
+                target_url=result.target_url,
+                url_for_evidence=lambda evidence_id, job_id=job.id: (
+                    f"/api/v1/agency/team/workspaces/{workspace.id}/scan-jobs/"
+                    f"{job_id}/screenshots/{evidence_id}"
+                ),
+            )
+            result_payload = {
             "status": result.status, "overall_score": result.overall_score,
             "finding_count": result.finding_count,
-            "findings": decoded_list(result.findings_json, 200),
+            "findings": findings,
             "check_outcomes": decoded_list(result.check_outcomes_json, 300),
             "coverage": decoded(result.coverage_json, {}),
             "summary": decoded(result.summary_json, {}),
             "created_at": result.created_at.isoformat() if result.created_at else None,
-        } if result is not None else None),
-    } for job, result in rows], "limit": limit, "offset": offset}
+            "report_url": (
+                f"/api/v1/agency/team/workspaces/{workspace.id}/scan-jobs/"
+                f"{job.id}/report.pdf"
+            ) if job.status == "completed" else None,
+        }
+        items.append({
+            "job_id": job.id, "batch_id": job.batch_id, "url": job.target_url,
+            "status": job.status, "attempt_count": job.attempt_count,
+            "created_at": job.created_at.isoformat() if job.created_at else None,
+            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+            "result": result_payload,
+        })
+    return {"workspace_id": workspace.id, "workspace_name": workspace.display_name, "items": items, "limit": limit, "offset": offset}
+
+
+@app.get(
+    "/api/v1/agency/team/workspaces/{workspace_id}/scan-jobs/{job_id}/screenshots/{evidence_id}",
+    response_class=Response,
+)
+async def download_agency_scan_screenshot(
+    workspace_id: str,
+    job_id: str,
+    evidence_id: str,
+    response: Response,
+    identity=Depends(require_agency_team_session),
+    operational_db: AsyncSession = Depends(get_hostinger_db),
+):
+    from sqlalchemy import select
+
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    if not is_evidence_id(evidence_id):
+        raise HTTPException(status_code=404, detail="Scan screenshot not found.")
+    workspace, job, result = await _agency_team_scan_job_scope(
+        operational_db, identity, workspace_id, job_id
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Scan screenshot not found.")
+    evidence = await operational_db.scalar(select(ScanEvidenceFile).where(
+        ScanEvidenceFile.id == evidence_id,
+        ScanEvidenceFile.job_id == job.id,
+        ScanEvidenceFile.result_id == result.id,
+        ScanEvidenceFile.license_key == identity["agency"].owner_license_key,
+        ScanEvidenceFile.status == "available",
+        ScanEvidenceFile.deleted_at.is_(None),
+    ))
+    if evidence is None or not available_evidence(evidence):
+        raise HTTPException(status_code=404, detail="Scan screenshot not found.")
+    await operational_db.commit()
+    try:
+        image_bytes = await asyncio.to_thread(download_file, evidence.storage_key, evidence.sha256)
+    except HostingerStorageError as exc:
+        logger.warning(
+            "Agency scan screenshot read failed (job_id=%s, error_type=%s)",
+            job.id,
+            type(exc).__name__,
+        )
+        raise HTTPException(status_code=503, detail="Screenshot storage is temporarily unavailable.") from None
+    return Response(
+        content=image_bytes,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'inline; filename="audit-evidence.jpg"',
+        },
+    )
+
+
+@app.get(
+    "/api/v1/agency/team/workspaces/{workspace_id}/scan-jobs/{job_id}/report.pdf",
+    response_class=Response,
+)
+async def download_agency_scan_report(
+    workspace_id: str,
+    job_id: str,
+    response: Response,
+    identity=Depends(require_agency_team_session),
+    operational_db: AsyncSession = Depends(get_hostinger_db),
+):
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    _workspace, job, result = await _agency_team_scan_job_scope(
+        operational_db, identity, workspace_id, job_id
+    )
+    if job.status != "completed" or result is None or result.status != "completed":
+        raise HTTPException(status_code=404, detail="Completed scan report not found.")
+    await operational_db.commit()
+    try:
+        pdf_bytes = await render_scan_result_pdf(
+            operational_db,
+            job_id=job.id,
+            license_key=identity["agency"].owner_license_key,
+            target_url=result.target_url,
+            result_id=result.id,
+            findings=json.loads(result.findings_json or "[]"),
+            check_outcomes=json.loads(result.check_outcomes_json or "[]"),
+            coverage=json.loads(result.coverage_json or "{}"),
+            summary=json.loads(result.summary_json or "{}"),
+        )
+    except Exception as exc:
+        logger.error(
+            "Agency scan report rendering failed (job_id=%s, error_type=%s)",
+            job.id,
+            type(exc).__name__,
+        )
+        raise HTTPException(status_code=503, detail="The saved scan report could not be rendered.") from None
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'attachment; filename="agency-client-audit.pdf"',
+        },
+    )
 
 
 @app.get("/api/v1/agency/team/workspaces")
@@ -3611,11 +3827,61 @@ async def list_agency_team_workspaces(
             AgencyClientWorkspace.status == "active",
         )
     )).scalar_one() or 0)
+    workspace_ids = [workspace.id for workspace, _role in rows]
+    website_by_workspace = {}
+    checked_at = datetime.now(timezone.utc)
+    if workspace_ids:
+        ranked_websites = select(
+            AgencyClientWebsite.workspace_id.label("workspace_id"),
+            AgencyClientWebsite.site_host.label("site_host"),
+            AgencyClientWebsite.plugin_version.label("plugin_version"),
+            AgencyClientWebsite.last_seen_at.label("last_seen_at"),
+            func.row_number().over(
+                partition_by=AgencyClientWebsite.workspace_id,
+                order_by=(
+                    AgencyClientWebsite.connected_at.desc(),
+                    AgencyClientWebsite.id.desc(),
+                ),
+            ).label("site_rank"),
+        ).where(
+            AgencyClientWebsite.agency_id == identity["agency"].id,
+            AgencyClientWebsite.workspace_id.in_(workspace_ids),
+            AgencyClientWebsite.status == "active",
+        ).subquery("ranked_agency_team_websites")
+        website_rows = (await operational_db.execute(
+            select(
+                ranked_websites.c.workspace_id,
+                ranked_websites.c.site_host,
+                ranked_websites.c.plugin_version,
+                ranked_websites.c.last_seen_at,
+            ).where(ranked_websites.c.site_rank == 1)
+        )).all()
+        stale_before = checked_at - timedelta(days=7)
+        for website in website_rows:
+            last_seen = website.last_seen_at
+            if last_seen is not None and last_seen.tzinfo is None:
+                last_seen = last_seen.replace(tzinfo=timezone.utc)
+            website_by_workspace[website.workspace_id] = {
+                "connected": True,
+                "site_host": website.site_host,
+                "plugin_version": website.plugin_version,
+                "last_seen_at": last_seen.isoformat() if last_seen else None,
+                "connection_health": "healthy" if last_seen is not None and last_seen >= stale_before else "stale",
+                "health_checked_at": checked_at.isoformat(),
+            }
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
     return {
-        "items": [{"id": workspace.id, "display_name": workspace.display_name, "role": role}
-                  for workspace, role in rows],
+        "items": [{
+            "id": workspace.id,
+            "display_name": workspace.display_name,
+            "role": role,
+            "website": website_by_workspace.get(workspace.id, {
+                "connected": False,
+                "connection_health": "not_connected",
+                "health_checked_at": checked_at.isoformat(),
+            }),
+        } for workspace, role in rows],
         "page": {"limit": limit, "offset": offset, "total": total, "has_more": offset + len(rows) < total},
     }
 
@@ -3797,23 +4063,56 @@ async def list_business_agency_client_audit_results(
     def decoded_list(raw, maximum):
         value = decoded(raw, [])
         return value[:maximum] if isinstance(value, list) else []
+    result_ids = [result.id for _, result in rows if result is not None]
+    evidence_by_result = {}
+    if result_ids:
+        evidence_rows = (await operational_db.execute(
+            select(ScanEvidenceFile).where(
+                ScanEvidenceFile.result_id.in_(result_ids),
+                ScanEvidenceFile.license_key == license_obj.license_key,
+                ScanEvidenceFile.status == "available",
+                ScanEvidenceFile.deleted_at.is_(None),
+                ScanEvidenceFile.expires_at > datetime.now(timezone.utc),
+            )
+        )).scalars().all()
+        for evidence_row in evidence_rows:
+            if available_evidence(evidence_row):
+                evidence_by_result.setdefault(evidence_row.result_id, []).append(evidence_row)
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
-    return {"workspace_id": workspace.id, "workspace_name": workspace.display_name, "items": [{
-        "job_id": job.id, "batch_id": job.batch_id, "url": job.target_url,
-        "status": job.status, "attempt_count": job.attempt_count,
-        "created_at": job.created_at.isoformat() if job.created_at else None,
-        "completed_at": job.completed_at.isoformat() if job.completed_at else None,
-        "result": ({
+    items = []
+    for job, result in rows:
+        result_payload = None
+        if result is not None:
+            findings = decoded_list(result.findings_json, 200)
+            findings = add_private_screenshot_links(
+                findings,
+                evidence_by_result.get(result.id, []),
+                target_url=result.target_url,
+                url_for_evidence=lambda evidence_id, job_id=job.id: (
+                    f"/api/v1/scan-jobs/{job_id}/screenshots/{evidence_id}"
+                ),
+            )
+            result_payload = {
             "status": result.status, "overall_score": result.overall_score,
             "finding_count": result.finding_count,
-            "findings": decoded(result.findings_json, [])[:200],
+            "findings": findings,
             "check_outcomes": decoded(result.check_outcomes_json, [])[:300],
             "coverage": decoded(result.coverage_json, {}),
             "summary": decoded(result.summary_json, {}),
             "created_at": result.created_at.isoformat() if result.created_at else None,
-        } if result is not None else None),
-    } for job, result in rows], "limit": limit, "offset": offset}
+            "report_url": (
+                f"/api/v1/scan-jobs/{job.id}/report.pdf"
+            ) if job.status == "completed" else None,
+        }
+        items.append({
+            "job_id": job.id, "batch_id": job.batch_id, "url": job.target_url,
+            "status": job.status, "attempt_count": job.attempt_count,
+            "created_at": job.created_at.isoformat() if job.created_at else None,
+            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+            "result": result_payload,
+        })
+    return {"workspace_id": workspace.id, "workspace_name": workspace.display_name, "items": items, "limit": limit, "offset": offset}
 
 
 @app.get("/api/v1/account/agency/clients/{workspace_id}/audits")
@@ -5867,6 +6166,7 @@ async def create_paddle_checkout(
     if not smtp_status["configured"]:
         raise HTTPException(status_code=503, detail="License delivery is not configured.")
     transaction = {"items": [{"price_id": plan["price_id"], "quantity": 1}],
+                   "enable_checkout": True,
                    "custom_data": {"license_tier": plan["tier"], "checkout_email": email}}
     checkout_url = os.getenv("PADDLE_CHECKOUT_URL", "").strip()
     if checkout_url:
@@ -9130,6 +9430,13 @@ async def cleanup_expired_report_pdfs(
         cleanup.last_attempt_at = now
     await operational_db.commit()
 
+    evidence_cleanup = await cleanup_expired_scan_evidence(
+        operational_db,
+        now=now,
+        retry_after=retry_after,
+        batch_size=cleanup_batch_size,
+    )
+
     legacy_rows = (await db.execute(
         select(AuditReport)
         .where(
@@ -9212,9 +9519,10 @@ async def cleanup_expired_report_pdfs(
     return {
         "status": "completed",
         "retention_days": retention_days,
-        "processed": len(hostinger_rows) + len(logo_cleanup_rows) + len(legacy_rows),
-        "deleted": hostinger_deleted + logo_deleted + deleted,
-        "failed": hostinger_failed + logo_failed + failed,
+        "processed": len(hostinger_rows) + len(logo_cleanup_rows) + evidence_cleanup["processed"] + len(legacy_rows),
+        "deleted": hostinger_deleted + logo_deleted + evidence_cleanup["deleted"] + deleted,
+        "failed": hostinger_failed + logo_failed + evidence_cleanup["failed"] + failed,
+        "scan_evidence_cleanup": evidence_cleanup,
         "logo_cleanup": {
             "processed": len(logo_cleanup_rows),
             "deleted": logo_deleted,
@@ -9223,6 +9531,7 @@ async def cleanup_expired_report_pdfs(
         "has_more": (
             len(hostinger_rows) == cleanup_batch_size
             or len(logo_cleanup_rows) == cleanup_batch_size
+            or evidence_cleanup["processed"] == cleanup_batch_size
             or len(legacy_rows) == cleanup_batch_size
         ),
     }

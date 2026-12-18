@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import socket
@@ -11,6 +12,84 @@ import pytest
 from fastapi import HTTPException
 
 import browser_audit_service
+
+
+def test_browser_request_defaults_to_bounded_screenshot_capture_and_can_disable_it():
+    base = {
+        "target_url": "https://shop.example/",
+        "request_id": "request-12345678",
+    }
+    assert browser_audit_service.BrowserAuditRequest(**base).capture_issue_screenshots is True
+    assert browser_audit_service.BrowserAuditRequest(
+        **base,
+        capture_issue_screenshots=False,
+    ).capture_issue_screenshots is False
+
+
+@pytest.mark.asyncio
+async def test_issue_screenshot_capture_returns_bounded_jpeg_for_safe_page_url():
+    class FakePage:
+        screenshot_options = None
+
+        async def screenshot(self, **kwargs):
+            self.screenshot_options = kwargs
+            return b"\xff\xd8\xffjpeg-data"
+
+    page = FakePage()
+    capture, error = await browser_audit_service._capture_issue_screenshot(
+        page,
+        "https://shop.example/products/item?token=private#details",
+    )
+
+    assert error is None
+    assert capture["data_uri"] == "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xffjpeg-data").decode("ascii")
+    assert capture["viewport"] == {"width": 1365, "height": 900}
+    assert capture["captured_at_utc"].endswith("Z")
+    assert page.screenshot_options == {
+        "type": "jpeg",
+        "quality": 45,
+        "full_page": False,
+        "timeout": 5_000,
+    }
+
+
+@pytest.mark.asyncio
+async def test_issue_screenshot_capture_rejects_oversized_and_invalid_images():
+    class FakePage:
+        def __init__(self, content):
+            self.content = content
+
+        async def screenshot(self, **kwargs):
+            return self.content
+
+    too_large = b"\xff\xd8\xff" + b"x" * browser_audit_service.MAX_ISSUE_SCREENSHOT_BYTES
+    capture, error = await browser_audit_service._capture_issue_screenshot(
+        FakePage(too_large),
+        "https://shop.example/",
+    )
+    assert capture is None
+    assert error == "size_limit"
+
+    capture, error = await browser_audit_service._capture_issue_screenshot(
+        FakePage(b"not-an-image"),
+        "https://shop.example/",
+    )
+    assert capture is None
+    assert error == "invalid_image"
+
+
+@pytest.mark.asyncio
+async def test_issue_screenshot_capture_reports_capture_failure_without_failing_audit():
+    class FakePage:
+        async def screenshot(self, **kwargs):
+            raise RuntimeError("browser-specific error detail")
+
+    capture, error = await browser_audit_service._capture_issue_screenshot(
+        FakePage(),
+        "https://shop.example/",
+    )
+    assert capture is None
+    assert error == "capture_failed"
 
 
 @pytest.mark.asyncio

@@ -1237,7 +1237,7 @@ def render_audit_pdf(
     screenshot_data_uri: str | None = None,
     desktop_screenshot_data_uri: str | None = None,
     coverage_manifest: dict[str, object] | None = None,
-    issue_screenshots_by_url: dict[str, str] | None = None,
+    issue_screenshots_by_url: dict[str, str | dict[str, object]] | None = None,
     brand_name: str | None = None,
     brand_color: str | None = None,
     brand_logo_bytes: bytes | None = None,
@@ -1776,10 +1776,32 @@ def render_audit_pdf(
         screenshot_map = issue_screenshots_by_url or {}
         matching_capture_url = next((url for url in urls if url in screenshot_map), None)
         if matching_capture_url:
-            issue_capture = _screenshot_flowable(screenshot_map.get(matching_capture_url))
+            capture_value = screenshot_map.get(matching_capture_url)
+            capture_data_uri = (
+                capture_value.get("data_uri")
+                if isinstance(capture_value, dict)
+                else capture_value
+            )
+            issue_capture = _screenshot_flowable(
+                capture_data_uri if isinstance(capture_data_uri, str) else None
+            )
             if issue_capture:
+                capture_metadata = []
+                if isinstance(capture_value, dict):
+                    viewport = capture_value.get("viewport")
+                    captured_at_utc = capture_value.get("captured_at_utc")
+                    if isinstance(viewport, str) and re.fullmatch(r"\d{2,4}x\d{2,4} CSS px", viewport):
+                        capture_metadata.append(viewport)
+                    if isinstance(captured_at_utc, str) and re.fullmatch(
+                        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z",
+                        captured_at_utc,
+                    ):
+                        capture_metadata.append(f"captured {captured_at_utc} UTC")
+                if not capture_metadata:
+                    capture_metadata.append("viewport/time metadata unavailable")
                 blocks.extend([
                     Paragraph("<b>Live page evidence — captured from this affected URL</b>", body_style),
+                    _p("Viewport/capture time: " + " · ".join(capture_metadata), small_style),
                     _p(matching_capture_url, small_style),
                     issue_capture,
                 ])

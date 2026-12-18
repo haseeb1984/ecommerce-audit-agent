@@ -73,7 +73,7 @@ def test_customer_session_revoke_others_keeps_current_session():
 def test_customer_portal_exposes_safe_other_device_signout_controls():
     from pathlib import Path
 
-    portal = Path("customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     assert 'id="logoutOtherSessions"' in portal
     assert '"/api/v1/account/sessions/revoke-others"' in portal
     assert "This browser will remain signed in." in portal
@@ -84,7 +84,7 @@ def test_customer_portal_exposes_safe_other_device_signout_controls():
 def test_customer_passwordless_login_responses_cannot_overwrite_a_newer_account_session():
     from pathlib import Path
 
-    portal = Path("customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     request_start = portal.index('$("requestLoginCode").addEventListener')
     verify_start = portal.index('$("verifyLoginCode").addEventListener')
     connect_start = portal.index('$("connect").addEventListener', verify_start)
@@ -106,7 +106,7 @@ def test_customer_passwordless_login_responses_cannot_overwrite_a_newer_account_
 def test_customer_portal_keeps_passwordless_session_actions_enabled():
     from pathlib import Path
 
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     assert 'button.disabled = !credential && !sessionToken;' in portal
     logout_all = portal[portal.index('$("logoutAllSessions").addEventListener("click"'):portal.index('$("disconnectAccount").addEventListener("click"')]
     assert 'if (!sessionToken) { setStatus("loginStatus", "Sign in with your customer email to manage device sessions."' in logout_all
@@ -119,7 +119,7 @@ def test_customer_portal_keeps_passwordless_session_actions_enabled():
 def test_customer_portal_profile_update_accepts_verified_bearer_sessions():
     from pathlib import Path
 
-    portal = Path("customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     handler_start = portal.index('$("saveProfile").addEventListener')
     handler_end = portal.index('$("openBillingPortal").addEventListener', handler_start)
     handler = portal[handler_start:handler_end]
@@ -132,7 +132,7 @@ def test_customer_portal_profile_update_accepts_verified_bearer_sessions():
 def test_customer_management_actions_accept_verified_bearer_sessions():
     from pathlib import Path
 
-    portal = Path("customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     assert '$("createApiKey").disabled = (!credential && !sessionToken) || !apiKeyCreationAllowed || atLimit;' in portal
 
     key_start = portal.index("async function createApiKey()")
@@ -153,7 +153,7 @@ def test_wordpress_identity_link_accepts_verified_customer_session_authenticatio
     import inspect
     import wordpress_identity_api
 
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     controls = portal[portal.index("function setAccountControls"):portal.index("setAccountControls(false)")]
     assert '"generateWordPressLinkCode"' in controls
     assert 'const authHeaders = () => sessionToken ? {Authorization: "Bearer " + sessionToken}' in portal

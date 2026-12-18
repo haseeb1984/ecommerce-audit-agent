@@ -235,10 +235,31 @@ async def test_comprehensive_audit_merges_isolated_rendered_browser_findings_and
             "viewports": [320, 390, 768],
             "rendered_pages": ["https://shop.example/"],
             "navigation_error": None,
+            "screenshots": {"capture_failures": 1},
+            "issue_screenshots_by_url": {
+                "https://shop.example/": {
+                    "data_uri": "data:image/jpeg;base64,/9j/2Q==",
+                    "captured_at_utc": "2026-10-17T00:00:00Z",
+                    "viewport": {"width": 1365, "height": 900},
+                },
+                "https://127.0.0.1/internal": {
+                    "data_uri": "data:image/jpeg;base64,/9j/2Q==",
+                    "captured_at_utc": "2026-10-17T00:00:00Z",
+                    "viewport": {"width": 1365, "height": 900},
+                },
+                "https://shop.example/invalid": {
+                    "data_uri": "data:image/jpeg;base64,not-valid!",
+                    "captured_at_utc": "invalid",
+                    "viewport": {"width": 1365, "height": 900},
+                },
+            },
         },
     }))
     captured = []
-    monkeypatch.setattr(main, "render_audit_pdf", lambda result, **kwargs: (captured.append(result), b"%PDF-browser-test")[1])
+    monkeypatch.setattr(
+        main, "render_audit_pdf",
+        lambda result, **kwargs: (captured.append((result, kwargs)), b"%PDF-browser-test")[1],
+    )
     main.app.dependency_overrides[main.verify_license_or_api_key] = lambda: license_obj
     main.app.dependency_overrides[main.get_async_db] = lambda: db
     try:
@@ -246,13 +267,21 @@ async def test_comprehensive_audit_merges_isolated_rendered_browser_findings_and
             response = await client.post("/api/v1/comprehensive-audit", params={"domain": "shop.example"})
         assert response.status_code == 200
         assert main.run_browser_audit.await_count == 1
-        reported = captured[0]
+        reported, pdf_options = captured[0]
         assert any(item.title == "Rendered mobile viewport inspection" for item in reported.findings)
         assert any(item.check_id == "browser.rendered_viewport" and item.outcome == "pass" for item in reported.check_outcomes)
+        assert pdf_options["issue_screenshots_by_url"] == {
+            "https://shop.example/": {
+                "data_uri": "data:image/jpeg;base64,/9j/2Q==",
+                "captured_at_utc": "2026-10-17T00:00:00Z",
+                "viewport": "1365x900 CSS px",
+            },
+        }
         saved_report = next(item for item in db.added if item.__class__.__name__ == "AuditReport")
         metadata = __import__("json").loads(saved_report.coverage_json)
         assert metadata["audit_run_context"]["module_statuses"]["browser_rendered"] == "completed"
         assert any("Rendered-browser diagnostics completed" in item for item in reported.limitations)
+        assert any("capture failures or size omissions: 1" in item for item in reported.limitations)
     finally:
         main.app.dependency_overrides.clear()
 

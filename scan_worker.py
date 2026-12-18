@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -30,7 +31,15 @@ from conversion_checks import run_conversion_paid_traffic_checks
 from coverage_manifest import build_coverage_manifest
 from unavailable_checks import append_unavailable_check_outcomes
 from hostinger_database import HostingerAsyncSessionLocal, hostinger_engine
-from hostinger_models import AgencyAccount, AgencyClientWorkspace, AgencyUsageEvent, CustomerAccount, CustomerBillingEvent, CustomerEmailChangeChallenge, CustomerEmailIdentitySyncOutbox, CustomerLoginChallenge, CustomerSession, CustomerWebsite, ScanBatch, WebsiteScanJob, WebsiteScanResult
+from hostinger_models import AgencyAccount, AgencyClientWorkspace, AgencyUsageEvent, CustomerAccount, CustomerBillingEvent, CustomerEmailChangeChallenge, CustomerEmailIdentitySyncOutbox, CustomerLoginChallenge, CustomerSession, CustomerWebsite, PlatformSetting, ScanBatch, ScanEvidenceFile, WebsiteScanJob, WebsiteScanResult
+from hostinger_storage import (
+    HostingerStorageError,
+    download_file,
+    storage_configured,
+    upload_scan_evidence,
+)
+from report_retention import get_report_retention_days, retention_expiry
+from scan_evidence import scan_evidence_id, sanitize_scan_evidence_url, validate_issue_screenshots
 from scan_queue import (
     claim_next_scan_job,
     complete_scan_job,
@@ -85,6 +94,8 @@ _WORKER_REQUIRED_MODELS = (
     AgencyClientWorkspace,
     AgencyUsageEvent,
     WebsiteScanResult,
+    ScanEvidenceFile,
+    PlatformSetting,
     ScanBatch,
     WebsiteScanJob,
 )
@@ -365,7 +376,7 @@ def _coverage_executed_categories(check_outcomes, module_statuses: dict[str, str
     return sorted(executed)
 
 
-async def _execute_audit(target_url: str) -> dict:
+async def _execute_audit(target_url: str, *, capture_issue_screenshots: bool = False) -> dict:
     """Run the same evidence-based checker families used by the synchronous audit."""
     result = await run_phase_one_checks(target_url)
     modules = {
@@ -415,7 +426,10 @@ async def _execute_audit(target_url: str) -> dict:
 
     browser_audit_completed = False
     try:
-        browser_result = await run_browser_audit(target_url)
+        browser_result = await run_browser_audit(
+            target_url,
+            capture_issue_screenshots=capture_issue_screenshots,
+        )
         result.findings.extend(AuditFinding(**item) for item in browser_result.get("findings", []))
         result.check_outcomes.extend(CheckOutcome(**item) for item in browser_result.get("check_outcomes", []))
         browser_summary = browser_result.get("summary") or {}
@@ -425,7 +439,7 @@ async def _execute_audit(target_url: str) -> dict:
             result.limitations.append(
                 "Rendered-browser diagnostics completed across viewport widths "
                 + ", ".join(str(width) for width in browser_summary.get("viewports", []))
-                + "px. Browser screenshots are not persisted because durable evidence storage is not configured; Core Web Vitals are not measured by this browser worker."
+                + "px. Core Web Vitals are not measured by this browser worker."
             )
         else:
             result.limitations.append(
@@ -464,19 +478,43 @@ async def _execute_audit(target_url: str) -> dict:
         "modules": modules,
         "pagespeed": metrics.dict(exclude={"screenshot_data_uri"}) if metrics is not None else None,
     }
-    return {
+    audit_result = {
         "findings": finding_data,
         "check_outcomes": outcome_data,
         "coverage": coverage,
         "summary": summary,
         "overall_score": score,
     }
+    if capture_issue_screenshots and browser_audit_completed:
+        audit_result["issue_screenshots_by_url"] = (
+            browser_result.get("summary", {}).get("issue_screenshots_by_url", {})
+            if isinstance(browser_result.get("summary"), dict)
+            else {}
+        )
+        audit_result["screenshot_capture_stats"] = (
+            browser_result.get("summary", {}).get("screenshots", {})
+            if isinstance(browser_result.get("summary"), dict)
+            else {}
+        )
+    elif browser_audit_completed:
+        result.limitations.append(
+            "Issue-level screenshots were not captured because private evidence storage is not configured."
+        )
+        audit_result["summary"]["limitations"] = result.limitations
+    return audit_result
 
 
 
-async def _run_audit_with_lease_guard(target_url: str, lease_unconfirmed: asyncio.Event) -> dict:
+async def _run_audit_with_lease_guard(
+    target_url: str,
+    lease_unconfirmed: asyncio.Event,
+    *,
+    capture_issue_screenshots: bool = False,
+) -> dict:
     """Run an audit only while its queue lease is confirmed, cleaning up both tasks on every exit."""
-    audit_task = asyncio.create_task(_execute_audit(target_url))
+    audit_task = asyncio.create_task(
+        _execute_audit(target_url, capture_issue_screenshots=capture_issue_screenshots)
+    )
     lease_check_task = asyncio.create_task(lease_unconfirmed.wait())
     try:
         done, _ = await asyncio.wait(
@@ -527,6 +565,181 @@ async def _confirm_scan_job_lease(
     return bool(owned and not lease_unconfirmed.is_set())
 
 
+async def _persist_issue_screenshots(
+    operational_db,
+    *,
+    job_id: str,
+    license_key: str,
+    attempt_count: int,
+    target_url: str,
+    result: dict,
+) -> set[str]:
+    """Persist matching screenshots with durable cleanup metadata before object I/O."""
+    raw_screenshots = result.pop("issue_screenshots_by_url", {})
+    capture_stats = result.pop("screenshot_capture_stats", {})
+    validated = validate_issue_screenshots(
+        raw_screenshots,
+        target_url,
+        result.get("findings", []),
+    )
+    if not validated:
+        limitations = result.get("summary", {}).get("limitations")
+        capture_attempts = capture_stats.get("capture_attempts") if isinstance(capture_stats, dict) else None
+        if (
+            isinstance(limitations, list)
+            and (
+                (isinstance(raw_screenshots, dict) and bool(raw_screenshots))
+                or (type(capture_attempts) is int and capture_attempts > 0)
+            )
+        ):
+            limitations.append(
+                "No valid screenshot was retained because no bounded capture exactly matched a finding's sanitized page URL."
+            )
+        return set()
+
+    now = datetime.now(timezone.utc)
+    retention_days = await get_report_retention_days(operational_db)
+    records: list[tuple[ScanEvidenceFile, object]] = []
+    for capture in validated:
+        evidence_id = scan_evidence_id(
+            job_id,
+            attempt_count,
+            capture.page_url,
+            capture.sha256,
+        )
+        row = await operational_db.get(ScanEvidenceFile, evidence_id)
+        if row is None:
+            row = ScanEvidenceFile(
+                id=evidence_id,
+                job_id=job_id,
+                result_id=None,
+                license_key=license_key,
+                attempt_count=attempt_count,
+                page_url=capture.page_url,
+                page_url_hash=hashlib.sha256(capture.page_url.encode("utf-8")).hexdigest(),
+                finding_ids_json=_json(list(capture.finding_ids)),
+                storage_key=f"scan-evidence/{evidence_id}.jpg",
+                sha256=capture.sha256,
+                mime_type="image/jpeg",
+                byte_size=len(capture.image_bytes),
+                captured_at_utc=capture.captured_at,
+                viewport_width=1365,
+                viewport_height=900,
+                status="pending_upload",
+                created_at=now,
+                expires_at=retention_expiry(now, retention_days),
+            )
+            operational_db.add(row)
+        elif (
+            row.job_id != job_id
+            or row.license_key != license_key
+            or row.sha256 != capture.sha256
+            or row.page_url != capture.page_url
+            or row.deleted_at is not None
+        ):
+            raise RuntimeError("SCAN_EVIDENCE_ID_CONFLICT")
+        else:
+            row.finding_ids_json = _json(list(capture.finding_ids))
+            if row.status != "available":
+                row.status = "pending_upload"
+        records.append((row, capture))
+
+    # Every external object key now has a durable owner, checksum, expiry and
+    # retry/cleanup record even if the storage request or following DB commit fails.
+    await operational_db.commit()
+
+    # Recheck evidence from the prior attempt before re-attaching it. A database
+    # row can remain while an external object was deleted, replaced, or truncated
+    # outside ordinary worker upload/retry boundaries.
+    existing_available = [row for row, _ in records if row.status == "available"]
+    existing_verify_results = await asyncio.gather(
+        *(
+            asyncio.to_thread(download_file, row.storage_key, row.sha256)
+            for row in existing_available
+        ),
+        return_exceptions=True,
+    )
+    for row, verify_result in zip(existing_available, existing_verify_results):
+        if (
+            isinstance(verify_result, BaseException)
+            or not isinstance(verify_result, bytes)
+            or len(verify_result) != row.byte_size
+            or len(verify_result) > 256_000
+            or not verify_result.startswith(b"\xff\xd8\xff")
+        ):
+            row.status = "failed"
+            logger.warning(
+                "Bulk scan screenshot retry verification failed (job_id=%s, evidence_id=%s)",
+                job_id,
+                row.id,
+            )
+
+    upload_results = await asyncio.gather(
+        *(
+            asyncio.to_thread(upload_scan_evidence, capture.image_bytes, row.id)
+            for row, capture in records
+            if row.status != "available"
+        ),
+        return_exceptions=True,
+    )
+    uploaded_ids: set[str] = {
+        row.id for row, _ in records if row.status == "available"
+    }
+    result_index = 0
+    failed_count = 0
+    for row, _capture in records:
+        if row.status == "available":
+            continue
+        upload_result = upload_results[result_index]
+        result_index += 1
+        if isinstance(upload_result, BaseException):
+            row.status = "failed"
+            row.cleanup_last_attempt_at = None
+            failed_count += 1
+            logger.warning(
+                "Bulk scan screenshot upload failed (job_id=%s, error_type=%s)",
+                job_id,
+                type(upload_result).__name__,
+            )
+            continue
+        if (
+            upload_result.storage_key != row.storage_key
+            or upload_result.sha256 != row.sha256
+            or upload_result.byte_size != row.byte_size
+            or upload_result.mime_type != row.mime_type
+        ):
+            row.status = "failed"
+            failed_count += 1
+            logger.error("Bulk scan screenshot receipt mismatch (job_id=%s)", job_id)
+            continue
+        row.status = "available"
+        uploaded_ids.add(row.id)
+    await operational_db.commit()
+
+    for row, _capture in records:
+        if row.id not in uploaded_ids:
+            continue
+        try:
+            finding_ids = json.loads(row.finding_ids_json or "[]")
+        except (TypeError, ValueError):
+            continue
+        for finding in result.get("findings", []):
+            if (
+                isinstance(finding, dict)
+                and finding.get("finding_id") in finding_ids
+                and sanitize_scan_evidence_url(finding.get("source_url"), target_url) == row.page_url
+            ):
+                finding["screenshot_evidence_id"] = row.id
+
+    limitations = result.get("summary", {}).get("limitations")
+    if isinstance(limitations, list):
+        limitations.append(
+            f"Private issue-level screenshots were retained for {len(uploaded_ids)} exact-page finding group(s); "
+            f"{failed_count} capture(s) could not be stored."
+        )
+    return uploaded_ids
+
+
 async def process_one_scan(worker_id: str) -> dict:
     if HostingerAsyncSessionLocal is None:
         raise RuntimeError("Hostinger operational database is not configured.")
@@ -538,6 +751,7 @@ async def process_one_scan(worker_id: str) -> dict:
         license_key = job.license_key
         website_id = job.website_id
         target_url = job.target_url
+        attempt_count = int(job.attempt_count or 0)
 
     lease_unconfirmed = asyncio.Event()
 
@@ -596,13 +810,27 @@ async def process_one_scan(worker_id: str) -> dict:
             else:
                 reserved_at = existing_lead.created_at or datetime.now(timezone.utc)
 
-        result = await _run_audit_with_lease_guard(target_url, lease_unconfirmed)
+        result = await _run_audit_with_lease_guard(
+            target_url,
+            lease_unconfirmed,
+            capture_issue_screenshots=storage_configured(),
+        )
 
         # The audit guard may return just before a lease expires or ownership is
         # reclaimed. Renew under the operational DB's owner predicate before
         # writing the billable lead to PostgreSQL.
         if not await _confirm_scan_job_lease(job_id, worker_id, lease_unconfirmed):
             raise RuntimeError("SCAN_JOB_LEASE_UNCONFIRMED")
+
+        async with HostingerAsyncSessionLocal() as evidence_db:
+            evidence_ids = await _persist_issue_screenshots(
+                evidence_db,
+                job_id=job_id,
+                license_key=license_key,
+                attempt_count=attempt_count,
+                target_url=target_url,
+                result=result,
+            )
 
         # Re-check entitlement after the external audit and serialize the final
         # quota commit with Paddle/admin license transitions. A pause, cancellation,
@@ -682,6 +910,20 @@ async def process_one_scan(worker_id: str) -> dict:
                 stored.check_outcomes_json = _json(result["check_outcomes"])
                 stored.coverage_json = _json(result["coverage"])
                 stored.summary_json = _json(result["summary"])
+            evidence_rows = (await operational_db.execute(
+                select(ScanEvidenceFile).where(
+                    ScanEvidenceFile.job_id == job_id,
+                    ScanEvidenceFile.license_key == license_key,
+                    ScanEvidenceFile.status == "available",
+                    ScanEvidenceFile.deleted_at.is_(None),
+                )
+            )).scalars().all()
+            for evidence_row in evidence_rows:
+                if evidence_row.id in evidence_ids:
+                    evidence_row.result_id = stored.id
+                elif evidence_row.result_id in (None, stored.id):
+                    evidence_row.status = "superseded"
+                    evidence_row.expires_at = datetime.now(timezone.utc)
             await operational_db.commit()
             completed = await complete_scan_job(
                 operational_db,

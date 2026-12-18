@@ -20,11 +20,13 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 _REPORT_KEY_RE = re.compile(r"^reports/[a-f0-9]{64}\.pdf$")
 _LOGO_KEY_RE = re.compile(r"^logos/[a-f0-9]{64}\.(?:png|jpg|webp)$")
+_SCAN_EVIDENCE_KEY_RE = re.compile(r"^scan-evidence/[a-f0-9]{64}\.jpg$")
 _ALLOWED_UPLOADS = {
     "report": ("application/pdf", ".pdf", 25 * 1024 * 1024),
     "logo_png": ("image/png", ".png", 5 * 1024 * 1024),
     "logo_jpeg": ("image/jpeg", ".jpg", 5 * 1024 * 1024),
     "logo_webp": ("image/webp", ".webp", 5 * 1024 * 1024),
+    "scan_evidence": ("image/jpeg", ".jpg", 256_000),
 }
 
 
@@ -86,7 +88,11 @@ def _storage_config() -> tuple[str, bytes]:
 
 
 def _validate_key(storage_key: str) -> None:
-    if not (_REPORT_KEY_RE.fullmatch(storage_key) or _LOGO_KEY_RE.fullmatch(storage_key)):
+    if not (
+        _REPORT_KEY_RE.fullmatch(storage_key)
+        or _LOGO_KEY_RE.fullmatch(storage_key)
+        or _SCAN_EVIDENCE_KEY_RE.fullmatch(storage_key)
+    ):
         raise HostingerStorageError("Invalid storage key.")
 
 
@@ -102,7 +108,11 @@ def _response_limit(operation: str, storage_key: str) -> int:
     """Allow large bodies only for downloads; mutation responses are small JSON receipts."""
     if operation != "download":
         return 64 * 1024
-    return 25 * 1024 * 1024 if _REPORT_KEY_RE.fullmatch(storage_key) else 5 * 1024 * 1024
+    if _REPORT_KEY_RE.fullmatch(storage_key):
+        return 25 * 1024 * 1024
+    if _SCAN_EVIDENCE_KEY_RE.fullmatch(storage_key):
+        return 256_000
+    return 5 * 1024 * 1024
 
 
 def _request(operation: str, storage_key: str, body: bytes = b"",
@@ -166,7 +176,20 @@ def upload_logo(image_bytes: bytes, mime_type: str) -> StorageReceipt:
     return _upload(kind, image_bytes)
 
 
-def _upload(kind: str, content: bytes) -> StorageReceipt:
+def upload_scan_evidence(image_bytes: bytes, evidence_id: str) -> StorageReceipt:
+    """Idempotently upload one bounded JPEG under its durable evidence-row ID."""
+    if not re.fullmatch(r"[a-f0-9]{64}", evidence_id):
+        raise HostingerStorageError("Invalid scan evidence identifier.")
+    if not isinstance(image_bytes, bytes) or not image_bytes.startswith(b"\xff\xd8\xff"):
+        raise HostingerStorageError("Scan evidence payload is not a valid JPEG.")
+    return _upload(
+        "scan_evidence",
+        image_bytes,
+        storage_key=f"scan-evidence/{evidence_id}.jpg",
+    )
+
+
+def _upload(kind: str, content: bytes, *, storage_key: str | None = None) -> StorageReceipt:
     config = _ALLOWED_UPLOADS.get(kind)
     if config is None:
         raise HostingerStorageError("Unsupported upload type.")
@@ -181,11 +204,21 @@ def _upload(kind: str, content: bytes) -> StorageReceipt:
         raise HostingerStorageError("Logo payload is not a valid JPEG.")
     if kind == "logo_webp" and not (content.startswith(b"RIFF") and content[8:12] == b"WEBP"):
         raise HostingerStorageError("Logo payload is not a valid WebP image.")
-    folder = "reports" if kind == "report" else "logos"
-    storage_key = f"{folder}/{secrets.token_hex(32)}{extension}"
+    if storage_key is None:
+        folder = "reports" if kind == "report" else "logos"
+        storage_key = f"{folder}/{secrets.token_hex(32)}{extension}"
+    else:
+        _validate_key(storage_key)
+        expected_prefix = "scan-evidence/" if kind == "scan_evidence" else None
+        if expected_prefix is None or not storage_key.startswith(expected_prefix):
+            raise HostingerStorageError("Invalid deterministic storage key.")
     try:
         response = _request("upload", storage_key, content, mime_type)
     except HostingerStorageError:
+        if kind == "scan_evidence":
+            # The evidence row is persisted before I/O, so ambiguous uploads are
+            # retried idempotently and otherwise removed by durable retention cleanup.
+            raise
         # The bridge may have committed the object before a network failure. A
         # second idempotent request prevents an ambiguous upload from leaking files.
         try:

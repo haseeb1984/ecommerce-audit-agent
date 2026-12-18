@@ -228,7 +228,7 @@ def test_agency_portal_otp_attempts_ignore_stale_responses():
 def test_customer_portal_keeps_passwordless_session_actions_enabled():
     from pathlib import Path
 
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     assert 'button.disabled = !credential && !sessionToken;' in portal
     logout_all = portal[portal.index('$("logoutAllSessions").addEventListener("click"'):portal.index('$("disconnectAccount").addEventListener("click"')]
     assert 'if (!sessionToken) { setStatus("loginStatus", "Sign in with your customer email to manage device sessions."' in logout_all
@@ -246,7 +246,7 @@ def test_wordpress_identity_link_accepts_verified_customer_session_authenticatio
     import inspect
     import wordpress_identity_api
 
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     controls = portal[portal.index("function setAccountControls"):portal.index("setAccountControls(false)")]
     assert '"generateWordPressLinkCode"' in controls
     assert 'const authHeaders = () => sessionToken ? {Authorization: "Bearer " + sessionToken}' in portal
@@ -258,7 +258,7 @@ def test_wordpress_identity_link_accepts_verified_customer_session_authenticatio
 def test_customer_portal_profile_update_accepts_verified_bearer_sessions():
     from pathlib import Path
 
-    portal = Path("customer_portal.html").read_text()
+    portal = Path("customer_portal.html").read_text(encoding="utf-8")
     handler_start = portal.index('$("saveProfile").addEventListener')
     handler_end = portal.index('$("openBillingPortal").addEventListener', handler_start)
     handler = portal[handler_start:handler_end]
@@ -271,7 +271,7 @@ def test_customer_portal_profile_update_accepts_verified_bearer_sessions():
 def test_customer_management_actions_accept_verified_bearer_sessions():
     from pathlib import Path
 
-    portal = Path("customer_portal.html").read_text()
+    portal = Path("customer_portal.html").read_text(encoding="utf-8")
     assert '$("createApiKey").disabled = (!credential && !sessionToken) || !apiKeyCreationAllowed || atLimit;' in portal
 
     key_start = portal.index("async function createApiKey()")
@@ -290,7 +290,7 @@ def test_customer_management_actions_accept_verified_bearer_sessions():
 def test_customer_portal_agency_workspace_rename_and_archive_confirmation():
     from pathlib import Path
 
-    portal = Path("customer_portal.html").read_text()
+    portal = Path("customer_portal.html").read_text(encoding="utf-8")
     assert 'rename.textContent = "Rename client"' in portal
     assert "body: JSON.stringify({display_name: displayName})" in portal
     assert "Client workspace name cannot be blank." in portal
@@ -301,7 +301,7 @@ def test_customer_portal_agency_workspace_rename_and_archive_confirmation():
 def test_admin_client_detail_panels_ignore_stale_client_responses():
     from pathlib import Path
 
-    portal = Path("admin_portal.html").read_text()
+    portal = Path("admin_portal.html").read_text(encoding="utf-8")
     assert "clientDetailVersion=0" in portal
     assert "const detailVersion=++clientDetailVersion;currentHistoryId=id;" in portal
     assert "if(detailVersion!==clientDetailVersion||currentHistoryId!==id)return;" in portal

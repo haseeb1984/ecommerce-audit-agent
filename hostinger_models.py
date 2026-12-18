@@ -304,6 +304,41 @@ class WebsiteScanResult(HostingerBase):
     )
 
 
+class ScanEvidenceFile(HostingerBase):
+    """Private screenshot object owned by one exact scan result and license."""
+    __tablename__ = "scan_evidence_files"
+    id = Column(String(64), primary_key=True)
+    job_id = Column(String(64), nullable=False, index=True)
+    result_id = Column(String(64), nullable=True, index=True)
+    license_key = Column(String(100), nullable=False, index=True)
+    attempt_count = Column(Integer, nullable=False)
+    page_url = Column(String(2048), nullable=False)
+    page_url_hash = Column(String(64), nullable=False)
+    finding_ids_json = Column(Text, nullable=False, default="[]")
+    storage_key = Column(String(128), nullable=False, unique=True)
+    sha256 = Column(String(64), nullable=False)
+    mime_type = Column(String(100), nullable=False, default="image/jpeg")
+    byte_size = Column(Integer, nullable=False)
+    captured_at_utc = Column(DateTime(timezone=True), nullable=False)
+    viewport_width = Column(Integer, nullable=False)
+    viewport_height = Column(Integer, nullable=False)
+    status = Column(String(24), nullable=False, default="pending_upload")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    cleanup_attempts = Column(Integer, nullable=False, default=0)
+    cleanup_last_attempt_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    __table_args__ = (
+        UniqueConstraint(
+            "job_id", "attempt_count", "page_url_hash", "sha256",
+            name="uq_scan_evidence_job_attempt_page_sha",
+        ),
+        Index("ix_scan_evidence_owner_job", "license_key", "job_id", "status"),
+        Index("ix_scan_evidence_retention", "status", "expires_at", "deleted_at"),
+        Index("ix_scan_evidence_orphan_cleanup", "result_id", "created_at", "status"),
+    )
+
+
 class AdminActionLog(HostingerBase):
     """Sanitized administrator activity; operational audit trail stored in Hostinger."""
     __tablename__ = "admin_action_logs"

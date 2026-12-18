@@ -176,6 +176,7 @@
   let pendingBulkScanFingerprint = "";
   let pendingBulkScanRequestId = "";
   let sessionToken = "";
+  let checkoutInProgress = false;
   let brandLogoObjectUrl = "";
   let headerName = "X-License-Key";
   // Invalidate in-flight authenticated requests whenever the connected identity changes
@@ -258,6 +259,7 @@
   // A cancelled Paddle checkout can restore this page from the browser back-forward cache.
   // Re-enable checkout buttons whenever the customer returns to the portal.
   window.addEventListener("pageshow", () => {
+    checkoutInProgress = false;
     document.querySelectorAll("#plans button").forEach(button => { button.disabled = false; });
   });
   async function api(path, options = {}) {
@@ -337,17 +339,20 @@
         meta.append(title, quota);
         const link = document.createElement("button"); link.type = "button"; link.textContent = "Continue to Paddle checkout";
         link.addEventListener("click", async () => {
+          if (checkoutInProgress) return;
           const checkoutEmail = $("checkoutEmail").value.trim();
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(checkoutEmail)) {
             setStatus("connectStatus", "Enter a valid customer account email before checkout.", "error");
             return;
           }
-          link.disabled = true;
+          checkoutInProgress = true;
+          const checkoutButtons = Array.from(container.querySelectorAll("button"));
+          checkoutButtons.forEach(button => { button.disabled = true; });
           try {
             const checkoutResponse = await fetch("/api/v1/billing/checkout", {
               method: "POST", cache: "no-store",
               headers: {"Content-Type": "application/json"},
-              body: JSON.stringify({tier: plan.tier, email: $("checkoutEmail").value.trim()})
+              body: JSON.stringify({tier: plan.tier, email: checkoutEmail})
             });
             let checkoutData = {};
             try { checkoutData = await checkoutResponse.json(); } catch (_) {}
@@ -363,7 +368,8 @@
             window.location.assign(checkoutUrl.href);
           } catch (error) {
             setStatus("connectStatus", error && error.message ? error.message : "Unable to start Paddle checkout.", "error");
-            link.disabled = false;
+            checkoutInProgress = false;
+            checkoutButtons.forEach(button => { button.disabled = false; });
           }
         });
         card.append(meta, link); cards.append(card);
@@ -2095,6 +2101,11 @@
   let scanBatchesLoadingSessionVersion = -1;
   let scanBatchesRequestVersion = 0;
   let scanBatchDetailRequestVersion = 0;
+  const scanEvidenceObjectUrls = new Set();
+  function clearScanEvidenceObjectUrls() {
+    for (const objectUrl of scanEvidenceObjectUrls) URL.revokeObjectURL(objectUrl);
+    scanEvidenceObjectUrls.clear();
+  }
   async function loadScanBatches({append = false} = {}) {
     const requestSessionVersion = accountSessionVersion;
     if (scanBatchesLoading && scanBatchesLoadingSessionVersion === requestSessionVersion) return;
@@ -2294,12 +2305,56 @@
       summary.textContent = "Status: " + result.status + " · Findings: " + result.finding_count +
         (result.overall_score === null ? "" : " · Score: " + result.overall_score);
       const section = document.createElement("div"); section.className = "reports";
+      const reportButton = document.createElement("button");
+      reportButton.type = "button"; reportButton.className = "secondary"; reportButton.textContent = "Download private PDF";
+      reportButton.addEventListener("click", async () => {
+        const requestVersion = accountSessionVersion;
+        reportButton.disabled = true;
+        try {
+          const pdfResponse = await api("/api/v1/scan-jobs/" + encodeURIComponent(jobId) + "/report.pdf");
+          const pdfBlob = await pdfResponse.blob();
+          if (requestVersion !== accountSessionVersion) return;
+          const objectUrl = URL.createObjectURL(pdfBlob);
+          scanEvidenceObjectUrls.add(objectUrl);
+          const link = document.createElement("a"); link.href = objectUrl; link.download = "ecommerce-audit-scan.pdf"; link.click();
+        } catch (error) {
+          if (requestVersion === accountSessionVersion) setStatus("bulkScanStatus", "Unable to generate scan PDF. " + error.message, "error");
+        } finally {
+          if (requestVersion === accountSessionVersion) reportButton.disabled = false;
+        }
+      });
+      section.append(reportButton);
       for (const finding of (Array.isArray(result.findings) ? result.findings : [])) {
         const card = document.createElement("article"); card.className = "report";
         const title = document.createElement("strong"); title.textContent = String(finding.title || finding.check_id || finding.category || "Finding");
         const detail = document.createElement("small"); detail.textContent = [finding.severity, finding.status, finding.source_url].filter(Boolean).join(" · ");
         const evidence = document.createElement("p"); evidence.className = "muted"; evidence.textContent = String(finding.evidence || finding.explanation || "");
         card.append(title, detail, evidence); section.append(card);
+        if (typeof finding.screenshot_url === "string") {
+          const screenshotButton = document.createElement("button");
+          screenshotButton.type = "button"; screenshotButton.className = "secondary"; screenshotButton.textContent = "View issue screenshot";
+          screenshotButton.addEventListener("click", async () => {
+            const screenshotSessionVersion = accountSessionVersion;
+            screenshotButton.disabled = true;
+            try {
+              const imageResponse = await api(finding.screenshot_url);
+              const imageBlob = await imageResponse.blob();
+              if (screenshotSessionVersion !== accountSessionVersion) return;
+              const objectUrl = URL.createObjectURL(imageBlob);
+              scanEvidenceObjectUrls.add(objectUrl);
+              const image = document.createElement("img");
+              image.src = objectUrl; image.alt = "Rendered screenshot captured for " + String(finding.source_url || "this finding");
+              image.loading = "lazy"; image.style.maxWidth = "100%"; image.style.height = "auto";
+              card.append(image);
+              screenshotButton.textContent = "Screenshot loaded";
+            } catch (error) {
+              if (screenshotSessionVersion === accountSessionVersion) setStatus("bulkScanStatus", "Unable to load issue screenshot. " + error.message, "error");
+            } finally {
+              if (screenshotSessionVersion === accountSessionVersion) screenshotButton.disabled = false;
+            }
+          });
+          card.append(screenshotButton);
+        }
       }
       container.replaceChildren(heading, summary, section);
     } catch (error) {
@@ -2368,6 +2423,7 @@
   });
 
   function clearAccountView() {
+    clearScanEvidenceObjectUrls();
     auditAccess = false;
     $("runAudit").disabled = true;
     $("submitBulkScans").disabled = true;
@@ -2567,6 +2623,7 @@
       auditAccess = results[1].status === "fulfilled" && results[1].value.entitlement_state === "active";
       $("credential").value = "";
       setAccountControls(true);
+      if (sessionToken) setStatus("loginStatus", "Signed in. Your customer session is active in this browser.", "success");
       $("requestEmailChange").disabled = !sessionToken;
       $("verifyEmailChange").disabled = true;
       $("runAudit").disabled = !auditAccess;
@@ -2629,6 +2686,7 @@
   });
   $("disconnectAccount").addEventListener("click", () => {
     accountSessionVersion += 1;
+    const hadSession = Boolean(sessionToken);
     if (sessionToken) {
       fetch("/api/v1/account/auth/logout", {method:"POST", headers:{Authorization:"Bearer " + sessionToken}}).catch(() => {});
     }
@@ -2642,6 +2700,7 @@
     $("target").value = "";
     setStatus("connectStatus", "Disconnected. Account data and credentials cleared from this page.", "success");
     setStatus("auditStatus", "Connect your credential first.");
+    if (hadSession) setStatus("loginStatus", "Signed out. You can sign in again to manage devices.", "success");
   });
   let emailChangeChallengeId = "";
   $("requestEmailChange").addEventListener("click", async () => {
@@ -2765,6 +2824,7 @@
   });
   $("saveProfile").addEventListener("click", async () => {
     if (!credential && !sessionToken) { setStatus("profileStatus", "Connect your account first.", "error"); return; }
+    const operationSessionVersion = accountSessionVersion;
     const clientName = $("profileName").value.trim();
     if (!clientName) { setStatus("profileStatus", "Account name cannot be blank.", "error"); return; }
     const button = $("saveProfile"); button.disabled = true;
@@ -2775,24 +2835,30 @@
         body: JSON.stringify({client_name: clientName})
       });
       const data = await response.json();
+      if (operationSessionVersion !== accountSessionVersion) return;
       $("profileName").value = data.client_name || clientName;
       setStatus("profileStatus", "Account name saved.", "success");
     } catch (error) {
-      setStatus("profileStatus", error.message, "error");
+      if (operationSessionVersion === accountSessionVersion) setStatus("profileStatus", error.message, "error");
     } finally {
-      button.disabled = !credential && !sessionToken;
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
     }
   });
   $("openBillingPortal").addEventListener("click", async () => {
     if (!credential && !sessionToken) { setStatus("billingStatus", "Connect your account first.", "error"); return; }
+    const operationSessionVersion = accountSessionVersion;
     const button = $("openBillingPortal"); button.disabled = true;
     try {
       const response = await api("/api/v1/account/billing-portal", {method:"POST"});
       const data = await response.json();
+      if (operationSessionVersion !== accountSessionVersion) return;
       if (!data.portal_url) throw new Error("Billing portal URL was not returned.");
       window.location.assign(data.portal_url);
-    } catch (error) { setStatus("billingStatus", error.message, "error"); }
-    finally { button.disabled = false; }
+    } catch (error) {
+      if (operationSessionVersion === accountSessionVersion) setStatus("billingStatus", error.message, "error");
+    } finally {
+      if (operationSessionVersion === accountSessionVersion) button.disabled = !credential && !sessionToken;
+    }
   });
   $("loadMoreBillingHistory").addEventListener("click", async () => {
     try { await loadBillingHistory(false); }

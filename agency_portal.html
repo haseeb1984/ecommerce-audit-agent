@@ -38,6 +38,11 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
   let authAttemptVersion = 0;
   let workspaceOffset = 0;
   let workspaceLoadMore = null;
+  const screenshotObjectUrls = new Set();
+  function clearScreenshotObjectUrls() {
+    for (const objectUrl of screenshotObjectUrls) URL.revokeObjectURL(objectUrl);
+    screenshotObjectUrls.clear();
+  }
   function assertCurrentSession(version) {
     if (version !== sessionVersion) throw new Error("Your agency session changed. Refresh the portal to continue.");
   }
@@ -52,6 +57,20 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
     assertCurrentSession(expectedVersion);
     if (!response.ok) throw new Error(data.detail || "The request could not be completed.");
     return data;
+  }
+  async function privateBlob(path, expectedVersion = sessionVersion) {
+    assertCurrentSession(expectedVersion);
+    const requestToken = token;
+    const response = await fetch(path, {cache:"no-store", headers:requestToken ? {Authorization:"Bearer " + requestToken} : {}});
+    assertCurrentSession(expectedVersion);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      assertCurrentSession(expectedVersion);
+      throw new Error(data.detail || "The private file could not be loaded.");
+    }
+    const blob = await response.blob();
+    assertCurrentSession(expectedVersion);
+    return URL.createObjectURL(blob);
   }
   function applyAgencyBranding(branding) {
     const color = /^#[0-9a-fA-F]{6}$/.test(branding?.primary_color || "") ? branding.primary_color : "#155a8a";
@@ -68,10 +87,12 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
   function showSignedOut() {
     sessionVersion += 1;
     authAttemptVersion += 1;
+    clearScreenshotObjectUrls();
     token = ""; sessionStorage.removeItem(tokenKey);
     $("loginPanel").classList.remove("hidden"); $("workspacePanel").classList.add("hidden");
     $("verifyForm").classList.add("hidden");
     applyAgencyBranding(null);
+    $("loginStatus").textContent = "Sign in to access your assigned client workspaces.";
     $("identity").textContent = "";
     $("workspaces").replaceChildren();
     $("workspaceStatus").textContent = "";
@@ -97,12 +118,21 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
       const heading=document.createElement("h3");heading.textContent=item.display_name;
       const role=document.createElement("p");role.className="muted";role.textContent="Your workspace role: "+item.role;
       const canSubmit=["admin","analyst"].includes(item.role);
+      const website=item.website&&typeof item.website==="object"?item.website:{connected:false,connection_health:"not_connected"};
+      const siteStatus=document.createElement("p");siteStatus.className="muted";
+      if(website.connected){
+        const lastSeen=website.last_seen_at?new Date(website.last_seen_at):null;
+        const lastSeenText=lastSeen&&!Number.isNaN(lastSeen.getTime())?" · Last seen "+lastSeen.toLocaleString():"";
+        siteStatus.textContent="Connected website: "+(website.site_host||"client site")+" · Connection "+(website.connection_health==="healthy"?"healthy":"heartbeat stale")+lastSeenText;
+      }else{
+        siteStatus.textContent="Website not connected. Ask your agency owner to connect the client's WordPress site before submitting audits.";
+      }
       const submitForm=document.createElement("form");
       const urlsLabel=document.createElement("label");urlsLabel.textContent="Client page URLs (one URL per line)";
       const urlsInput=document.createElement("textarea");urlsInput.required=true;urlsInput.placeholder="https://client-store.example/\nhttps://client-store.example/products/example";
       urlsLabel.append(urlsInput);
-      const submitButton=document.createElement("button");submitButton.type="submit";submitButton.textContent="Queue client audit";submitButton.disabled=!canSubmit;
-      const permission=document.createElement("p");permission.className="muted";permission.textContent=canSubmit?"Audits use the agency's shared Business quota and must match the connected client website.":"Viewer access is read-only. Ask the agency owner for Analyst or Admin workspace access to submit audits.";
+      const submitButton=document.createElement("button");submitButton.type="submit";submitButton.textContent="Queue client audit";submitButton.disabled=!canSubmit||!website.connected;
+      const permission=document.createElement("p");permission.className="muted";permission.textContent=!canSubmit?"Viewer access is read-only. Ask the agency owner for Analyst or Admin workspace access to submit audits.":!website.connected?"Audits are unavailable until the client website is connected.":"Audits use the agency's shared Business quota and must match the connected client website.";
       submitForm.append(urlsLabel,submitButton,permission);
       // Reuse an idempotency key after an uncertain network response. A changed
       // URL list gets a fresh key; a successful response clears the pending key.
@@ -133,6 +163,7 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
       });
       const button=document.createElement("button");button.type="button";button.textContent="View audit history";
       const history=document.createElement("div");
+      let historyLoaded=false;
       let historyOffset=0;
       let historyLoadMore=null;
       const historyPageSize=50;
@@ -144,6 +175,7 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
         try {
           const result=await api("/api/v1/agency/team/workspaces/"+encodeURIComponent(item.id)+"/audits?limit="+historyPageSize+"&offset="+offset,{},actionVersion);
           assertCurrentSession(actionVersion);
+          historyLoaded=true;
           if(!append && !result.items.length) {
             const empty=document.createElement("p");empty.className="muted";empty.textContent="No audit batches are available yet.";history.append(empty);
           }
@@ -161,7 +193,7 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
               const evidenceVersion=sessionVersion;
               view.disabled=true;
               if(evidenceLoadMore)evidenceLoadMore.disabled=true;
-              if(!append){evidence.replaceChildren();evidenceOffset=0;evidenceLoaded=false;}
+              if(!append){clearScreenshotObjectUrls();evidence.replaceChildren();evidenceOffset=0;evidenceLoaded=false;}
               try {
                 const saved=await api("/api/v1/agency/team/workspaces/"+encodeURIComponent(item.id)+"/audit-results?batch_id="+encodeURIComponent(batch.id)+"&limit="+evidencePageSize+"&offset="+offset,{},evidenceVersion);
                 assertCurrentSession(evidenceVersion);
@@ -176,6 +208,31 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
                       const summary=document.createElement("summary");summary.textContent=finding.title||finding.name||finding.check_id||"Audit finding";
                       const pre=document.createElement("pre");pre.style.whiteSpace="pre-wrap";pre.textContent=JSON.stringify(finding,null,2);
                       disclosure.append(summary,pre);resultCard.append(disclosure);
+                      if(typeof finding.screenshot_url==="string"){
+                        const screenshotButton=document.createElement("button");screenshotButton.type="button";screenshotButton.className="secondary";screenshotButton.textContent="View issue screenshot";
+                        screenshotButton.addEventListener("click",async()=>{
+                          const screenshotVersion=sessionVersion;screenshotButton.disabled=true;
+                          try{
+                            const objectUrl=await privateBlob(finding.screenshot_url,screenshotVersion);
+                            if(screenshotVersion!==sessionVersion){URL.revokeObjectURL(objectUrl);return;}
+                            screenshotObjectUrls.add(objectUrl);
+                            const image=document.createElement("img");image.src=objectUrl;image.alt="Rendered screenshot captured for "+String(finding.source_url||"this finding");image.loading="lazy";image.style.maxWidth="100%";image.style.height="auto";disclosure.append(image);
+                            screenshotButton.textContent="Screenshot loaded";
+                          }catch(error){if(screenshotVersion===sessionVersion){const message=document.createElement("p");message.className="status";message.textContent=error.message;disclosure.append(message);}}
+                          finally{if(screenshotVersion===sessionVersion)screenshotButton.disabled=false;}
+                        });
+                        disclosure.append(screenshotButton);
+                      }
+                    }
+                    if(typeof audit.report_url==="string"){
+                      const reportButton=document.createElement("button");reportButton.type="button";reportButton.className="secondary";reportButton.textContent="Download private PDF";
+                      reportButton.addEventListener("click",async()=>{
+                        const reportVersion=sessionVersion;reportButton.disabled=true;
+                        try{const objectUrl=await privateBlob(audit.report_url,reportVersion);if(reportVersion!==sessionVersion){URL.revokeObjectURL(objectUrl);return;}screenshotObjectUrls.add(objectUrl);const link=document.createElement("a");link.href=objectUrl;link.download="agency-client-audit.pdf";link.click();}
+                        catch(error){if(reportVersion===sessionVersion){const message=document.createElement("p");message.className="status";message.textContent=error.message;resultCard.append(message);}}
+                        finally{if(reportVersion===sessionVersion)reportButton.disabled=false;}
+                      });
+                      resultCard.append(reportButton);
                     }
                   }else{const pending=document.createElement("p");pending.className="muted";pending.textContent="No saved result for this URL yet.";resultCard.append(pending);}
                   evidence.append(resultCard);
@@ -208,11 +265,11 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
         }catch(error){
           if(actionVersion===sessionVersion){const message=document.createElement("p");message.className="status";message.textContent=error.message;history.append(message);}
         }finally{
-          if(actionVersion===sessionVersion){button.disabled=false;if(historyLoadMore)historyLoadMore.disabled=false;}
+          if(actionVersion===sessionVersion){button.disabled=false;button.textContent=historyLoaded?"Refresh audit progress":"View audit history";if(historyLoadMore)historyLoadMore.disabled=false;}
         }
       }
       button.addEventListener("click",()=>loadHistoryPage(0,false));
-      card.append(heading,role,submitForm,button,history);$("workspaces").append(card);
+      card.append(heading,role,siteStatus,submitForm,button,history);$("workspaces").append(card);
     }
     workspaceOffset = offset + data.items.length;
     if (workspaceLoadMore) workspaceLoadMore.remove();
@@ -246,7 +303,7 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
       try { const branding=await api("/api/v1/agency/team/branding",{},expectedVersion); assertCurrentSession(expectedVersion); applyAgencyBranding(branding); }
       catch (_) { assertCurrentSession(expectedVersion); applyAgencyBranding(null); }
       await loadWorkspaces(expectedVersion);
-    } catch(error){if(expectedVersion===sessionVersion){$("workspaceStatus").textContent=error.message;showSignedOut();}}
+    } catch(error){if(expectedVersion===sessionVersion){showSignedOut();$("loginStatus").textContent=error.message;}}
   }
   $("requestForm").addEventListener("submit",async event=>{
     event.preventDefault();
@@ -288,7 +345,21 @@ button.secondary{background:#e9f0f6;color:#24445f}button:disabled{opacity:.55;cu
       if(actionVersion===sessionVersion&&attemptVersion===authAttemptVersion)button.disabled=false;
     }
   });
-  $("logout").addEventListener("click",async()=>{const logoutToken=token;showSignedOut();if(logoutToken){try{await fetch("/api/v1/agency/team/auth/logout",{method:"POST",cache:"no-store",headers:{Authorization:"Bearer "+logoutToken}});}catch(_){}}});
+  $("logout").addEventListener("click",async()=>{
+    const logoutToken=token;
+    showSignedOut();
+    if(!logoutToken)return;
+    const logoutSessionVersion=sessionVersion;
+    const logoutAttemptVersion=authAttemptVersion;
+    $("loginStatus").textContent="Signed out locally. Revoking your agency session…";
+    try{
+      const response=await fetch("/api/v1/agency/team/auth/logout",{method:"POST",cache:"no-store",headers:{Authorization:"Bearer "+logoutToken}});
+      if(!response.ok)throw new Error("The server could not confirm agency session revocation.");
+      if(logoutSessionVersion===sessionVersion&&logoutAttemptVersion===authAttemptVersion)$("loginStatus").textContent="Signed out. Your agency session was revoked.";
+    }catch{
+      if(logoutSessionVersion===sessionVersion&&logoutAttemptVersion===authAttemptVersion)$("loginStatus").textContent="Signed out locally, but server session revocation could not be confirmed; the session may remain valid until it expires.";
+    }
+  });
   if(token)showSignedIn();
 })();
 </script>

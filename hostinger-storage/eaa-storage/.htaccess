@@ -1,7 +1,7 @@
 Options -Indexes
 
-# The private directory contains reports, logos, and nonce state. It must never
-# be served directly, even if a storage key is guessed or copied.
+# The private directory contains reports, logos, screenshots, and nonce state.
+# It must never be served directly, even if a storage key is guessed or copied.
 <IfModule mod_rewrite.c>
 RewriteEngine On
 RewriteRule ^private(?:/|$) - [F,L,NC]

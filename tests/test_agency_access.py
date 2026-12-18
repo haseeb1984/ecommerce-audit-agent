@@ -123,6 +123,162 @@ class AgencyWorkspaceGrantSession:
         self.committed = True
 
 
+class AgencyScanScopeSession:
+    def __init__(self, *rows):
+        self.rows = list(rows)
+        self.statements = []
+        self.committed = False
+
+    async def scalar(self, statement):
+        self.statements.append(statement)
+        return self.rows.pop(0)
+
+    async def commit(self):
+        self.committed = True
+
+
+@pytest.mark.asyncio
+async def test_agency_scan_scope_denies_missing_workspace_grant_before_loading_job():
+    from fastapi import HTTPException
+    from main import _agency_team_scan_job_scope
+
+    identity = {
+        "agency": SimpleNamespace(id="agency-1", owner_license_key="owner-license"),
+        "member": SimpleNamespace(id="member-1"),
+    }
+    workspace = SimpleNamespace(id="workspace-1")
+    db = AgencyScanScopeSession(workspace, None)
+
+    with pytest.raises(HTTPException) as error:
+        await _agency_team_scan_job_scope(
+            db, identity, "workspace-1", "job-in-another-workspace",
+        )
+
+    assert error.value.status_code == 403
+    assert len(db.statements) == 2
+    assert "workspace-1" in db.statements[0].compile().params.values()
+    assert "member-1" in db.statements[1].compile().params.values()
+
+
+@pytest.mark.asyncio
+async def test_agency_scan_scope_binds_job_to_owner_license_and_granted_workspace():
+    from main import _agency_team_scan_job_scope
+
+    identity = {
+        "agency": SimpleNamespace(id="agency-1", owner_license_key="owner-license"),
+        "member": SimpleNamespace(id="member-1"),
+    }
+    workspace = SimpleNamespace(id="workspace-1")
+    grant = SimpleNamespace(id="grant-1")
+    job = SimpleNamespace(id="job-1")
+    result = SimpleNamespace(id="result-1")
+    db = AgencyScanScopeSession(workspace, grant, job, result)
+
+    scoped_workspace, scoped_job, scoped_result = await _agency_team_scan_job_scope(
+        db, identity, "workspace-1", "job-1",
+    )
+
+    assert (scoped_workspace, scoped_job, scoped_result) == (workspace, job, result)
+    assert len(db.statements) == 4
+    job_query_params = db.statements[2].compile().params.values()
+    assert {"owner-license", "workspace-1", "job-1"}.issubset(set(job_query_params))
+
+
+@pytest.mark.asyncio
+async def test_agency_screenshot_releases_authorization_locks_before_storage_io(monkeypatch):
+    import main
+    from fastapi import Response
+
+    identity = {
+        "agency": SimpleNamespace(id="agency-1", owner_license_key="owner-license"),
+        "member": SimpleNamespace(id="member-1"),
+    }
+    workspace = SimpleNamespace(id="workspace-1")
+    grant = SimpleNamespace(id="grant-1")
+    job = SimpleNamespace(id="job-1")
+    result = SimpleNamespace(id="result-1")
+    evidence_id = "a" * 64
+    evidence = SimpleNamespace(
+        id=evidence_id,
+        job_id=job.id,
+        result_id=result.id,
+        license_key="owner-license",
+        storage_key=f"scan-evidence/{evidence_id}.jpg",
+        sha256="b" * 64,
+        mime_type="image/jpeg",
+        byte_size=128,
+        status="available",
+        deleted_at=None,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+    )
+    db = AgencyScanScopeSession(workspace, grant, job, result, evidence)
+
+    def fake_download(storage_key, _sha256):
+        assert db.committed
+        assert storage_key == evidence.storage_key
+        return b"\xff\xd8\xffprivate"
+
+    monkeypatch.setattr(main, "download_file", fake_download)
+    response = Response()
+
+    image = await main.download_agency_scan_screenshot(
+        workspace.id,
+        job.id,
+        evidence_id,
+        response,
+        identity=identity,
+        operational_db=db,
+    )
+
+    assert image.body == b"\xff\xd8\xffprivate"
+    assert db.committed
+
+
+@pytest.mark.asyncio
+async def test_agency_pdf_uses_owner_license_and_releases_scope_locks(monkeypatch):
+    import main
+    from fastapi import Response
+
+    identity = {
+        "agency": SimpleNamespace(id="agency-1", owner_license_key="owner-license"),
+        "member": SimpleNamespace(id="member-1"),
+    }
+    workspace = SimpleNamespace(id="workspace-1")
+    grant = SimpleNamespace(id="grant-1")
+    job = SimpleNamespace(id="job-1", status="completed")
+    result = SimpleNamespace(
+        id="result-1",
+        status="completed",
+        target_url="https://shop.example/",
+        findings_json="[]",
+        check_outcomes_json="[]",
+        coverage_json="{}",
+        summary_json="{}",
+    )
+    db = AgencyScanScopeSession(workspace, grant, job, result)
+    rendered = {}
+
+    async def fake_render(_db, **kwargs):
+        assert db.committed
+        rendered.update(kwargs)
+        return b"%PDF-private"
+
+    monkeypatch.setattr(main, "render_scan_result_pdf", fake_render)
+
+    pdf = await main.download_agency_scan_report(
+        workspace.id,
+        job.id,
+        Response(),
+        identity=identity,
+        operational_db=db,
+    )
+
+    assert pdf.body == b"%PDF-private"
+    assert rendered["license_key"] == "owner-license"
+    assert rendered["job_id"] == job.id
+    assert rendered["result_id"] == result.id
+
+
 @pytest.mark.asyncio
 async def test_owner_can_remove_one_team_workspace_grant_without_revoking_member(monkeypatch):
     import main
@@ -866,7 +1022,7 @@ def test_agency_owner_audit_results_support_bounded_pagination():
 def test_agency_owner_portal_loads_all_saved_findings_in_pages():
     from pathlib import Path
 
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("async function loadAgencyClientAuditResults(")
     end = portal.index("async function loadAgencyClientAudits(", start)
     source = portal[start:end]
@@ -919,7 +1075,7 @@ def test_admin_agency_detail_caps_website_connections_per_workspace_and_reports_
 def test_admin_agency_detail_ui_displays_website_counts_and_per_workspace_truncation():
     from pathlib import Path
 
-    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text()
+    source = (Path(__file__).resolve().parents[1] / "admin_portal.html").read_text(encoding="utf-8")
     assert "workspace.website_connection_count" in source
     assert "workspace.website_connections_truncated" in source
     assert '"Showing latest "+workspace.website_connections.length+" of "+workspace.website_connection_count' in source
@@ -959,7 +1115,7 @@ def test_agency_client_inventory_includes_latest_website_status_in_one_page_scop
 def test_agency_client_portal_uses_batched_website_status_and_keeps_manual_refresh():
     from pathlib import Path
 
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("async function loadAgencyDashboard(")
     end = portal.index("async function loadAgencyClientAuditResults(", start)
     source = portal[start:end]
@@ -974,7 +1130,7 @@ def test_agency_client_portal_uses_batched_website_status_and_keeps_manual_refre
 def test_agency_team_workspace_access_save_preserves_grants_for_unloaded_client_pages():
     from pathlib import Path
 
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index('saveAccess.addEventListener("click"')
     end = portal.index('accessEditor.append(accessLabel, accessSelect, roleLabel, accessRole, saveAccess);', start)
     source = portal[start:end]
@@ -1006,7 +1162,7 @@ def test_agency_team_inventory_is_paginated_and_grants_are_scoped_to_loaded_work
 def test_agency_team_portal_loads_member_pages_with_only_visible_workspace_grants():
     from pathlib import Path
 
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("async function loadAgencyTeam(")
     end = portal.index("async function inviteAgencyTeam(", start)
     source = portal[start:end]
@@ -1023,7 +1179,7 @@ def test_agency_team_portal_loads_member_pages_with_only_visible_workspace_grant
 
 
 def test_account_clear_invalidates_pending_agency_team_page_requests():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("function clearAccountView()")
     end = portal.index('$("requestLoginCode")', start)
     source = portal[start:end]

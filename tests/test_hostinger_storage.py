@@ -32,11 +32,13 @@ def test_storage_config_requires_exact_https_bridge_endpoint(monkeypatch):
 def test_storage_keys_are_opaque_and_allow_listed():
     storage._validate_key("reports/" + "a" * 64 + ".pdf")
     storage._validate_key("logos/" + "b" * 64 + ".png")
+    storage._validate_key("scan-evidence/" + "c" * 64 + ".jpg")
     for invalid in (
         "../reports/" + "a" * 64 + ".pdf",
         "reports/customer-123/report.pdf",
         "logos/" + "c" * 64 + ".svg",
         "reports/" + "A" * 64 + ".pdf",
+        "scan-evidence/" + "D" * 64 + ".jpg",
     ):
         with pytest.raises(storage.HostingerStorageError):
             storage._validate_key(invalid)
@@ -82,6 +84,36 @@ def test_upload_report_requires_pdf_signature_and_verifies_receipt():
 def test_upload_report_rejects_non_pdf():
     with pytest.raises(storage.HostingerStorageError):
         storage.upload_report(b"not a pdf")
+
+
+def test_upload_scan_evidence_requires_bounded_jpeg_and_deterministic_identifier():
+    payload = b"\xff\xd8\xff" + b"evidence"
+    digest = hashlib.sha256(payload).hexdigest()
+
+    def fake_request(operation, key, body, mime_type):
+        assert operation == "upload"
+        assert key == "scan-evidence/" + "d" * 64 + ".jpg"
+        assert body == payload
+        assert mime_type == "image/jpeg"
+        return json.dumps({
+            "storage_key": key,
+            "sha256": digest,
+            "byte_size": len(payload),
+        }).encode("utf-8")
+
+    with patch.object(storage, "_request", side_effect=fake_request):
+        receipt = storage.upload_scan_evidence(payload, "d" * 64)
+
+    assert receipt.storage_key == "scan-evidence/" + "d" * 64 + ".jpg"
+    assert receipt.sha256 == digest
+    from hostinger_models import ScanEvidenceFile
+    key_column_length = ScanEvidenceFile.__table__.c.storage_key.type.length
+    assert len(receipt.storage_key) <= key_column_length <= 191
+    with pytest.raises(storage.HostingerStorageError):
+        storage.upload_scan_evidence(b"not a jpeg", "d" * 64)
+    with pytest.raises(storage.HostingerStorageError):
+        storage.upload_scan_evidence(payload, "invalid")
+
 
 
 def test_download_checks_sha256():
@@ -369,9 +401,11 @@ def test_storage_bridge_readme_declares_php_8_runtime_requirement():
 def test_storage_response_limits_reserve_large_bodies_for_downloads_only():
     report_key = "reports/" + "a" * 64 + ".pdf"
     logo_key = "logos/" + "b" * 64 + ".png"
+    evidence_key = "scan-evidence/" + "c" * 64 + ".jpg"
 
     assert storage._response_limit("download", report_key) == 25 * 1024 * 1024
     assert storage._response_limit("download", logo_key) == 5 * 1024 * 1024
+    assert storage._response_limit("download", evidence_key) == 256_000
     assert storage._response_limit("upload", report_key) == 64 * 1024
     assert storage._response_limit("delete", report_key) == 64 * 1024
 
@@ -404,6 +438,19 @@ def test_storage_bridge_nonce_cache_rejects_non_object_json_roots():
     assert "$decoded = json_decode($rawCache);" in bridge
     assert "if (!is_object($decoded)) return false;" in bridge
     assert "$entries = get_object_vars($decoded);" in bridge
+
+
+def test_storage_bridge_keeps_scan_evidence_private_bounded_and_idempotent():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    bridge = (root / "hostinger-storage" / "eaa-storage" / "api" / "index.php").read_text()
+    config = (root / "hostinger-storage" / "eaa-storage" / "config.example.php").read_text()
+    assert r"scan-evidence/([a-f0-9]{64})\.jpg" in bridge
+    assert "$privateRoot . '/scan-evidence'" in bridge
+    assert "min(256000, (int)($config['max_scan_evidence_bytes'] ?? 256000))" in bridge
+    assert "if ($existingSize === strlen($body)" in bridge
+    assert "'max_scan_evidence_bytes' => 256000" in config
 
 def test_report_generation_generic_failure_uses_durable_storage_compensation():
     from pathlib import Path

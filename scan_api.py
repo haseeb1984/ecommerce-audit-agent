@@ -1,6 +1,8 @@
 """Customer API for durable Hostinger-backed bulk scan submissions."""
+import asyncio
 import json
 import hashlib
+import logging
 from typing import Literal
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -12,14 +14,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth import verify_license_or_api_key
 from hostinger_database import get_hostinger_db
 from database import get_async_db
-from hostinger_models import ScanBatch, WebsiteScanJob, WebsiteScanResult, CustomerWebsite, AgencyAccount, AgencyClientWorkspace, AgencyClientWebsite
+from hostinger_models import ScanBatch, ScanEvidenceFile, WebsiteScanJob, WebsiteScanResult, CustomerWebsite, AgencyAccount, AgencyClientWorkspace, AgencyClientWebsite
 from models import SoftwareLicense
 from plan_features import plan_features
 from scan_queue import enqueue_scan_request, cancel_scan_batch, retry_failed_scan_job
 from ecommerce_agent import UniversalEcommerceAgent
+from hostinger_storage import HostingerStorageError, download_file
+from scan_evidence import (
+    add_private_screenshot_links,
+    available_evidence,
+    is_evidence_id,
+    render_scan_result_pdf,
+)
 
 router = APIRouter()
 _url_normalizer = UniversalEcommerceAgent()
+logger = logging.getLogger("scan_api")
 
 
 class AgencyWordPressAuditRequest(BaseModel):
@@ -446,6 +456,24 @@ async def get_scan_job_result(
     ))
     if result is None:
         raise HTTPException(status_code=404, detail="Scan result is not available yet.")
+    findings = json.loads(result.findings_json or "[]")
+    evidence_rows = (await db.execute(
+        select(ScanEvidenceFile).where(
+            ScanEvidenceFile.job_id == job.id,
+            ScanEvidenceFile.result_id == result.id,
+            ScanEvidenceFile.license_key == license_obj.license_key,
+            ScanEvidenceFile.status == "available",
+            ScanEvidenceFile.deleted_at.is_(None),
+        )
+    )).scalars().all()
+    findings = add_private_screenshot_links(
+        findings,
+        evidence_rows,
+        target_url=result.target_url,
+        url_for_evidence=lambda evidence_id: (
+            f"/api/v1/scan-jobs/{job.id}/screenshots/{evidence_id}"
+        ),
+    )
     return {
         "id": result.id,
         "job_id": result.job_id,
@@ -454,12 +482,124 @@ async def get_scan_job_result(
         "status": result.status,
         "overall_score": result.overall_score,
         "finding_count": result.finding_count,
-        "findings": json.loads(result.findings_json or "[]"),
+        "findings": findings,
         "check_outcomes": json.loads(result.check_outcomes_json or "[]"),
         "coverage": json.loads(result.coverage_json or "{}"),
         "summary": json.loads(result.summary_json or "{}"),
         "created_at": result.created_at,
     }
+
+
+@router.get(
+    "/api/v1/scan-jobs/{job_id}/screenshots/{evidence_id}",
+    response_class=Response,
+)
+async def download_scan_screenshot(
+    job_id: str,
+    evidence_id: str,
+    response: Response,
+    license_obj: SoftwareLicense = Depends(verify_license_or_api_key),
+    db: AsyncSession = Depends(get_hostinger_db),
+):
+    """Proxy one private screenshot after checking license, job, result and expiry ownership."""
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    if not is_evidence_id(evidence_id):
+        raise HTTPException(status_code=404, detail="Scan screenshot not found.")
+    job = await db.scalar(select(WebsiteScanJob).where(
+        WebsiteScanJob.id == job_id,
+        WebsiteScanJob.license_key == license_obj.license_key,
+    ))
+    if job is None:
+        raise HTTPException(status_code=404, detail="Scan screenshot not found.")
+    result = await db.scalar(select(WebsiteScanResult).where(
+        WebsiteScanResult.job_id == job.id,
+        WebsiteScanResult.license_key == license_obj.license_key,
+    ))
+    evidence = await db.scalar(select(ScanEvidenceFile).where(
+        ScanEvidenceFile.id == evidence_id,
+        ScanEvidenceFile.job_id == job.id,
+        ScanEvidenceFile.result_id == (result.id if result else ""),
+        ScanEvidenceFile.license_key == license_obj.license_key,
+        ScanEvidenceFile.status == "available",
+        ScanEvidenceFile.deleted_at.is_(None),
+    ))
+    if result is None or evidence is None or not available_evidence(evidence):
+        raise HTTPException(status_code=404, detail="Scan screenshot not found.")
+    try:
+        image_bytes = await asyncio.to_thread(download_file, evidence.storage_key, evidence.sha256)
+    except HostingerStorageError as exc:
+        logger.warning(
+            "Private scan screenshot read failed (job_id=%s, error_type=%s)",
+            job_id,
+            type(exc).__name__,
+        )
+        raise HTTPException(status_code=503, detail="Screenshot storage is temporarily unavailable.") from None
+    return Response(
+        content=image_bytes,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'inline; filename="audit-evidence.jpg"',
+        },
+    )
+
+
+@router.get("/api/v1/scan-jobs/{job_id}/report.pdf", response_class=Response)
+async def download_scan_job_report(
+    job_id: str,
+    response: Response,
+    license_obj: SoftwareLicense = Depends(verify_license_or_api_key),
+    db: AsyncSession = Depends(get_hostinger_db),
+):
+    """Generate a private PDF from a customer's persisted result and owned screenshots."""
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    job = await db.scalar(select(WebsiteScanJob).where(
+        WebsiteScanJob.id == job_id,
+        WebsiteScanJob.license_key == license_obj.license_key,
+        WebsiteScanJob.status == "completed",
+    ))
+    if job is None:
+        raise HTTPException(status_code=404, detail="Completed scan not found.")
+    result = await db.scalar(select(WebsiteScanResult).where(
+        WebsiteScanResult.job_id == job.id,
+        WebsiteScanResult.license_key == license_obj.license_key,
+        WebsiteScanResult.status == "completed",
+    ))
+    if result is None:
+        raise HTTPException(status_code=404, detail="Scan result is not available.")
+    try:
+        pdf_bytes = await render_scan_result_pdf(
+            db,
+            job_id=job.id,
+            license_key=license_obj.license_key,
+            target_url=result.target_url,
+            result_id=result.id,
+            findings=json.loads(result.findings_json or "[]"),
+            check_outcomes=json.loads(result.check_outcomes_json or "[]"),
+            coverage=json.loads(result.coverage_json or "{}"),
+            summary=json.loads(result.summary_json or "{}"),
+        )
+    except (TypeError, ValueError) as exc:
+        logger.error(
+            "Persisted scan result could not be rendered (job_id=%s, error_type=%s)",
+            job_id,
+            type(exc).__name__,
+        )
+        raise HTTPException(status_code=503, detail="The saved scan report could not be rendered.") from None
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'attachment; filename="ecommerce-audit-scan.pdf"',
+        },
+    )
 
 
 @router.get("/api/v1/websites")

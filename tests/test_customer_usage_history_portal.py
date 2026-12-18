@@ -50,7 +50,7 @@ from pathlib import Path
 
 
 def test_customer_portal_renders_usage_events_from_account_usage_response():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
 
     assert 'id="usageHistoryHeading">Usage history' in portal
     assert 'renderUsageHistory(usage.history);' in portal
@@ -60,7 +60,7 @@ def test_customer_portal_renders_usage_events_from_account_usage_response():
 
 
 def test_customer_usage_history_uses_text_nodes_and_clears_on_account_switch():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
 
     assert 'title.textContent = String(item.event_type || "Usage event")' in portal
     assert 'metadata.textContent = serialized ? serialized.slice(0, 1200)' in portal
@@ -71,7 +71,7 @@ def test_customer_usage_history_uses_text_nodes_and_clears_on_account_switch():
 
 
 def test_customer_bulk_scan_reuses_request_id_until_success_or_payload_change():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("async function submitBulkScans()")
     end = portal.index('$("submitBulkScans").addEventListener', start)
     source = portal[start:end]
@@ -86,7 +86,7 @@ def test_customer_bulk_scan_reuses_request_id_until_success_or_payload_change():
 
 
 def test_customer_account_switch_clears_pending_bulk_scan_idempotency_key():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("function clearAccountView()")
     end = portal.index("\n  }", start)
     source = portal[start:end]

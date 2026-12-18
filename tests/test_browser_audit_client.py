@@ -9,13 +9,26 @@ import pytest
 import browser_audit_client
 
 
+class _FakeStreamResponse:
+    headers = {}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def aiter_bytes(self, chunk_size=None):
+        yield self.content
+
+
 @pytest.mark.asyncio
 async def test_browser_client_signs_request_and_accepts_matching_response(monkeypatch):
     monkeypatch.setenv("BROWSER_AUDIT_SERVICE_URL", "https://browser.internal.example/")
     monkeypatch.setenv("BROWSER_AUDIT_SHARED_SECRET", "s" * 40)
     captured = {}
 
-    class FakeResponse:
+    class FakeResponse(_FakeStreamResponse):
         status_code = 200
         def raise_for_status(self):
             return None
@@ -26,6 +39,9 @@ async def test_browser_client_signs_request_and_accepts_matching_response(monkey
                 "check_outcomes": [],
                 "summary": {},
             }
+        @property
+        def content(self):
+            return json.dumps(self.json()).encode()
 
     class FakeClient:
         def __init__(self, *args, **kwargs):
@@ -35,7 +51,8 @@ async def test_browser_client_signs_request_and_accepts_matching_response(monkey
             return self
         async def __aexit__(self, *args):
             return None
-        async def post(self, url, *, content, headers):
+        def stream(self, method, url, *, content, headers):
+            assert method == "POST"
             captured["url"] = url
             captured["body"] = content
             captured["headers"] = headers
@@ -53,6 +70,12 @@ async def test_browser_client_signs_request_and_accepts_matching_response(monkey
     assert result["check_outcomes"] == []
     assert captured["url"] == "https://browser.internal.example/v1/audit"
     assert captured["payload"]["target_url"] == "https://shop.example/"
+    assert captured["payload"]["capture_issue_screenshots"] is True
+    await browser_audit_client.run_browser_audit(
+        "https://shop.example/",
+        capture_issue_screenshots=False,
+    )
+    assert captured["payload"]["capture_issue_screenshots"] is False
 
 
 @pytest.mark.asyncio
@@ -94,18 +117,21 @@ async def test_browser_client_rejects_non_object_json_response(monkeypatch, payl
     monkeypatch.setenv("BROWSER_AUDIT_SERVICE_URL", "https://browser.internal.example")
     monkeypatch.setenv("BROWSER_AUDIT_SHARED_SECRET", "s" * 40)
 
-    class FakeResponse:
+    class FakeResponse(_FakeStreamResponse):
         status_code = 200
         def raise_for_status(self):
             return None
         def json(self):
             return payload
+        @property
+        def content(self):
+            return json.dumps(self.json()).encode()
 
     class FakeClient:
         def __init__(self, *args, **kwargs): pass
         async def __aenter__(self): return self
         async def __aexit__(self, *args): return None
-        async def post(self, *args, **kwargs): return FakeResponse()
+        def stream(self, *args, **kwargs): return FakeResponse()
 
     monkeypatch.setattr(browser_audit_client.httpx, "AsyncClient", FakeClient)
     with pytest.raises(browser_audit_client.BrowserAuditUnavailable):
@@ -117,7 +143,7 @@ async def test_browser_client_rejects_malformed_result_shape(monkeypatch):
     monkeypatch.setenv("BROWSER_AUDIT_SERVICE_URL", "https://browser.internal.example")
     monkeypatch.setenv("BROWSER_AUDIT_SHARED_SECRET", "s" * 40)
 
-    class FakeResponse:
+    class FakeResponse(_FakeStreamResponse):
         status_code = 200
         def raise_for_status(self):
             return None
@@ -127,12 +153,15 @@ async def test_browser_client_rejects_malformed_result_shape(monkeypatch):
                 "findings": {},
                 "check_outcomes": [],
             }
+        @property
+        def content(self):
+            return json.dumps(self.json()).encode()
 
     class FakeClient:
         def __init__(self, *args, **kwargs): pass
         async def __aenter__(self): return self
         async def __aexit__(self, *args): return None
-        async def post(self, url, *, content, headers):
+        def stream(self, url, *, content, headers):
             captured["request_id"] = json.loads(content)["request_id"]
             return FakeResponse()
 
@@ -147,19 +176,68 @@ async def test_browser_client_rejects_mismatched_response(monkeypatch):
     monkeypatch.setenv("BROWSER_AUDIT_SERVICE_URL", "https://browser.internal.example")
     monkeypatch.setenv("BROWSER_AUDIT_SHARED_SECRET", "s" * 40)
 
-    class FakeResponse:
+    class FakeResponse(_FakeStreamResponse):
         status_code = 200
         def raise_for_status(self):
             return None
         def json(self):
             return {"request_id": "wrong", "findings": [], "check_outcomes": []}
+        @property
+        def content(self):
+            return json.dumps(self.json()).encode()
 
     class FakeClient:
         def __init__(self, *args, **kwargs): pass
         async def __aenter__(self): return self
         async def __aexit__(self, *args): return None
-        async def post(self, *args, **kwargs): return FakeResponse()
+        def stream(self, *args, **kwargs): return FakeResponse()
 
     monkeypatch.setattr(browser_audit_client.httpx, "AsyncClient", FakeClient)
     with pytest.raises(browser_audit_client.BrowserAuditUnavailable):
         await browser_audit_client.run_browser_audit("https://shop.example/")
+
+
+@pytest.mark.asyncio
+async def test_browser_client_rejects_oversized_service_response(monkeypatch):
+    monkeypatch.setenv("BROWSER_AUDIT_SERVICE_URL", "https://browser.internal.example")
+    monkeypatch.setenv("BROWSER_AUDIT_SHARED_SECRET", "s" * 40)
+
+    class FakeResponse:
+        status_code = 200
+        headers = {}
+        content = b"x" * (browser_audit_client.MAX_BROWSER_RESPONSE_BYTES + 1)
+
+        def raise_for_status(self):
+            return None
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return None
+        async def aiter_bytes(self, chunk_size=None):
+            for offset in range(0, len(self.content), 64_000):
+                yield self.content[offset:offset + 64_000]
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): return None
+        def stream(self, *args, **kwargs): return FakeResponse()
+
+    monkeypatch.setattr(browser_audit_client.httpx, "AsyncClient", FakeClient)
+    with pytest.raises(browser_audit_client.BrowserAuditUnavailable, match="size limit"):
+        await browser_audit_client.run_browser_audit("https://shop.example/")
+
+
+@pytest.mark.asyncio
+async def test_browser_client_rejects_declared_oversize_before_reading_body():
+    class FakeResponse:
+        headers = {
+            "content-length": str(browser_audit_client.MAX_BROWSER_RESPONSE_BYTES + 1),
+        }
+
+        async def aiter_bytes(self, chunk_size=None):
+            raise AssertionError("oversized response body must not be read")
+            yield b""
+
+    with pytest.raises(browser_audit_client.BrowserAuditUnavailable, match="size limit"):
+        await browser_audit_client._read_bounded_response_body(FakeResponse())

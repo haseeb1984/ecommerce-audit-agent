@@ -18,7 +18,7 @@ def test_agency_client_inventory_endpoint_has_deterministic_bounded_pagination()
 
 
 def test_agency_client_portal_appends_pages_without_dropping_existing_workspace_options():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("async function loadAgencyDashboard(")
     end = portal.index("async function loadAgencyClientAuditResults(", start)
     source = portal[start:end]
@@ -34,7 +34,7 @@ def test_agency_client_portal_appends_pages_without_dropping_existing_workspace_
 
 
 def test_customer_account_clear_invalidates_agency_client_page_requests():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("function clearAccountView()")
     end = portal.index('$("requestLoginCode")', start)
     source = portal[start:end]
@@ -54,7 +54,7 @@ def test_agency_usage_endpoint_returns_bounded_workspace_pages_and_global_total(
 
 
 def test_agency_usage_portal_supports_load_more_and_session_stale_response_guards():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("async function loadAgencyUsage(")
     end = portal.index("async function loadAgencyDashboard(", start)
     source = portal[start:end]
@@ -68,7 +68,7 @@ def test_agency_usage_portal_supports_load_more_and_session_stale_response_guard
 
 
 def test_account_clear_invalidates_pending_agency_usage_requests():
-    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text()
+    portal = (Path(__file__).resolve().parents[1] / "customer_portal.html").read_text(encoding="utf-8")
     start = portal.index("function clearAccountView()")
     end = portal.index('$("requestLoginCode")', start)
     source = portal[start:end]
