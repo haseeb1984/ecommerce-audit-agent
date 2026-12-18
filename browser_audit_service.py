@@ -784,10 +784,42 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         const labels = el.labels ? [...el.labels].map(label => (label.innerText || label.textContent || '').trim()).filter(Boolean).join(' ') : '';
                         return !(aria || labelledByText || title || text || alt || labels);
                       }).length;
+                      const visible = el => {
+                        const rect = el.getBoundingClientRect(), style = getComputedStyle(el);
+                        return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+                      };
+                      const language = (document.documentElement?.getAttribute('lang') || '').trim();
+                      const mainLandmarks = [...document.querySelectorAll('main,[role="main"]')].filter(visible).length;
+                      const idCounts = new Map();
+                      for (const el of document.querySelectorAll('[id]')) {
+                        const id = el.id;
+                        if (id) idCounts.set(id, (idCounts.get(id) || 0) + 1);
+                      }
+                      const duplicateIdCount = [...idCounts.values()].filter(count => count > 1).length;
+                      const referenceAttributes = ['aria-labelledby','aria-describedby','aria-controls','aria-owns','aria-errormessage'];
+                      let unresolvedAriaReferenceCount = 0;
+                      for (const el of document.querySelectorAll(referenceAttributes.map(name => '[' + name + ']').join(','))) {
+                        for (const attribute of referenceAttributes) {
+                          const value = (el.getAttribute(attribute) || '').trim();
+                          if (!value) continue;
+                          for (const id of value.split(/\\s+/)) {
+                            if (!document.getElementById(id) || idCounts.get(id) !== 1) unresolvedAriaReferenceCount += 1;
+                          }
+                        }
+                      }
+                      const focusableSelector = 'a[href],area[href],button,input,select,textarea,iframe,object,embed,[tabindex]';
+                      const ariaHiddenFocusableCount = [...document.querySelectorAll('[aria-hidden="true"]')].reduce((total, hidden) => {
+                        const candidates = [hidden, ...hidden.querySelectorAll(focusableSelector)];
+                        return total + candidates.filter(el => el.tabIndex >= 0 && visible(el)).length;
+                      }, 0);
                       return {image_count: images.length, images_missing_alt: missingAlt,
                         control_count: controls.length, controls_without_name: withoutName,
                         positive_tabindex_count: controls.filter(el => el.tabIndex > 0).length,
-                        negative_tabindex_count: controls.filter(el => el.getAttribute('tabindex') === '-1').length};
+                        negative_tabindex_count: controls.filter(el => el.getAttribute('tabindex') === '-1').length,
+                        document_language: language, document_language_valid: /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language),
+                        main_landmark_count: mainLandmarks, duplicate_id_count: duplicateIdCount,
+                        unresolved_aria_reference_count: unresolvedAriaReferenceCount,
+                        aria_hidden_focusable_count: ariaHiddenFocusableCount};
                     }""")
                     outcomes.extend([
                       {
@@ -816,6 +848,51 @@ async def audit(payload: BrowserAuditRequest, request: Request,
                         "method": "Playwright rendered DOM accessible-name presence heuristic",
                         "evidence": _format_accessibility_evidence(accessibility_summary),
                         "evidence_ref": "browser.accessibility.controls",
+                      },
+                      {
+                        "check_id": "accessibility.rendered_document_language",
+                        "category": "accessibility", "page_url": _safe_evidence_url(page.url),
+                        "outcome": "pass" if accessibility_summary["document_language_valid"] else "warning",
+                        "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "method": "Playwright hydrated document language attribute inspection",
+                        "evidence": f"Rendered document language: {accessibility_summary['document_language'] or 'missing'}; basic language-tag syntax valid: {accessibility_summary['document_language_valid']}.",
+                        "evidence_ref": "browser.accessibility.document_language",
+                      },
+                      {
+                        "check_id": "accessibility.rendered_main_landmark",
+                        "category": "accessibility", "page_url": _safe_evidence_url(page.url),
+                        "outcome": "pass" if accessibility_summary["main_landmark_count"] == 1 else "warning",
+                        "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "method": "Playwright rendered visible main landmark count",
+                        "evidence": f"Visible native main/role=main landmarks: {accessibility_summary['main_landmark_count']}. Inspect the rendered accessibility tree before changing templates.",
+                        "evidence_ref": "browser.accessibility.main_landmark",
+                      },
+                      {
+                        "check_id": "accessibility.rendered_duplicate_ids",
+                        "category": "accessibility", "page_url": _safe_evidence_url(page.url),
+                        "outcome": "warning" if accessibility_summary["duplicate_id_count"] else "pass",
+                        "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "method": "Playwright hydrated DOM duplicate ID count",
+                        "evidence": f"Duplicate ID values in rendered DOM: {accessibility_summary['duplicate_id_count']}.",
+                        "evidence_ref": "browser.accessibility.duplicate_ids",
+                      },
+                      {
+                        "check_id": "accessibility.rendered_aria_references",
+                        "category": "accessibility", "page_url": _safe_evidence_url(page.url),
+                        "outcome": "warning" if accessibility_summary["unresolved_aria_reference_count"] else "pass",
+                        "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "method": "Playwright hydrated DOM ARIA ID-reference resolution",
+                        "evidence": f"Unresolved or non-unique ARIA ID references: {accessibility_summary['unresolved_aria_reference_count']}.",
+                        "evidence_ref": "browser.accessibility.aria_references",
+                      },
+                      {
+                        "check_id": "accessibility.rendered_aria_hidden_focusables",
+                        "category": "accessibility", "page_url": _safe_evidence_url(page.url),
+                        "outcome": "warning" if accessibility_summary["aria_hidden_focusable_count"] else "pass",
+                        "observed_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "method": "Playwright hydrated DOM focusable descendants of aria-hidden content",
+                        "evidence": f"Visible focusable elements inside aria-hidden content: {accessibility_summary['aria_hidden_focusable_count']}.",
+                        "evidence_ref": "browser.accessibility.aria_hidden_focusables",
                       },
                     ])
                     contrast_summary = await page.evaluate(r"""() => {
