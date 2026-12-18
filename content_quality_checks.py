@@ -78,13 +78,27 @@ def _normalized_visible_text(html: str) -> str:
     return " ".join(normalized.split())
 
 
+def _visible_text_shingles(words: list[str], *, width: int = 5, maximum: int = 2500) -> set[str]:
+    """Build a deterministic, bounded word-shingle signature for near-duplicate review."""
+    total = len(words) - width + 1
+    if total <= 0:
+        return set()
+    if total <= maximum:
+        positions = range(total)
+    else:
+        # Evenly sample across the document so long pages cannot dominate memory.
+        positions = sorted({round(index * (total - 1) / (maximum - 1)) for index in range(maximum)})
+    return {" ".join(words[index:index + width]) for index in positions}
+
+
 def inspect_content_quality(
     html: str,
     page_url: str,
     *,
     prior_fingerprints: Mapping[str, str] | None = None,
+    prior_shingles: dict[str, set[str]] | None = None,
 ) -> tuple[list[AuditFinding], list[CheckOutcome], str | None]:
-    """Return low-volume/exact-duplicate review signals and explicit outcomes."""
+    """Return bounded content-volume, exact-duplicate and near-duplicate review signals."""
     normalized_text = _normalized_visible_text(html)
     words = re.findall(r"[\w]+(?:['’\-][\w]+)*", normalized_text, flags=re.UNICODE)
     word_count = len(words)
@@ -196,5 +210,78 @@ def inspect_content_quality(
         method="bounded exact normalized source-text fingerprint comparison",
         evidence=duplicate_evidence,
         evidence_ref="content.exact_duplicate_copy",
+    ))
+
+    near_duplicate_evidence = (
+        f"Near-duplicate comparison requires at least {FINGERPRINT_MIN_WORDS} visible words and a prior eligible page in the bounded crawl sample."
+    )
+    near_duplicate_outcome = "not_assessed"
+    if word_count >= FINGERPRINT_MIN_WORDS and prior_shingles is not None:
+        current_shingles = _visible_text_shingles(words)
+        comparable_pages = [
+            (prior_url, prior_signature)
+            for prior_url, prior_signature in prior_shingles.items()
+            if prior_url != page_url and prior_signature
+        ]
+        near_matches: list[tuple[str, float]] = []
+        if current_shingles and comparable_pages:
+            for prior_url, prior_signature in comparable_pages:
+                union_size = len(current_shingles | prior_signature)
+                if not union_size:
+                    continue
+                similarity = len(current_shingles & prior_signature) / union_size
+                if similarity >= 0.92:
+                    near_matches.append((prior_url, similarity))
+        if near_matches:
+            near_duplicate_outcome = "warning"
+            near_duplicate_evidence = (
+                "The normalized visible-text sample is highly similar to another eligible page in this bounded crawl: "
+                + "; ".join(f"{url} ({score:.0%} five-word-shingle similarity)" for url, score in near_matches[:5])
+                + ". Shared template text can contribute to similarity; review both pages in context."
+            )
+            findings.append(AuditFinding(
+                category="content_quality",
+                title="Near-duplicate visible content needs editorial review",
+                status="manual_review_required",
+                severity="low",
+                evidence=near_duplicate_evidence,
+                explanation=(
+                    "Highly similar source text can be intentional for product variants, localized pages, or repeated catalog templates. "
+                    "This bounded comparison is a review signal, not a search-engine duplicate-content verdict."
+                ),
+                recommendation=(
+                    "Compare the pages' purpose, product details, audience, locale, canonical URLs, and unique information. "
+                    "Improve genuinely distinct pages with useful content; consolidate only when the owner confirms they represent the same page intent."
+                ),
+                verification_steps=[
+                    "Review the paired rendered pages and identify the shared and page-specific information.",
+                    "Check canonical, locale, product-variant and filter intent before making structural changes.",
+                    "Confirm any content consolidation with the site owner.",
+                ],
+                source_url=page_url,
+                test_method="bounded Jaccard comparison of sampled five-word shingles from normalized static visible text",
+                evidence_confidence="limited",
+            ))
+        elif comparable_pages:
+            near_duplicate_outcome = "pass"
+            near_duplicate_evidence = (
+                f"No prior eligible page reached the 92% near-duplicate review threshold; {len(comparable_pages)} earlier page signature(s) were compared. "
+                "The comparison is bounded and does not assess editorial quality or JavaScript-rendered text."
+            )
+        else:
+            near_duplicate_evidence = (
+                "No earlier eligible page signature was available in this crawl, so pairwise near-duplicate comparison was not assessed."
+            )
+        # Keep at most one compact signature per eligible page in the crawl index.
+        prior_shingles[page_url] = current_shingles
+    outcomes.append(CheckOutcome(
+        check_id="content.near_duplicate_copy",
+        category="content_quality",
+        page_url=page_url,
+        outcome=near_duplicate_outcome,
+        observed_at_utc=observed_at,
+        method="bounded Jaccard comparison of sampled five-word shingles from normalized static visible text",
+        evidence=near_duplicate_evidence,
+        evidence_ref="content.near_duplicate_copy",
     ))
     return findings, outcomes, fingerprint
