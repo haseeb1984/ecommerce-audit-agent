@@ -3652,7 +3652,6 @@ async def get_agency_team_branding(
 
 @app.get("/api/v1/agency/team/branding/logo", response_class=Response)
 async def get_agency_team_branding_logo(
-    response: Response,
     identity=Depends(require_agency_team_session),
     operational_db: AsyncSession = Depends(get_hostinger_db),
 ):
@@ -3674,8 +3673,6 @@ async def get_agency_team_branding_logo(
         logger.error("Agency team brand logo read failed (error_type=storage)")
         raise HTTPException(status_code=503, detail="Agency logo storage is temporarily unavailable.") from None
     mime_type = item.logo_mime_type if item.logo_mime_type in {"image/png", "image/jpeg", "image/webp"} else "application/octet-stream"
-    response.headers["Cache-Control"] = "no-store, private"
-    response.headers["Pragma"] = "no-cache"
     return Response(
         content=logo_bytes,
         media_type=mime_type,
