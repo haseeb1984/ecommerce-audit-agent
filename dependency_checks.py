@@ -54,8 +54,8 @@ class _ScriptSourceParser(HTMLParser):
             is_stylesheet = "stylesheet" in rel_tokens
             is_style_preload = "preload" in rel_tokens and asset_type == "style"
             is_script_preload = (
-                ("modulepreload" in rel_tokens or "preload" in rel_tokens)
-                and asset_type == "script"
+                "modulepreload" in rel_tokens
+                or ("preload" in rel_tokens and asset_type == "script")
             )
             source = values.get("href", "").strip() if is_stylesheet or is_style_preload or is_script_preload else ""
             resource_kind = "style" if is_stylesheet or is_style_preload else "script"
