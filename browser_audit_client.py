@@ -19,6 +19,18 @@ class BrowserAuditUnavailable(RuntimeError):
 MAX_BROWSER_RESPONSE_BYTES = 3_000_000
 
 
+def browser_audit_configured() -> bool:
+    """Return whether the isolated browser service has a valid HTTPS origin and strong shared secret."""
+    secret = os.getenv("BROWSER_AUDIT_SHARED_SECRET", "")
+    if len(secret.encode("utf-8")) < 32:
+        return False
+    try:
+        _browser_service_base_url(os.getenv("BROWSER_AUDIT_SERVICE_URL", ""))
+    except BrowserAuditUnavailable:
+        return False
+    return True
+
+
 async def _read_bounded_response_body(response: httpx.Response) -> bytes:
     content_length = response.headers.get("content-length")
     if content_length is not None:
