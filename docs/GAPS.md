@@ -57,7 +57,7 @@
 
 - `agency_portal.html` now shows assigned-workspace WordPress connection readiness, host, heartbeat health and last-seen time. Submission is disabled when there is no active connection; stale heartbeats are visible without blocking an otherwise active connection.
 - `/api/v1/agency/team/workspaces` returns active-site health in one query scoped to the current authorized workspace page. Naive MySQL timestamps are normalized to UTC before serialization.
-- Audit history refresh is labeled on demand; owner-managed team/member/workspace controls remain in the customer portal. A separate agency PDF remains explicitly deferred by `product-scope-and-package-contract.md`.
+- Audit history refresh is labeled on demand; owner-managed team/member/workspace controls remain in the customer portal. Agency owner and team result views now expose evidence coverage/check outcomes and workspace-scoped private PDF downloads; source PDFs include the client workspace and entitled white-label identity. Non-production storage, authorization and browser/PDF acceptance remain open.
 - Agency regression run: 104 passed with `--noconftest` and placeholder database URLs; no database fixtures/connections were used. Three existing deprecation warnings remain.
 - Browser UX, real WordPress heartbeat behavior, PostgreSQL/MySQL concurrency and staging acceptance remain unverified. See `docs/agency-portal-requirement-matrix.md` for requirement-level status.
 
