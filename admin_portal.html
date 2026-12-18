@@ -386,20 +386,22 @@ async function runCustomerAccountAction(action){
  if(reason.trim().length<3){status("A support reason of at least 3 characters is required.","error");return}
  const labels={suspend:"Suspend all licenses",reactivate:"Reactivate all licenses",revoke_sessions:"Revoke all browser sessions"};
  if(!window.confirm(labels[action]+" for "+targetEmail+"?")||actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
+ let currentDetailVersion=targetDetailVersion;
  try{
   const r=await guardedFetch("/api/v1/admin/customers/actions",{method:"POST",headers:{"X-Admin-Key":key,"Content-Type":"application/json"},body:JSON.stringify({action,reason:reason.trim(),confirm_email:targetEmail})});
   const d=await r.json().catch(()=>({}));
   if(actionSessionVersion!==adminSessionVersion||targetDetailVersion!==customerDetailRequestVersion||targetEmail!==selectedCustomerEmail)return;
   if(!r.ok)throw Error(d.detail||"Customer action failed ("+r.status+")");
   if(targetDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
-  const detailRefresh=loadCustomerAccount(targetEmail),detailRefreshVersion=customerDetailRequestVersion;
+  const detailRefresh=loadCustomerAccount(targetEmail);
+  currentDetailVersion=customerDetailRequestVersion;
   await detailRefresh;
-  if(actionSessionVersion!==adminSessionVersion||detailRefreshVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
+  if(actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
   await loadCustomerDirectory();
-  if(actionSessionVersion!==adminSessionVersion||detailRefreshVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
+  if(actionSessionVersion!==adminSessionVersion||currentDetailVersion!==customerDetailRequestVersion||selectedCustomerEmail!==targetEmail)return;
   await refreshActions(true);
-  if(actionSessionVersion===adminSessionVersion&&detailRefreshVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status(d.message||labels[action]+" completed for "+targetEmail+".","success");
- }catch(e){if(actionSessionVersion===adminSessionVersion&&targetDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
+  if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&selectedCustomerEmail===targetEmail)status(d.message||labels[action]+" completed for "+targetEmail+".","success");
+ }catch(e){if(actionSessionVersion===adminSessionVersion&&currentDetailVersion===customerDetailRequestVersion&&targetEmail===selectedCustomerEmail)status(e.message,"error")}
 }
 $("customerDirectoryPrev").addEventListener("click",()=>loadCustomerDirectory(Math.max(0,customerDirectoryOffset-customerDirectoryLimit)).catch(e=>status(e.message,"error")));
 $("customerDirectoryNext").addEventListener("click",()=>loadCustomerDirectory(customerDirectoryOffset+customerDirectoryLimit).catch(e=>status(e.message,"error")));
