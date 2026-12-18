@@ -109,7 +109,7 @@ async def run_browser_audit(
                     "X-Audit-Signature": f"sha256={signature}",
                 },
             ) as response:
-                if response.status_code in (401, 403, 422):
+                if response.status_code in (401, 403, 409, 422):
                     raise BrowserAuditUnavailable(
                         f"Browser service rejected the audit request (HTTP {response.status_code})"
                     )
