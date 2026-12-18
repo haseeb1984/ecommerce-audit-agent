@@ -235,11 +235,14 @@ async def render_scan_result_pdf(
     coverage: dict,
     summary: dict,
     client_name: str | None = None,
+    branding_enabled: bool = True,
 ) -> bytes:
-    """Render a scoped scan result using authorized captures and the owner's saved branding."""
-    branding = await db.scalar(select(CustomerBranding).where(
-        CustomerBranding.license_key == license_key
-    ))
+    """Render a scoped scan result using authorized captures and entitled owner branding."""
+    branding = None
+    if branding_enabled:
+        branding = await db.scalar(select(CustomerBranding).where(
+            CustomerBranding.license_key == license_key
+        ))
     brand_name = branding.brand_name if branding else None
     brand_color = branding.primary_color if branding else None
     brand_logo_bytes = None
