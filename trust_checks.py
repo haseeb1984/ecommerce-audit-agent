@@ -18,6 +18,7 @@ PATTERNS = {
 ASSET_HINTS = {
     "payment": re.compile(r"visa|mastercard|amex|paypal|apple.?pay|google.?pay|klarna|payment|stripe", re.I),
     "guarantee": re.compile(r"guarantee|money.?back|refund|warranty|return.?policy|secure.?checkout", re.I),
+    "shipping": re.compile(r"shipping|delivery|dispatch|track.?order", re.I),
     "reviews": re.compile(r"review|testimonial|trustpilot|yotpo|judge.?me|rating|stars?", re.I),
     "security": re.compile(r"ssl.?secure|secure|security|norton|mcafee|trust.?seal|verified|protection|badge", re.I),
 }
