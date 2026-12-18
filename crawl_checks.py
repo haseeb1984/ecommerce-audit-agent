@@ -2359,6 +2359,12 @@ async def run_bounded_site_crawl(
                 findings=[item for item in header_quality_findings if item.category == "security_cookies"],
                 method="static Set-Cookie attribute inspection; cookie values are not retained",
             )
+            _record_static_check_outcome(
+                outcome_records, check_id="security_headers.cors_policy",
+                category="security_headers", page_url=final_url,
+                findings=[item for item in header_quality_findings if item.category == "security_cors"],
+                method="static observed CORS response-header review",
+            )
             standard_header_findings = inspect_standard_security_headers(page_headers, final_url)
             findings.extend(standard_header_findings)
             _record_static_check_outcome(
