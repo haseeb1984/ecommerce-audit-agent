@@ -398,9 +398,10 @@ async function refreshActions(reset=true){
 }
 let billingMirrorNextOffset=0;
 async function reconcileBillingHistory(){
+ const actionSessionVersion=adminSessionVersion;
  const button=$("billingMirrorReconcile");
  if(button.disabled)return;
- if(!window.confirm("Reconcile up to 200 canonical payment webhook records into Hostinger operational billing history? This does not change customer entitlements."))return;
+ if(!window.confirm("Reconcile up to 200 canonical payment webhook records into Hostinger operational billing history? This does not change customer entitlements.")||actionSessionVersion!==adminSessionVersion)return;
  button.disabled=true;
  try{
   const query=new URLSearchParams({limit:"200",offset:String(billingMirrorNextOffset)});
@@ -416,9 +417,10 @@ async function reconcileBillingHistory(){
 }
 $("billingMirrorReconcile").addEventListener("click",reconcileBillingHistory);
 async function retryBillingMirrorDeliveries(){
+ const actionSessionVersion=adminSessionVersion;
  const button=$("billingMirrorRetry");
  if(button.disabled)return;
- if(!window.confirm("Make up to 200 pending billing-history mirror deliveries eligible on the next scheduled worker cycle? This does not change customer entitlements."))return;
+ if(!window.confirm("Make up to 200 pending billing-history mirror deliveries eligible on the next scheduled worker cycle? This does not change customer entitlements.")||actionSessionVersion!==adminSessionVersion)return;
  button.disabled=true;
  try{
   const d=await api("/api/v1/admin/billing/mirror-retry?limit=200",{method:"POST"});
@@ -714,7 +716,7 @@ async function retrySyncOutbox(queue,button){
  if(button.disabled||!key)return;
  const requestSessionVersion=adminSessionVersion;
  const labels={customer_lifecycle:"customer lifecycle",customer_email_identity:"customer email identity",billing_mirror:"billing mirror"};const label=labels[queue];if(!label)return;
- if(!window.confirm("Make up to 200 pending "+label+" synchronization events eligible on the next scheduled worker cycle? This does not directly change account access or billing entitlements."))return;
+ if(!window.confirm("Make up to 200 pending "+label+" synchronization events eligible on the next scheduled worker cycle? This does not directly change account access or billing entitlements.")||requestSessionVersion!==adminSessionVersion)return;
  button.disabled=true;
  try{
   const query=new URLSearchParams({queue,limit:"200"});
