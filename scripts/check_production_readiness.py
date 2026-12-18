@@ -186,7 +186,11 @@ def _configuration_status() -> tuple[list[str], list[str]]:
     details: list[str] = []
 
     for group, names in REQUIRED_ENV_GROUPS.items():
-        if group == "hostinger_private_storage":
+        if group == "admin_access":
+            ready = len(os.getenv("ADMIN_API_KEY", "").encode("utf-8")) >= 32
+            if not ready:
+                details.append("ADMIN_API_KEY must contain at least 32 bytes of secret material")
+        elif group == "hostinger_private_storage":
             storage_url_ready = _valid_hostinger_storage_url(
                 os.getenv("HOSTINGER_STORAGE_BASE_URL", "")
             )
@@ -214,12 +218,12 @@ def _configuration_status() -> tuple[list[str], list[str]]:
             worker_url_ready = _valid_scan_worker_url(os.getenv("SCAN_WORKER_URL", ""))
             # The scheduled GitHub Actions workflow injects CRON_SECRET.
             # SCAN_WORKER_TOKEN is accepted by direct API invocations only.
-            worker_secret_ready = bool(os.getenv("CRON_SECRET", "").strip())
+            worker_secret_ready = len(os.getenv("CRON_SECRET", "").encode("utf-8")) >= 32
             ready = worker_url_ready and worker_secret_ready
             if not worker_url_ready:
                 details.append("SCAN_WORKER_URL must be a valid HTTPS URL without embedded credentials or a fragment")
             if not worker_secret_ready:
-                details.append("CRON_SECRET must be configured for the scheduled GitHub Actions scan worker")
+                details.append("CRON_SECRET must contain at least 32 bytes for the scheduled GitHub Actions scan worker")
         elif group == "pagespeed_audits":
             ready = any(os.getenv(name, "").strip() for name in names)
         elif group == "paddle_price_catalog":
@@ -236,12 +240,12 @@ def _configuration_status() -> tuple[list[str], list[str]]:
             if not ready:
                 details.append("PUBLIC_APP_URL must be an HTTPS URL with a hostname and no embedded credentials")
         elif group == "public_contact_form":
-            contact_secret_ready = bool(os.getenv("EAA_CONTACT_FORM_SECRET", "").strip())
+            contact_secret_ready = len(os.getenv("EAA_CONTACT_FORM_SECRET", "").encode("utf-8")) >= 32
             recipient = os.getenv("EAA_CONTACT_TO_EMAIL", "").strip()
             recipient_ready = bool(re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient))
             ready = contact_secret_ready and recipient_ready
             if not contact_secret_ready:
-                details.append("EAA_CONTACT_FORM_SECRET must be configured for signed public contact requests")
+                details.append("EAA_CONTACT_FORM_SECRET must contain at least 32 bytes for signed public contact requests")
             if not recipient_ready:
                 details.append("EAA_CONTACT_TO_EMAIL must be a valid email address for public contact delivery")
         else:
