@@ -3834,6 +3834,7 @@ async def download_agency_scan_report(
             check_outcomes=json.loads(result.check_outcomes_json or "[]"),
             coverage=json.loads(result.coverage_json or "{}"),
             summary=json.loads(result.summary_json or "{}"),
+            client_name=_workspace.display_name,
         )
     except Exception as exc:
         logger.error(
