@@ -239,7 +239,7 @@ def _schema_brand_values(products: list[dict[str, Any]]) -> set[str]:
             else:
                 value = None
             if isinstance(value, str) and value.strip():
-                result.add(re.sub(r"\\s+", " ", value).strip().casefold())
+                result.add(re.sub(r"\s+", " ", value).strip().casefold())
     return result
 
 
@@ -410,7 +410,7 @@ def inspect_visible_product_consistency(
     # Brand and MPN are compared only when both the visible page and the
     # single Product entity expose one unambiguous value.
     visible_brands = {
-        re.sub(r"\\s+", " ", value).strip().casefold()
+        re.sub(r"\s+", " ", value).strip().casefold()
         for value in visible["brand"] if value.strip()
     }
     schema_brands = _schema_brand_values(products)
