@@ -1203,6 +1203,13 @@ def _record_static_check_outcome(
         # Informational detections (for example, valid structured data) must not inflate
         # issue counts merely because their presence was confirmed.
         outcome = "issue"
+    elif findings and all(
+        str(item.status or "").casefold() == "verified"
+        and str(item.severity or "").casefold() == "info"
+        for item in findings
+    ):
+        # Confirmed informational observations are not review warnings or issues.
+        outcome = "pass"
     elif findings:
         outcome = "warning"
     else:
