@@ -89,6 +89,28 @@ def inspect_document_basics(html: str, page_url: str) -> list[AuditFinding]:
              "Check that the declared language matches the page's primary content."],
             page_url,
         ))
+    if len(parser.charsets) > 1:
+        normalized_charsets = {
+            value.strip().lower().replace("_", "-")
+            for value in parser.charsets if value.strip()
+        }
+        conflicting = len(normalized_charsets) > 1
+        findings.append(_finding(
+            "technical_seo",
+            "Conflicting character encoding declarations detected" if conflicting else "Multiple character encoding declarations detected",
+            "manual_review_required",
+            "medium" if conflicting else "low",
+            f"Found {len(parser.charsets)} HTML character-encoding declarations on {page_url}; "
+            + (
+                "the declared labels differ: " + ", ".join(sorted(normalized_charsets)) + "."
+                if conflicting else
+                "the declarations use the same normalized label."
+            ),
+            "Multiple charset declarations can make the intended document encoding ambiguous. This source check does not establish how every browser decodes the response, and the HTTP Content-Type header is assessed separately.",
+            "Keep one intentional early HTML charset declaration, ensure it matches the actual byte encoding, and align it with the HTTP Content-Type response header.",
+            ["Inspect every charset declaration in the returned HTML.", "Compare the declared charset with the HTTP Content-Type header and actual document bytes.", "Confirm non-ASCII product names and customer-facing text render correctly."],
+            page_url,
+        ))
     if not parser.charsets:
         findings.append(_finding(
             "technical_seo",
