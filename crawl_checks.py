@@ -3162,7 +3162,7 @@ async def run_bounded_site_crawl(
                 ))
         if external_sensitive_path_skipped:
             limitations.append(
-                f"External link inspection skipped {external_sensitive_path_skipped} URL(s) whose path segments resemble authentication, recovery, invitation, session, checkout, payment, order, or unsubscribe routes."
+                f"External link inspection skipped {external_sensitive_path_skipped} URL(s) whose path segments resemble authentication, account/profile, billing/cart, recovery, invitation, session, checkout, payment, order, or unsubscribe routes."
             )
             if outcome_records is not None:
                 outcome_records.append(CheckOutcome(
