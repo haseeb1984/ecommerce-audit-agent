@@ -106,12 +106,13 @@ async function loadClientSessions(id,expectedDetailVersion=clientDetailVersion){
  finally{if(expectedDetailVersion===clientDetailVersion&&currentHistoryId===id){$("refreshClientSessions").disabled=false;$("revokeClientSessions").disabled=false;}}
 }
 async function revokeClientSessions(){
+ const actionSessionVersion=adminSessionVersion,actionDetailVersion=clientDetailVersion;
  if(currentHistoryId===null){status("Open a client's history first.","error");return}
  const id=currentHistoryId;
  const reason=window.prompt("Reason for revoking all customer sessions:","device security review");
- if(reason===null)return;
+ if(reason===null||actionSessionVersion!==adminSessionVersion||actionDetailVersion!==clientDetailVersion||currentHistoryId!==id)return;
  if(!reason.trim()||reason.trim().length>200){status("Reason must be 1–200 characters.","error");return}
- if(!window.confirm("Revoke every active browser session for client #"+id+"? The customer will need to verify their email again."))return;
+ if(!window.confirm("Revoke every active browser session for client #"+id+"? The customer will need to verify their email again.")||actionSessionVersion!==adminSessionVersion||actionDetailVersion!==clientDetailVersion||currentHistoryId!==id)return;
  const button=$("revokeClientSessions");button.disabled=true;
  try{
   const response=await guardedFetch("/api/v1/admin/clients/"+encodeURIComponent(id)+"/sessions/revoke-all",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({reason:reason.trim()})});
