@@ -1261,6 +1261,15 @@ def render_audit_pdf(
         f"{safe_client_name} — ecommerce website audit — {safe_target_url}"
         if safe_client_name else f"Ecommerce website audit — {safe_target_url}"
     )
+    footer_brand = (safe_brand_author or "Ecommerce Audit Agent").upper()[:48]
+    footer_subtitle = (
+        f"Prepared for {safe_client_name}" if safe_client_name
+        else "Evidence-first website audit"
+    )[:72]
+    footer_accent = (
+        brand_color if isinstance(brand_color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", brand_color)
+        else "#49D3C4"
+    )
     doc = AuditPDFDocTemplate(
         buffer,
         pagesize=A4,
@@ -2361,12 +2370,12 @@ def render_audit_pdf(
         canvas.saveState()
         # Restrained running header and footer keep multi-page client reports branded
         # without competing with the evidence or screenshots.
-        canvas.setStrokeColor(colors.HexColor("#49D3C4"))
+        canvas.setStrokeColor(colors.HexColor(footer_accent))
         canvas.setLineWidth(0.8)
         canvas.line(18 * mm, A4[1] - 15 * mm, A4[0] - 18 * mm, A4[1] - 15 * mm)
         canvas.setFillColor(colors.HexColor("#17365D"))
         canvas.setFont("Helvetica-Bold", 7)
-        canvas.drawString(18 * mm, A4[1] - 11 * mm, "ECOMMERCE AUDIT AGENT")
+        canvas.drawString(18 * mm, A4[1] - 11 * mm, footer_brand)
         try:
             report_host = (urlsplit(result.target_url).hostname or "website").lower()
         except (ValueError, UnicodeError):
@@ -2378,7 +2387,7 @@ def render_audit_pdf(
         canvas.line(18 * mm, 13 * mm, A4[0] - 18 * mm, 13 * mm)
         canvas.setFont("Helvetica", 8)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(18 * mm, 8 * mm, "Evidence-first website audit")
+        canvas.drawString(18 * mm, 8 * mm, footer_subtitle)
         canvas.drawRightString(A4[0] - 18 * mm, 8 * mm, f"Page {document.page}")
         canvas.restoreState()
 
