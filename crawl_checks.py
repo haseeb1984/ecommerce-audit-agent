@@ -2240,7 +2240,14 @@ async def run_bounded_site_crawl(
                         for segment in decoded_external_path.split("/")
                         if segment
                     ]
-                    if any(_SENSITIVE_EXTERNAL_PATH_SEGMENT.search(segment) for segment in path_segments):
+                    if any(
+                        _SENSITIVE_EXTERNAL_PATH_SEGMENT.search(segment)
+                        or (
+                            len(segment) >= 32
+                            and re.fullmatch(r"[A-Za-z0-9_-]+", segment) is not None
+                        )
+                        for segment in path_segments
+                    ):
                         external_sensitive_path_skipped += 1
                         continue
                     query_was_omitted = bool(external_parts.query)
