@@ -213,7 +213,7 @@ The release roadmap has seven ordered stages. At handover time, repository CI ha
 - Verify scheduler configuration and invocation.
 - Verify worker leases, heartbeat, lease loss, retries, deferral, cancellation, multi-worker contention and outage recovery.
 - Verify deployment-level outbound network restrictions as well as application SSRF checks.
-- Browser-worker replay protection currently uses a bounded in-memory cache, not a durable cross-instance ledger. Do not silently assume horizontal multi-instance replay safety.
+- Browser-worker replay protection now supports an atomic Redis REST ledger (`BROWSER_AUDIT_REPLAY_REDIS_URL` / `BROWSER_AUDIT_REPLAY_REDIS_TOKEN`) with a five-minute `SET NX EX` claim. `BROWSER_AUDIT_REQUIRE_DURABLE_REPLAY=true` makes missing Redis configuration fail closed and the worker health endpoint return 503. The compatibility fallback remains process-local and is suitable only for a deliberately single-instance, single-worker deployment; staging must confirm the deployed Redis configuration and outage behavior.
 
 **Real audit/report acceptance**
 - Run only approved public test stores.
