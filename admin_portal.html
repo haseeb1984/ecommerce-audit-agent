@@ -424,8 +424,8 @@ async function reconcileBillingHistory(){
   await refreshPaymentEvents(paymentEventOffset);
   await refreshActions(true);
   await refreshOps();
- }catch(e){status("Billing history repair failed: "+e.message,"error")}
- finally{button.disabled=!key}
+ }catch(e){if(actionSessionVersion===adminSessionVersion)status("Billing history repair failed: "+e.message,"error")}
+ finally{if(actionSessionVersion===adminSessionVersion)button.disabled=!key}
 }
 $("billingMirrorReconcile").addEventListener("click",reconcileBillingHistory);
 async function retryBillingMirrorDeliveries(){
@@ -439,8 +439,8 @@ async function retryBillingMirrorDeliveries(){
   status(d.queued+" pending billing mirror deliveries queued for the next worker cycle.",d.queued?"success":"info");
   await refreshOps();
   await refreshActions(true);
- }catch(e){status("Could not queue billing mirror retries: "+e.message,"error")}
- finally{button.disabled=!key}
+ }catch(e){if(actionSessionVersion===adminSessionVersion)status("Could not queue billing mirror retries: "+e.message,"error")}
+ finally{if(actionSessionVersion===adminSessionVersion)button.disabled=!key}
 }
 $("billingMirrorRetry").addEventListener("click",retryBillingMirrorDeliveries);
 
@@ -841,7 +841,7 @@ $("scanJobsRefresh").addEventListener("click",()=>{const version=adminSessionVer
 $("scanJobStatus").addEventListener("change",()=>{const version=adminSessionVersion;refreshScanJobs(0).catch(e=>{if(version===adminSessionVersion)status(e.message,"error")})});
 $("scanJobsPrev").addEventListener("click",()=>{const version=adminSessionVersion;refreshScanJobs(Math.max(0,scanJobOffset-scanJobLimit)).catch(e=>{if(version===adminSessionVersion)status(e.message,"error")})});
 $("scanJobsNext").addEventListener("click",()=>{const version=adminSessionVersion;refreshScanJobs(scanJobOffset+scanJobLimit).catch(e=>{if(version===adminSessionVersion)status(e.message,"error")})});
-$("failedScanJobsPrev").addEventListener("click",()=>refreshScanOperations(Math.max(0,failedScanJobsOffset-failedScanJobsLimit)));$("failedScanJobsNext").addEventListener("click",()=>refreshScanOperations(failedScanJobsOffset+failedScanJobsLimit));$("paymentEventsRefresh").addEventListener("click",async()=>{try{await refreshPaymentEvents(paymentEventOffset);status("Payment events refreshed.","success")}catch(e){status(e.message,"error")}});
+$("failedScanJobsPrev").addEventListener("click",()=>refreshScanOperations(Math.max(0,failedScanJobsOffset-failedScanJobsLimit)));$("failedScanJobsNext").addEventListener("click",()=>refreshScanOperations(failedScanJobsOffset+failedScanJobsLimit));$("paymentEventsRefresh").addEventListener("click",async()=>{const version=adminSessionVersion;try{await refreshPaymentEvents(paymentEventOffset);if(version===adminSessionVersion)status("Payment events refreshed.","success")}catch(e){if(version===adminSessionVersion)status(e.message,"error")}});
 $("paymentEventStatus").addEventListener("change",()=>refreshPaymentEvents(0).catch(e=>status(e.message,"error")));
 $("paymentEventsPrev").addEventListener("click",()=>refreshPaymentEvents(Math.max(0,paymentEventOffset-25)).catch(e=>status(e.message,"error")));
 $("paymentEventsNext").addEventListener("click",()=>refreshPaymentEvents(paymentEventOffset+25).catch(e=>status(e.message,"error")));
